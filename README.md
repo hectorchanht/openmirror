@@ -2,8 +2,11 @@
 
 See yourself clearly — through your own behaviour.
 
-Live: https://openmirror.dawnstudio.app/
+Live: https://openmirror.dawnstudio.app/ — its STATUS line is the public record.
 
-Status: Founding — initialized, first release in preparation.
+Founding brief: [BRIEF.md](BRIEF.md).
 
-Source: founding idea file in Dawn's records (2026-11-21).
+## Files
+- `index.html` — the public page (EN / 繁中, `?lang=zh`). Form and method only, never a reading.
+- `mirror.js` — the mirror. `node mirror.js --me <your email> <repo> [...]` writes a private reading to `~/.openmirror/readings/`.
+- `test.js` — `node test.js`; CI runs it on every push. Must pass before deploy (push to `main` deploys).

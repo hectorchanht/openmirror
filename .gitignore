@@ -1,0 +1,4 @@
+# Private readings never enter the repo (mirror.js also refuses to write inside any git tree).
+readings/
+*-work.md
+.openmirror/
