@@ -869,8 +869,13 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Where you were: when you travel/.test(page) && /<li data-en="Where you were: when you travel[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 14');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="More of your own words, from more apps/.test(page) && /<li data-en="More of your own words, from more apps[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 15');
+ok(/<li data-en="Where you were: when you travel[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="More of your own words, from more apps[^"]*Shipped[^"]*imessage-exporter[^"]*signal-export[^"]*never opens chat\.db/.test(page) &&
+  /Step 15 shipped: more of your own words, from more apps/.test(status) && /never opens their databases/.test(status) && /imessage-exporter/.test(status) && /signal-export/.test(status) && /Apple Messages, Signal\)/.test(status) &&
+  /第十五步已上線：更多你自己的話，出自更多 app/.test(page) && /<li data-en="Apple Messages and Signal: neither exports your chats[^"]*" data-zh="Apple 訊息及 Signal：/.test(page) &&
+  /lines the exporter marks as “Me” \(the mirror never opens either app's database\)/.test(page) && /匯出工具標為「Me」之句方可通過/.test(page),
+  'ROADMAP, STATUS, consent gate and run steps mark step 15 (Apple Messages and Signal, via the owner\'s own exporter) shipped, in both languages: ' + status);
 ok(/<li data-en="Your whole calendar: monthly[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Where you were: when you travel[^"]*Shipped[^"]*--one-tz/.test(page) && /Step 14 shipped: where you were/.test(status) && /own UTC offset/.test(status) && /Date header/.test(status) && /--one-tz/.test(status) &&
   /第十四步已上線：你身在何處/.test(page) && /<li data-en="Where you were: commits, sent mail and calendar flights[^"]*--one-tz[^"]*" data-zh="你身在何處：/.test(page),
   'ROADMAP, STATUS and run steps mark step 14 (where you were) shipped, in both languages: ' + status);
@@ -878,6 +883,9 @@ const brief14 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
 ok(/## Where you were \(step 14\)/.test(brief14) && /A commit carries its zone/.test(brief14) && /whoever set it up, not where you were/.test(brief14) && /\*\*journey\*\*/.test(brief14) && /-0000/.test(brief14) && /Never silent/.test(brief14) &&
   /byte-for-byte/.test(brief14) && /14\. Where you were[^\n]*Shipped/.test(brief14) && /13\. Your whole calendar[^\n]*Shipped/.test(brief14) && /^15\. /m.test(brief14) && /Where you were \(step 14\) keeps no state/.test(brief14),
   'BRIEF.md says where each zone comes from and why (a TZID is not where you were), what stays in --tz, that it is never silent, marks steps 13 and 14 shipped and names step 15');
+ok(/## More of your own words, from more apps \(step 15\)/.test(brief14) && /Full Disk Access/.test(brief14) && /never opens/.test(brief14) && /imessage-exporter/.test(brief14) && /signal-export/.test(brief14) &&
+  /What is not read, and why/.test(brief14) && /15\. More of your own words, from more apps[^\n]*Shipped/.test(brief14) && /^16\. /m.test(brief14) && /from more apps \(step 15\) keeps no state/.test(brief14),
+  'BRIEF.md says why neither app is read directly, what is read instead and what is not read, marks step 15 shipped and names step 16');
 ok(/<li data-en="Your window and your dates: choose[^"]*Shipped[^"]*--date-order fails loudly/.test(page) && /Step 12 shipped: your window and your dates/.test(status) && /--window 7/.test(status) && /--date-order mdy/.test(status) && /contradict/.test(status) &&
   /第十二步已上線：你的時段與日期格式/.test(page), 'ROADMAP and STATUS mark step 12 (your window and your dates) shipped, in both languages: ' + status);
 ok(/<li data-en="Your window and your dates: add --window 7[^"]*--date-order mdy[^"]*" data-zh="你的時段與日期格式：/.test(page) && /Choose another length with --window \(7 to 365 days\)[^"]*at any length/.test(page),
@@ -1390,6 +1398,116 @@ fs.rmSync(h14, { recursive: true, force: true });
   fs.mkdirSync(path.join(h, 'dir.txt'));
   ok(throws(() => M.loadCare(path.join(h, 'dir.txt'))), 'loadCare: a folder is not a care list');
   fs.rmSync(h, { recursive: true, force: true });
+}
+
+// --- step 15: more of your own words, from more apps (Apple Messages via imessage-exporter, Signal via signal-export) ---
+// Neither app exports chats itself; the mirror never opens chat.db or Signal's database. It reads the file the owner's
+// own exporter wrote, told apart by its bytes. Same messages consent rule, same gate, same msg-* claims.
+{
+  const im = ['Nov 01, 2026  9:00:00 AM',
+    'Alice Wong',
+    'SECRET-IM are you free',
+    '',
+    'Nov 01, 2026  9:20:00 AM (Read by them after 3 minutes)',
+    'Me',
+    'I miss you, thanks',
+    'Loved by Alice Wong',
+    '    Nov 01, 2026  9:21:00 AM',
+    '    Alice Wong',
+    '    SECRET-REPLY lovely',
+    '',
+    'Nov 01, 2026  9:22:00 AM Alice Wong named the conversation Family SECRET',
+    '',
+    'Nov 01, 2026  9:30:00 AM',
+    'Me',
+    'attachments/12/IMG_SECRET.HEIC',
+    '',
+    'Nov 01, 2026  9:31:00 AM',
+    'Me',
+    'This message was deleted from the conversation!',
+    '',
+    'Nov 03, 2026 12:10:00 PM',
+    '+1 555 000 1234',
+    'SECRET-NUM noon',
+    '',
+    'Nov 03, 2026  1:05:00 PM',
+    'Me',
+    'Nov 03, 2026  1:05:00 PM hello',
+    'Edited 1 minute later: hello again friend',
+    '',
+    'Nov 04, 2026 12:05:00 AM',
+    'Me',
+    'late one',
+    ''].join('\n');
+  const imr = M.parseIMessage(im, 'Alice Wong.txt', { tz: 'UTC' });
+  ok(imr.format === 'imessage' && imr.messages.length === 6 && imr.system === 2, 'imessage: 6 messages; an announcement and a deleted message are system lines (' + imr.messages.length + ', ' + imr.system + ')');
+  ok(imr.messages.map(m => new Date(m.ms).toISOString().slice(11, 16)).join() === '09:00,09:20,09:30,12:10,13:05,00:05', 'imessage: 12 h times read (12 PM = noon, 12 AM = 00:xx), the read-receipt note ignored, wall clock in --tz');
+  ok(imr.messages[1].text === 'I miss you, thanks', 'imessage: a tapback ("Loved by …") and an indented reply never count as the owner\'s words: ' + JSON.stringify(imr.messages[1].text));
+  ok(imr.messages[2].media === true && imr.messages[2].text === '', 'imessage: an attachment path is media, counted, never kept');
+  ok(imr.messages[4].text === 'hello again friend', 'imessage: an edited message counts its last version only');
+  ok(M.parseIMessage(im, 'x.txt', { tz: 'Asia/Hong_Kong' }).messages[0].ms === Date.parse('2026-11-01T01:00:00Z'), 'imessage: the wall clock is read in --tz (Asia/Hong_Kong 09:00 = 01:00Z)');
+  const img = M.ownRecords([imr], [ME]);
+  ok(img.own.length === 4, 'imessage gate: the exporter\'s "Me" is the owner (its is-from-me flag), with --me as an email only: ' + img.own.length);
+  ok(img.chatsDropped.messages === 2 && img.chatsDropped.media === 1 && img.chatsDropped.people === 2 && img.chatsDropped.system === 2, 'imessage gate: others\' messages dropped and counted; others become a head-count: ' + JSON.stringify(img.chatsDropped));
+  const im920 = img.own.find(r => r.line === 5);
+  ok(im920 && im920.turn === 'answer' && im920.replyMins === 20 && im920.words === 4 && im920.care === true, 'imessage gate: the same answer rule and word count as WhatsApp (tapback words not counted): ' + JSON.stringify(im920));
+  ok(img.own.length > 0 && img.own.every(r => /^@…\.txt~[0-9a-f]{4}$/.test(r.chat)), 'imessage: the file name (others\' names or a group name) never reaches a citation: ' + (img.own[0] || {}).chat);
+  const imLeak = /alice|wong|SECRET|555|1234|family|lovely|IMG_/i.exec(JSON.stringify(img));
+  ok(!imLeak, 'imessage gate: no name, number, group name, reply, media name or sentence passes' + (imLeak ? ' (' + imLeak[0] + ')' : ''));
+  ok(M.ownRecords([M.parseIMessage(im.replace(/^Me$/gm, 'Owner Custom'), 'a.txt', { tz: 'UTC' })], [ME, 'Owner Custom']).own.length === 4, 'imessage gate: imessage-exporter -m <name> is matched by --me <name>');
+  ok(M.ownRecords([M.parseChat('[01/11/2026, 09:00:00] Me: hi\n[01/11/2026, 09:01:00] Kay: yo', 'w.txt', { tz: 'UTC' })], [ME]).own.length === 0, 'messages gate: a contact named "Me" in a WhatsApp export is never the owner (only Apple Messages and Signal exports mark the owner)');
+  ok(throws(() => M.parseIMessage('hello\nthere', 'x.txt', {})), 'imessage: a file with no imessage-exporter heads fails loudly');
+  ok(M.parseAny(Buffer.from('﻿' + im), 'x.txt', { tz: 'UTC' })[0].format === 'imessage' && !M.parseAny(Buffer.from('[01/11/2026, 09:00:00] Me: hi'), 'x.txt', { tz: 'UTC' })[0].format, 'parseAny: Apple Messages told from WhatsApp by the first line\'s bytes, never the name');
+
+  const sl = o => JSON.stringify(Object.assign({ date: '', sender: '', body: '', quote: '', sticker: null, reactions: [], attachments: [], deleted: false, call: false }, o)).replace(/^\{"date":/, '{"date": ');
+  const sig = [sl({ date: '2026-11-01T09:00:00', sender: 'Bob Lee', body: 'SECRET-SIG hi' }),
+    sl({ date: '2026-11-01T09:10:00', sender: 'Me', body: 'thanks, love you', quote: '> SECRET-QUOTE from Bob\n', reactions: [{ name: 'Bob Lee', emoji: '❤️' }] }),
+    sl({ date: '2026-11-01T09:11:00', sender: 'Me', attachments: [{ name: 'IMG_SECRET.jpg', path: 'media/IMG_SECRET.jpg' }] }),
+    sl({ date: '2026-11-01T09:12:00', sender: 'Me', body: 'gone', deleted: true }),
+    sl({ date: '2026-11-01T09:13:00', sender: 'Me', call: true }),
+    sl({ date: '2026-11-02T10:00:00.123456+08:00', sender: 'Me', body: 'morning' }), ''].join('\n');
+  const sr = M.parseSignal(sig, 'data.json', { tz: 'UTC', folder: 'Bob Lee' });
+  ok(sr.format === 'signal' && sr.messages.length === 4 && sr.system === 2, 'signal: 4 messages; a deleted message and a call are system lines (' + sr.messages.length + ', ' + sr.system + ')');
+  ok(sr.messages[1].text === 'thanks, love you' && sr.messages[2].media === true, 'signal: the quote (someone else\'s words) is never read; an attachment is media');
+  ok(sr.messages[3].zone === '+08:00' && sr.messages[3].ms === Date.parse('2026-11-02T02:00:00Z') && !sr.messages[0].zone && sr.messages[0].ms === Date.parse('2026-11-01T09:00:00Z'), 'signal: a date with an offset is read at it (and carries its zone); a naive date is the wall clock in --tz');
+  const sg = M.ownRecords([sr, M.parseSignal(sig, 'data.json', { tz: 'UTC', folder: 'Carol Dee' })], [ME]);
+  ok(sg.own.length === 6 && sg.chatsDropped.chats === 2, 'signal gate: "Me" is the owner; two chats\' data.json (same file name, different folders) are two chats, never merged: ' + sg.own.length);
+  ok(new Set(sg.own.map(r => r.chat)).size === 2 && sg.own.every(r => /^data\.json~[0-9a-f]{4}$/.test(r.chat)), 'signal: each chat cited as data.json~<hash>, never its folder (the person\'s name)');
+  const s910 = sg.own.find(r => r.line === 2);
+  ok(s910 && s910.turn === 'answer' && s910.replyMins === 10 && s910.care === true && s910.words === 3, 'signal gate: the same answer rule, care and word count: ' + JSON.stringify(s910));
+  const sLeak = /bob|\blee\b|carol|SECRET|IMG_|❤/i.exec(JSON.stringify(sg));
+  ok(!sLeak, 'signal gate: no name, folder, quote, reaction, media name or sentence passes' + (sLeak ? ' (' + sLeak[0] + ')' : ''));
+  const sp = M.placeRecords(sg.own, 'UTC');
+  ok(sp.places.away.chat === 2 && sp.places.away.mail === 0 && sp.own.filter(r => r.zone === '+08:00').length === 2, 'signal: a chat export carrying its own offset feeds step 14\'s placement (named as chat, not mail): ' + JSON.stringify(sp.places.away));
+  ok(throws(() => M.parseSignal('{"date": "2026-11-01T09:00:00", "sender": "Me"}\nnot json', 'data.json', {})) && throws(() => M.parseSignal('{"x": 1}', 'data.json', {})), 'signal: a broken line or a file that is not signal-export\'s fails loudly');
+  ok(M.parseAny(Buffer.from(sig), 'data.json', { tz: 'UTC' })[0].format === 'signal' && M.parseAny(Buffer.from(JSON.stringify(tgOne, null, 1)), 'result.json', { tz: 'UTC' })[0].format === 'telegram', 'parseAny: Signal told from Telegram JSON by the first line\'s bytes');
+
+  // --chat folder: an imessage-exporter folder and a signal-export folder side by side; other JSON skipped.
+  const t15 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step15-'));
+  const d15 = path.join(t15, 'words');
+  fs.mkdirSync(path.join(d15, 'imessage_export'), { recursive: true });
+  fs.mkdirSync(path.join(d15, 'signal', 'Bob Lee', 'media'), { recursive: true });
+  fs.mkdirSync(path.join(d15, 'signal', 'Carol Dee'), { recursive: true });
+  fs.mkdirSync(path.join(d15, 'other'), { recursive: true });
+  fs.writeFileSync(path.join(d15, 'imessage_export', 'Alice Wong, +1 555 000 1234.txt'), im);
+  fs.writeFileSync(path.join(d15, 'signal', 'Bob Lee', 'data.json'), sig);
+  fs.writeFileSync(path.join(d15, 'signal', 'Bob Lee', 'chat.md'), '[2026-11-01 09:00:00] Bob Lee: SECRET-SIG hi\n');
+  fs.writeFileSync(path.join(d15, 'signal', 'Bob Lee', 'index.html'), '<p>SECRET</p>');
+  fs.writeFileSync(path.join(d15, 'signal', 'Bob Lee', 'media', 'IMG_SECRET.jpg'), 'x');
+  fs.writeFileSync(path.join(d15, 'signal', 'Carol Dee', 'data.json'), sig);
+  fs.writeFileSync(path.join(d15, 'other', 'data.json'), '{"not":"signal"}');
+  let r15 = [];
+  try { r15 = M.readChats(d15, { tz: 'UTC' }); } catch (e) { r15 = [{ error: e.message }]; }
+  ok(r15.length === 3 && r15.filter(r => r.format === 'signal').length === 2 && r15.filter(r => r.format === 'imessage').length === 1, '--chat folder: imessage-exporter .txt and signal-export data.json read; chat.md, html, media and other JSON skipped: ' + JSON.stringify(r15.map(r => r.format || r.error)));
+  ok(throws(() => M.readChats(path.join(d15, 'other'), {})), '--chat folder: a folder whose only JSON is not Signal\'s fails loudly');
+  const o15 = path.join(t15, 'out'), a15 = path.join(t15, 'ans');
+  const run15 = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', 'UTC', '--out', o15, '--answers', a15, '--me', ME, '--chat', d15], { encoding: 'utf8' });
+  const f15 = run15.status === 0 ? fs.readdirSync(o15).filter(f => /-work\.md$/.test(f)) : [], body15 = f15.length ? fs.readFileSync(path.join(o15, f15[0]), 'utf8') : '';
+  ok(run15.status === 0 && /chat:@…\.txt~[0-9a-f]{4}:\d+ /.test(body15) && /chat:data\.json~[0-9a-f]{4}:\d+ /.test(body15), 'end-to-end: a reading from Apple Messages + Signal exports, --me as an email only, cites both masked: ' + run15.stderr);
+  const leak15 = /alice|wong|\bbob\b|\blee\b|carol|\bdee\b|SECRET|555|1234|family|IMG_|lovely|miss you/i.exec(body15.replace(/@…/g, ''));
+  ok(body15 && !leak15, 'end-to-end: nobody else, no media name, no sentence in the reading' + (leak15 ? ' (found "' + leak15[0] + '")' : ''));
+  ok(/Apple Messages/.test(M.GUIDE) && /imessage-exporter/.test(M.GUIDE) && /signal-export/.test(M.GUIDE) && /Full Disk Access/.test(M.GUIDE), 'guide: names the Apple Messages and Signal exporters, and that the mirror never opens their databases');
+  fs.rmSync(t15, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');

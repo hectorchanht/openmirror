@@ -45,6 +45,12 @@
  * words are counted; answer time from In-Reply-To / References against mail in the same file; a thread is one chat),
  * plus WhatsApp exports with 上午/下午 (午前/午後) times. Same messages consent rule, same gate, same msg-* claims.
  *
+ * More of your own words, from more apps (step 15): `--chat` also reads Apple Messages as written by imessage-exporter
+ * (`-f txt`) and Signal as written by signal-export (data.json). Neither app exports chats itself; the mirror never
+ * opens chat.db or Signal's database. In these two formats the exporter's "Me" (from the is-from-me flag) is the owner;
+ * replies, tapbacks, quotes, reactions and attachment names never count; the file or folder name (someone else's name)
+ * never reaches a citation. Both are wall clock in --tz (a Signal date with an offset is read at it).
+ *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
  * or held. Interpretations only past a higher threshold, as questions. A reading stores its own numbers in one
@@ -75,7 +81,7 @@
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|data.json|folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`   `node mirror.js care [--care <file>]`
  */
 'use strict';
@@ -737,8 +743,95 @@ function parseMbox(text, rel, opts) {
   return { source: 'chat', format: 'mail', chat: rel, key: rel + '|' + lines[0], messages, system, ambiguousDates: false };
 }
 
-// --chat takes all three, told apart by the file's own first bytes, never by its name:
-// `{` → Telegram JSON; a first line `From ` → mbox; otherwise a WhatsApp .txt (which fails loudly if it is not one).
+// ---- more of your own words, from more apps (step 15): Apple Messages and Signal ------------------------------
+// Neither app exports chats itself (decided 2026-12-07, from base facts):
+// - Apple Messages keeps every chat in ~/Library/Messages/chat.db, readable only with Full Disk Access. The mirror
+//   never opens it: reading another app's database is not an export the person made. The open-source
+//   imessage-exporter (`imessage-exporter -f txt`), which the person runs and grants access to themself, writes one
+//   .txt per chat; that file is what --chat reads.
+// - Signal has no plain export on any device (Desktop's database is encrypted with a key in the keychain; phone
+//   backups are encrypted). The open-source signal-export (`sigexport <folder>`), run by the person, writes one folder
+//   per chat with a data.json (one JSON object a line); that file is what --chat reads. Never Signal's database.
+// Both tools write the owner's own messages as sender "Me" (from the database's is-from-me flag, not from a name), so
+// in these two formats only, "Me" is the owner; a --me value also matches (for `imessage-exporter -m <name>`).
+// Neither carries a UTC offset (both write the exporting machine's wall clock), so both are read in --tz and a calendar
+// journey moves them (step 14). A Signal date that does carry an offset is read at it.
+//
+// imessage-exporter txt: `May 20, 2020  9:10:11 AM (Read by you after 1 hour)` / sender / body lines / blank line.
+// A head line followed by more text is an announcement ("… named the conversation …", "… left …"): a system line.
+// Inside a body: tapbacks ("Loved by …"), replies (indented 4 spaces, also written in place), edit history,
+// "unsent" notes and effects are someone else's words or not words: cut. Attachment paths are media, never named.
+const IMSG_TS = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{2}), (\d{4}) +(\d{1,2}):(\d{2}):(\d{2}) ([AP]M)(?: (.*))?$/;
+const IMSG_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const IMSG_CUT = /^(Tapbacks:?|(Loved|Liked|Disliked|Laughed at|Emphasized|Questioned|Reacted .+|Removed .+|.+ sticker|Sticker) (by|from) .+|Sticker from .+ not found!|.+ unsent this message part.*!|This message responded to an earlier message\.|Sent with .+|Translated from:)$/;
+const IMSG_MEDIA = /^(Attachment missing!|Transcription: .*|[^\s/]*\/.*\.[A-Za-z0-9]{2,5})$/;
+function imsgBody(lines) { // only the owner's own words of one message; media lines counted, never kept
+  let media = false, edited = null;
+  const out = [];
+  for (const l of lines) {
+    if (/^\s/.test(l)) continue; // a reply, already written in place as its own message
+    const t = l.trim();
+    if (!t || IMSG_TS.test(t) || IMSG_CUT.test(t)) continue;
+    const e = /^Edited .+ later: (.*)$/.exec(t);
+    if (e) { edited = e[1]; continue; }
+    if (IMSG_MEDIA.test(t)) { media = true; continue; }
+    out.push(t);
+  }
+  return { text: edited !== null ? edited : out.join('\n'), media };
+}
+function parseIMessage(text, rel, opts) {
+  opts = opts || {};
+  const tz = opts.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const lines = String(text).replace(/^﻿/, '').split(/\r?\n/), heads = [];
+  for (let i = 0; i < lines.length; i++) { const m = IMSG_TS.exec(lines[i]); if (m && (i === 0 || lines[i - 1].trim() === '')) heads.push({ i, m }); }
+  if (!heads.length) throw new Error(rel + ': not an Apple Messages export (no "May 20, 2020  9:10:11 AM" lines)');
+  const messages = [];
+  let system = 0;
+  heads.forEach((h, k) => {
+    const m = h.m, end = k + 1 < heads.length ? heads[k + 1].i : lines.length;
+    const ms = wallToUtc({ y: +m[3], mo: IMSG_MONTHS.indexOf(m[1]) + 1, d: +m[2], h: +m[4] % 12 + (m[7] === 'PM' ? 12 : 0), mi: +m[5], s: +m[6] }, tz);
+    const sender = (lines[h.i + 1] || '').trim();
+    if ((m[8] && !/^\(Read by .+\)$/.test(m[8])) || !sender || isNaN(ms)) { system++; return; } // announcements
+    const body = lines.slice(h.i + 2, end);
+    if ((body[0] || '').trim() === 'This message was deleted from the conversation!') { system++; return; }
+    const b = imsgBody(body);
+    messages.push({ line: h.i + 1, ms, sender, text: b.text, media: b.media });
+  });
+  // The file name is the other people's names or the group's name: it never reaches a citation, only its hash.
+  return { source: 'chat', format: 'imessage', chat: '@…' + path.extname(rel), key: 'imessage|' + rel, ownerMark: 'me', messages, system, ambiguousDates: false };
+}
+// signal-export data.json: `{"date": "2019-05-29T15:04:05", "sender": "Me", "body": …, "quote": …, "sticker": …,
+// "reactions": […], "attachments": […], "deleted": false, "call": false}` a line. The quote (someone else's words) and
+// reactions (others' names) are never read; stickers and attachments are media; deleted messages and calls are system.
+// The chat's folder is named after the other person: only its hash keys the chat. Cited by line of data.json.
+const SIGNAL_HEAD = /^\s*\{\s*"date"\s*:\s*"\d{4}-\d{2}-\d{2}T/;
+function parseSignal(text, rel, opts) {
+  opts = opts || {};
+  const tz = opts.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const lines = String(text).replace(/^﻿/, '').split(/\r?\n/);
+  if (!SIGNAL_HEAD.test(lines[0] || '')) throw new Error(rel + ': not a Signal export (signal-export data.json: one {"date": …, "sender": …} a line)');
+  const messages = [];
+  let system = 0;
+  lines.forEach((l, i) => {
+    if (!l.trim()) return;
+    let o;
+    try { o = JSON.parse(l); } catch (e) { throw new Error(rel + ': line ' + (i + 1) + ' is not JSON; not a Signal export'); }
+    const d = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})?$/.exec(String(o && o.date || ''));
+    if (!o || typeof o !== 'object' || typeof o.sender !== 'string' || !o.sender.trim() || !d || o.deleted || o.call) { system++; return; }
+    const zone = d[7] ? (d[7] === 'Z' ? '+00:00' : d[7]) : null;
+    const ms = zone ? Date.parse(o.date.replace(/\.\d+/, '')) : wallToUtc({ y: +d[1], mo: +d[2], d: +d[3], h: +d[4], mi: +d[5], s: +d[6] }, tz);
+    if (isNaN(ms)) { system++; return; }
+    const media = !!o.sticker || (Array.isArray(o.attachments) && o.attachments.length > 0);
+    messages.push({ line: i + 1, ms, ...(zone ? { zone } : {}), sender: o.sender, text: typeof o.body === 'string' ? o.body : '', media });
+  });
+  messages.sort((x, y) => x.ms - y.ms);
+  return { source: 'chat', format: 'signal', chat: rel, key: 'signal|' + (opts.folder || '') + '|' + rel, ownerMark: 'me', messages, system, ambiguousDates: false };
+}
+
+// --chat takes all five, told apart by the file's own first bytes, never by its name:
+// `{"date": "…T…` on the first line → Signal (signal-export); another `{` → Telegram JSON; a first line `From ` →
+// mbox; a first line `May 20, 2020  9:10:11 AM` → Apple Messages (imessage-exporter txt); otherwise a WhatsApp .txt
+// (which fails loudly if it is not one).
 function chatFiles(p) {
   const st = fs.statSync(p); // throws if missing: never a silent empty source
   if (st.isFile()) return [p];
@@ -747,21 +840,28 @@ function chatFiles(p) {
     for (const ent of fs.readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : 1)) {
       if (ent.name.startsWith('.')) continue;
       const q = path.join(d, ent.name);
-      if (ent.isDirectory()) walk(q); else if (ent.isFile() && (/\.(txt|mbox)$/i.test(ent.name) || /^result\.json$/i.test(ent.name))) out.push(q);
+      if (ent.isDirectory()) walk(q); else if (ent.isFile() && (/\.(txt|mbox)$/i.test(ent.name) || /^result\.json$/i.test(ent.name) || (/^data\.json$/i.test(ent.name) && isSignalFile(q)))) out.push(q);
     }
   })(p);
-  if (!out.length) throw new Error('no chat exports (.txt, result.json or .mbox) found in ' + p);
+  if (!out.length) throw new Error('no chat exports (.txt, result.json, Signal data.json or .mbox) found in ' + p);
   return out;
 }
+// A folder's data.json is read only when its first bytes are signal-export's: other JSON is skipped, never guessed.
+function isSignalFile(f) { const fd = fs.openSync(f, 'r'), b = Buffer.alloc(64); try { fs.readSync(fd, b, 0, 64, 0); } finally { fs.closeSync(fd); } return SIGNAL_HEAD.test(b.toString('utf8').replace(/^﻿/, '')); }
 function parseAny(buf, rel, opts) {
   const head = buf.slice(0, 64).toString('utf8').replace(/^﻿/, '');
+  if (SIGNAL_HEAD.test(head)) return [parseSignal(buf.toString('utf8'), rel, opts)];
   if (/^\s*\{/.test(head)) return parseTelegram(buf.toString('utf8').replace(/^﻿/, ''), rel, opts);
   if (/^From /.test(head)) return [parseMbox(buf.toString('latin1'), rel, opts)]; // bytes kept; each part is decoded by its own charset
+  const first = (/^\s*([^\r\n]*)/.exec(buf.slice(0, 256).toString('utf8').replace(/^﻿/, '')) || [])[1] || '';
+  if (IMSG_TS.test(first)) return [parseIMessage(buf.toString('utf8'), rel, opts)];
   return [parseChat(buf.toString('utf8'), rel, opts)];
 }
 function readChats(p, opts) {
   const out = [];
-  for (const f of chatFiles(p)) out.push(...parseAny(fs.readFileSync(f), path.basename(f), opts));
+  // The folder holding a file keys a Signal chat (signal-export names each chat's folder after the person, and
+  // data.json is the same name in every one); it only feeds the chat's hash, never a citation.
+  for (const f of chatFiles(p)) out.push(...parseAny(fs.readFileSync(f), path.basename(f), Object.assign({}, opts, { folder: path.basename(path.dirname(path.resolve(f))) })));
   return out;
 }
 
@@ -774,8 +874,10 @@ function ownChat(r, me, drop, care) {
   care = care || CARE_DEFAULT;
   const meNames = new Set(Array.from(me).map(chatNorm)), meDigits = new Set(Array.from(me).map(chatDigits).filter(Boolean));
   // A Telegram sender is also matched on its exact account id (`from_id`, e.g. user123456789), never on the id's digits.
+  // Step 15: in an Apple Messages or Signal export (only), the exporter writes the owner as "Me" from the database's
+  // own is-from-me flag (r.ownerMark); a contact merely named "Me" in a WhatsApp or Telegram export never matches it.
   const isMe = m => meNames.has(chatNorm(m.sender)) || (!!m.senderId && meNames.has(chatNorm(m.senderId))) ||
-    !!(chatDigits(m.sender) && meDigits.has(chatDigits(m.sender)));
+    !!(chatDigits(m.sender) && meDigits.has(chatDigits(m.sender))) || (!!r.ownerMark && chatNorm(m.sender) === r.ownerMark);
   const key = r.key || r.chat, hash = s => crypto.createHash('sha256').update(s).digest('hex');
   const others = new Set();
   r.messages.forEach(m => {
@@ -901,7 +1003,7 @@ function localParts(iso, tz) {
 // - notes are dated by day only and stay on that day.
 // oneTz (--one-tz) reads every record in --tz, as before step 14. Only `zone` is added: dates, ids and evidence are unchanged.
 function placeRecords(own, tz, oneTz) {
-  const places = { tz, oneTz: !!oneTz, journeys: 0, away: { commits: 0, mail: 0, journey: 0 }, zones: {} };
+  const places = { tz, oneTz: !!oneTz, journeys: 0, away: { commits: 0, mail: 0, chat: 0, journey: 0 }, zones: {} };
   if (oneTz) return { own, places };
   const journeys = own.filter(r => r.source === 'calendar' && r.move).map(r => ({ at: Date.parse(r.end), to: r.move.to, from: r.move.from, start: Date.parse(r.date) }))
     .sort((a, b) => a.at - b.at);
@@ -910,7 +1012,7 @@ function placeRecords(own, tz, oneTz) {
     const ms = Date.parse(r.date);
     let zone = null, how = null;
     if (!r.source) { const o = /([+-]\d\d:\d\d|Z)$/.exec(r.date); if (o) { zone = o[1] === 'Z' ? '+00:00' : o[1]; how = 'commits'; } }
-    else if (r.source === 'chat' && r.zone) { zone = r.zone; how = 'mail'; }
+    else if (r.source === 'chat' && r.zone) { zone = r.zone; how = r.mail ? 'mail' : 'chat'; } // step 15: a chat export carrying its own offset
     else if (r.source === 'calendar' && r.floating) zone = null;
     else if (r.source === 'calendar' || r.source === 'chat') {
       if (r.move) { zone = r.move.from; how = 'journey'; } // a journey itself starts where you were when it began
@@ -1673,13 +1775,13 @@ function render(reading, meta) {
 function placesIntro(pl, zh) {
   if (!pl) return [];
   if (pl.oneTz) return [zh ? '你身在何處：已加 --one-tz，每項記錄均以 ' + pl.tz + ' 讀取（同第十四步之前）。' : 'Where you were: --one-tz given, so every record is read in ' + pl.tz + ' (as before step 14).', ''];
-  const a = pl.away, n = a.commits + a.mail + a.journey;
+  const a = pl.away, n = a.commits + a.mail + (a.chat || 0) + a.journey;
   if (!n && !pl.journeys) return [];
   const zones = Object.keys(pl.zones).sort().map(z => z + ' (' + pl.zones[z] + ')').join(', ');
   return [zh
-    ? '你身在何處：' + n + ' 項記錄不按 ' + pl.tz + ' 讀取，而按其來源本身所載時區：' + a.commits + ' 個 commits 按其 UTC offset、' + a.mail + ' 封已寄電郵按其 Date 標頭、' + a.journey + ' 項按你日曆上 ' + pl.journeys + ' 段行程（於一時區開始、另一時區結束之事件，如航班）。' +
+    ? '你身在何處：' + n + ' 項記錄不按 ' + pl.tz + ' 讀取，而按其來源本身所載時區：' + a.commits + ' 個 commits 按其 UTC offset、' + a.mail + ' 封已寄電郵按其 Date 標頭、' + (a.chat ? a.chat + ' 則 chat 訊息按其匯出所載 UTC offset、' : '') + a.journey + ' 項按你日曆上 ' + pl.journeys + ' 段行程（於一時區開始、另一時區結束之事件，如航班）。' +
       (zones ? '所用時區：' + zones + '。' : '') + '其餘（無行程時之 chat 訊息及日曆事件、浮動時間、筆記）以 ' + pl.tz + ' 讀取。若想全部以 ' + pl.tz + ' 讀取：加 --one-tz。'
-    : 'Where you were: ' + n + ' record' + (n === 1 ? '' : 's') + ' read not in ' + pl.tz + ' but in the zone their own source carries: ' + a.commits + ' commits at their own UTC offset, ' + a.mail + ' sent mails at their Date header\'s offset, ' + a.journey + ' placed by ' + pl.journeys + ' journey' + (pl.journeys === 1 ? '' : 's') + ' on your calendar (an event that starts in one zone and ends in another, such as a flight).' +
+    : 'Where you were: ' + n + ' record' + (n === 1 ? '' : 's') + ' read not in ' + pl.tz + ' but in the zone their own source carries: ' + a.commits + ' commits at their own UTC offset, ' + a.mail + ' sent mails at their Date header\'s offset, ' + (a.chat ? a.chat + ' chat messages at the UTC offset their export carries, ' : '') + a.journey + ' placed by ' + pl.journeys + ' journey' + (pl.journeys === 1 ? '' : 's') + ' on your calendar (an event that starts in one zone and ends in another, such as a flight).' +
       (zones ? ' Zones used: ' + zones + '.' : '') + ' Everything else (chat messages and events with no journey before them, floating times, notes) is read in ' + pl.tz + '. To read all of it in ' + pl.tz + ': add --one-tz.', ''];
 }
 function problemZh(p) {
@@ -1876,7 +1978,8 @@ const GUIDE = [
   '                      daily, weekly, monthly and yearly repeats count each time they happened',
   '  --notes <folder>    your notes or journals (.md .markdown .txt): counts, #tags, file + line only',
   '  --chat <file|dir>   messages you sent, only yours: a WhatsApp "Export chat" .txt, a Telegram Desktop',
-  '                      result.json, or your sent mail as .mbox (or a folder of them). Add --me with your',
+  '                      result.json, your sent mail as .mbox, an Apple Messages .txt (imessage-exporter)',
+  '                      or a Signal data.json (signal-export), or a folder of them. Add --me with your',
   '                      name as the export shows it (or your number, Telegram user id, or mail address)',
   '',
   'Options:',
@@ -1913,6 +2016,13 @@ const GUIDE = [
   '',
   'Your dates: a WhatsApp export whose dates are all like 03/04 is read day-first (03 = day) unless you',
   'say --date-order mdy (03 = month). A file whose own dates contradict --date-order stops the run.',
+  '',
+  'Apple Messages and Signal: neither app exports your chats itself. Apple Messages keeps them in',
+  '~/Library/Messages/chat.db (Full Disk Access only); Signal encrypts its database. The mirror opens',
+  'neither. Run an open-source exporter yourself and give --chat what it writes:',
+  '  imessage-exporter -f txt -o ~/imessage_export     (one .txt per chat; you are "Me")',
+  '  sigexport ~/signal_export                         (one folder per chat, each with data.json; you are "Me")',
+  'In these two exports "Me" is you; everyone else is dropped and only counted, as for every chat.',
   '',
   'Where you were: a commit is read at the clock it was made on (its own UTC offset), a sent mail at its',
   'Date header, and an event of yours that starts in one zone and ends in another (a flight) moves your',
@@ -1984,7 +2094,7 @@ function main(argv) {
   const { own, places } = placeRecords(gate.own, tz || Intl.DateTimeFormat().resolvedOptions().timeZone, oneTz);
   if (chats.length) {
     // No silent breakage: chats named but no line is yours means --me does not match how the export names you.
-    if (!own.some(r => r.source === 'chat')) throw new Error('none of the messages in the chat export(s) is yours: pass --me with your name exactly as the export shows it (or your phone number, Telegram user id, or the address your mail is sent from). Nothing was written.');
+    if (!own.some(r => r.source === 'chat')) throw new Error('none of the messages in the chat export(s) is yours: pass --me with your name exactly as the export shows it (or your phone number, Telegram user id, or the address your mail is sent from; Apple Messages and Signal exports mark you as "Me"). Nothing was written.');
     if (chatsDropped.chatsWithoutYou) console.error(chatsDropped.chatsWithoutYou + ' chat export(s) had no message from --me and gave nothing to the reading');
     if (chatsDropped.told) console.error(chatsDropped.told + ' chat export(s) had only dates like 03/04: read ' + DATE_ORDER_SAY[dateOrder] + ', as --date-order ' + dateOrder + ' says');
     if (chatsDropped.ambiguous - chatsDropped.told) console.error((chatsDropped.ambiguous - chatsDropped.told) + ' chat export(s) had only dates like 03/04: read day-first (03 = day); if they are month-first, run again with --date-order mdy');
@@ -2008,7 +2118,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
