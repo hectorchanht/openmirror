@@ -69,6 +69,91 @@ ok(/Private\./.test(md) && /consent gate/.test(md), 'rendered reading states pri
 const bullets = md.split('\n').filter(l => /^- /.test(l));
 ok(bullets.length === reading.claims.length && bullets.every(l => /^- \*\*(Observation|Interpretation):\*\*/.test(l)), 'every rendered line is labelled observation or interpretation');
 
+// --- calendar source (ICS): parse, consent rule, time facet, merge ----------------
+const BOSS = 'boss@example.com', STRANGER = 'stranger@example.com';
+const ics = [
+  'BEGIN:VCALENDAR', 'VERSION:2.0',
+  // E1 weekly standup I organise, Mon+Wed 10:00 HKT, 6 instances, one EXDATE, one moved instance
+  'BEGIN:VEVENT', 'UID:standup-1', 'DTSTART;TZID=Asia/Hong_Kong:20261102T100000', 'DTEND;TZID=Asia/Hong_Kong:20261102T110000',
+  'RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=6', 'EXDATE;TZID=Asia/Hong_Kong:20261104T100000',
+  'ORGANIZER;CN=Me:mailto:' + ME, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + ME, 'ATTENDEE;CN=Stranger;PARTSTAT=ACCEPTED:mailto:' + STRANGER,
+  'ATTENDEE;CUTYPE=ROOM;PARTSTAT=ACCEPTED:mailto:room-1@example.com', 'SUMMARY:SECRET-TITLE standup',
+  'BEGIN:VALARM', 'TRIGGER:-PT10M', 'DESCRIPTION:alarm text', 'END:VALARM', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:standup-1', 'RECURRENCE-ID;TZID=Asia/Hong_Kong:20261109T100000',
+  'DTSTART;TZID=Asia/Hong_Kong:20261109T150000', 'DTEND;TZID=Asia/Hong_Kong:20261109T160000',
+  'ORGANIZER:mailto:' + ME, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + STRANGER, 'END:VEVENT',
+  // E2 invitation I accepted; folded line, quoted CN with comma and colon
+  'BEGIN:VEVENT', 'UID:review-2', 'DTSTART:20261103T060000Z', 'DTEND:20261103T073000Z',
+  'ORGANIZER;CN="Boss, The: Big":mailto:' + BOSS,
+  'ATTENDEE;CN="Me, Myself";PARTSTAT=ACCE', ' PTED:mailto:' + ME.toUpperCase(), 'SUMMARY:SECRET-TITLE review', 'END:VEVENT',
+  // E3 declined, E4 tentative, E5 not invited, E7 cancelled, E12 organised but self-declined → all dropped
+  'BEGIN:VEVENT', 'UID:declined-3', 'DTSTART:20261103T080000Z', 'DTEND:20261103T090000Z', 'ORGANIZER:mailto:' + BOSS, 'ATTENDEE;PARTSTAT=DECLINED:mailto:' + ME, 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:tentative-4', 'DTSTART:20261103T090000Z', 'DTEND:20261103T100000Z', 'ORGANIZER:mailto:' + BOSS, 'ATTENDEE;PARTSTAT=TENTATIVE:mailto:' + ME, 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:not-mine-5', 'DTSTART:20261103T090000Z', 'DTEND:20261103T100000Z', 'ORGANIZER:mailto:' + BOSS, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + STRANGER, 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:cancelled-7', 'DTSTART:20261104T090000Z', 'DTEND:20261104T100000Z', 'STATUS:CANCELLED', 'ORGANIZER:mailto:' + ME, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + STRANGER, 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:self-declined-12', 'DTSTART:20261104T110000Z', 'DTEND:20261104T120000Z', 'ORGANIZER:mailto:' + ME, 'ATTENDEE;PARTSTAT=DECLINED:mailto:' + ME, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + STRANGER, 'END:VEVENT',
+  // E6 personal solo block, 2 h, no organiser
+  'BEGIN:VEVENT', 'UID:focus-6', 'DTSTART:20261105T010000Z', 'DTEND:20261105T030000Z', 'SUMMARY:deep work', 'END:VEVENT',
+  // E8 all-day, E9 future, E11 monthly rule (not expanded, counted once)
+  'BEGIN:VEVENT', 'UID:allday-8', 'DTSTART;VALUE=DATE:20261106', 'DTEND;VALUE=DATE:20261107', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:future-9', 'DTSTART:20270101T010000Z', 'DTEND:20270101T020000Z', 'ORGANIZER:mailto:' + ME, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + STRANGER, 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:monthly-11', 'DTSTART:20261110T010000Z', 'DURATION:PT45M', 'RRULE:FREQ=MONTHLY', 'ORGANIZER:mailto:' + ME, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + STRANGER, 'END:VEVENT',
+  // E13 four meetings on 2026-11-12 (heavy day); one runs during a commit below
+  ...[1, 3, 5, 7].map(h => ['BEGIN:VEVENT', 'UID:busy-' + h, 'DTSTART:20261112T0' + h + '0000Z', 'DURATION:PT1H', 'ORGANIZER:mailto:' + BOSS, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + ME, 'END:VEVENT'].join('\r\n')),
+  'END:VCALENDAR', ''].join('\r\n');
+const NOW = '2026-12-06T00:00:00Z';
+const parsed = M.parseICS(ics, 'work.ics', { tz: 'Asia/Hong_Kong', now: NOW });
+const occ = uid => parsed.records.filter(r => r.uid === uid);
+ok(occ('standup-1').length === 5, 'RRULE weekly BYDAY COUNT=6 minus EXDATE → 5 (incl. moved one): ' + occ('standup-1').length);
+ok(occ('standup-1')[0].date === '2026-11-02T02:00:00.000Z', 'TZID wall time converted to UTC (10:00 HKT → 02:00Z)');
+ok(occ('standup-1').some(r => r.date === '2026-11-09T07:00:00.000Z') && !occ('standup-1').some(r => r.date === '2026-11-09T02:00:00.000Z'), 'RECURRENCE-ID override replaces the original instance');
+ok(occ('review-2').length === 1 && occ('review-2')[0].mins === 90 && occ('review-2')[0].attendees[0].partstat === 'ACCEPTED', 'folded lines and quoted params (comma, colon) parse');
+ok(occ('busy-1')[0].mins === 60, 'DURATION gives the event length');
+ok(!occ('allday-8').length && parsed.stats.allDay === 1, 'all-day events are skipped (a day marker, not time spent)');
+ok(!occ('future-9').length && parsed.stats.future >= 1, 'future events are not behaviour yet: skipped');
+ok(occ('monthly-11').length === 1 && parsed.stats.unexpanded === 1, 'unsupported repeat rule counted once and reported, never silently');
+ok(!JSON.stringify(parsed.records).includes('alarm text'), 'VALARM content does not leak into the event');
+// DST: a weekly 09:00 New York meeting keeps its wall time across the 2026-11-01 change
+const dst = M.parseICS(['BEGIN:VEVENT', 'UID:ny', 'DTSTART;TZID=America/New_York:20261026T090000', 'DTEND;TZID=America/New_York:20261026T093000',
+  'RRULE:FREQ=WEEKLY;COUNT=2', 'END:VEVENT'].join('\n'), 'ny.ics', { now: NOW });
+ok(dst.records.map(r => r.date).join() === '2026-10-26T13:00:00.000Z,2026-11-02T14:00:00.000Z', 'DST-safe: 09:00 New York before and after the change: ' + dst.records.map(r => r.date).join());
+
+// consent rule (the decision): organiser-not-declined, personal entry, or ACCEPTED invitation
+const gate = M.ownRecords(parsed.records, [ME]);
+const kept = new Set(gate.own.map(r => r.uid));
+ok(kept.has('standup-1') && kept.has('review-2') && kept.has('focus-6') && kept.has('busy-1'), 'calendar gate keeps: organised by me, accepted invitation, personal block');
+ok(['declined-3', 'tentative-4', 'not-mine-5', 'cancelled-7', 'self-declined-12'].every(u => !kept.has(u)), 'calendar gate drops: declined, tentative, not invited, cancelled, self-declined');
+ok(gate.eventsDropped === 5 && gate.othersDropped === 0, 'dropped events are counted, not kept (' + gate.eventsDropped + ')');
+ok(!JSON.stringify(gate.own).match(/stranger|boss|SECRET-TITLE|room-1/i), 'gate strips other people\'s emails and event titles; only a head-count leaves');
+ok(gate.own.find(r => r.uid === 'standup-1').others === 1, 'head-count excludes the owner and rooms');
+ok(throws(() => M.ownRecords(parsed.records, [])), 'calendar records also refuse without a named owner');
+ok(M.ownRecords(parsed.records.concat(parsed.records), [ME]).own.length === gate.own.length, 'duplicate events (same uid + time) counted once');
+
+// merged reading: git + calendar, cross-source only on the owner's own records
+const commitInMeeting = rec('alpha', 4242, '2026-11-12T05:20:00Z', ME, 'feat: during a meeting');
+const strangerInMeeting = rec('alpha', 4343, '2026-11-12T07:10:00Z', STRANGER, 'feat: not mine');
+const merged = M.ownRecords(recs.concat([commitInMeeting, strangerInMeeting], parsed.records), [ME]);
+const mr = M.read(merged.own, { tz: 'Asia/Hong_Kong', now: NOW });
+mr.claims.forEach(c => { const p = M.claimProblems(c, mr.claims); ok(p.length === 0, 'merged claim ' + c.id + ' valid: ' + p.join('; ')); });
+ok(['meet-load', 'meet-hours', 'heavy-days', 'organised', 'focus-blocks'].every(id => mr.claims.some(c => c.id === id && c.facet === 'time')), 'time facet: meeting load, time of day, heavy days, organised share, focus blocks');
+ok(mr.claims.some(c => c.facet === 'rhythm') && mr.events === gate.own.length && mr.commits === merged.own.length - gate.own.length, 'one reading holds both sources');
+const during = mr.claims.find(c => c.id === 'during');
+const meetWin = gate.own.filter(r => r.others > 0).map(r => [Date.parse(r.date), Date.parse(r.end)]);
+const expectDuring = merged.own.filter(r => r.source !== 'calendar' && meetWin.some(([a, b]) => a <= Date.parse(r.date) && Date.parse(r.date) < b));
+ok(expectDuring.some(r => r.sha === commitInMeeting.sha) && during && during.text.startsWith(expectDuring.length + ' of ') &&
+  during.evidence.some(e => e.sha) && during.evidence.some(e => e.uid) && !during.evidence.some(e => e.sha === strangerInMeeting.sha.slice(0, 12)),'cross-source: commit during an owner\'s meeting cites both records; the stranger\'s commit is not counted');
+const ownCal = new Set(gate.own.map(r => r.uid + '|' + r.date));
+ok(mr.claims.every(c => c.evidence.every(e => e.sha ? ownShas.has(e.sha) || e.sha === commitInMeeting.sha.slice(0, 12) : ownCal.has(e.uid + '|' + e.date))), 'every citation points at one of the owner\'s own commits or events');
+ok(!JSON.stringify(mr).match(/stranger|boss|SECRET-TITLE/i), 'nothing of another person leaks into the merged reading');
+ok(M.read(gate.own, { tz: 'Asia/Hong_Kong', now: NOW }).claims.every(c => c.facet === 'time'), 'calendar-only reading works (no git source needed)');
+const heavyOnly = M.read([0, 1, 2, 3].map(i => ({ source: 'calendar', cal: 'w.ics', uid: 'm' + i, date: '2026-11-12T0' + (2 * i) + ':00:00.000Z', end: '2026-11-12T0' + (2 * i + 1) + ':00:00.000Z', mins: 60, others: 2, organised: false })), { tz: 'UTC', now: NOW });
+ok(heavyOnly.claims.some(c => c.id === 'i-unguarded' && c.kind === 'interpretation' && c.restsOn.includes('heavy-days')), 'interpretation fires past its threshold and names what it rests on');
+ok(M.claimProblems(Object.assign({}, obs, { evidence: [{ cal: 'w.ics', uid: 'x', date: '2026-01-01T00:00:00Z' }] }), []).length === 0, 'calendar evidence (cal + uid + date) accepted');
+ok(M.claimProblems(Object.assign({}, obs, { evidence: [{ cal: 'w.ics', date: '2026-01-01T00:00:00Z' }] }), []).length > 0, 'calendar evidence without a uid rejected');
+const mmd = M.render(mr, { othersDropped: merged.othersDropped, eventsDropped: merged.eventsDropped });
+ok(/## time/.test(mmd) && /cal:work\.ics#standup-1 \d{4}-\d\d-\d\d/.test(mmd) && /5 events you did not organise or accept were dropped/.test(mmd), 'rendered reading cites events and states the calendar consent gate');
+ok(/commits by other people were dropped/.test(mmd), 'rendered reading still states the git consent gate');
+
 // --- privacy: reading never lands in a repo ------------------------------------
 ok(throws(() => M.safeOutDir(path.join(__dirname, 'readings'))), 'refuses to write a reading inside this repo');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-'));
@@ -93,6 +178,17 @@ try { execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me',
 catch (e) { refused = /refusing/.test(String(e.stderr)); }
 ok(refused, 'CLI refuses --out inside a git repo');
 ok(throws(() => execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--out', outDir, repo], { stdio: 'pipe' })), 'CLI without --me refuses (consent gate)');
+// end-to-end with a calendar export beside the repo
+const icsFile = path.join(tmp, 'work.ics');
+fs.writeFileSync(icsFile, ics);
+const outDir2 = path.join(tmp, 'out2');
+execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'Asia/Hong_Kong', '--out', outDir2, '--ics', icsFile, repo], { encoding: 'utf8', stdio: 'pipe' });
+const f2 = fs.readdirSync(outDir2);
+const body2 = f2.length === 1 ? fs.readFileSync(path.join(outDir2, f2[0]), 'utf8') : '';
+ok(/## time/.test(body2) && /cal:work\.ics#/.test(body2) && !/stranger|boss|SECRET-TITLE/i.test(body2), 'end-to-end: --ics merges the calendar into the private reading, nobody else in it');
+ok((fs.statSync(path.join(outDir2, f2[0])).mode & 0o077) === 0, 'merged reading file is owner-only');
+ok(throws(() => execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--out', outDir2, '--ics', path.join(tmp, 'missing.ics')], { stdio: 'pipe' })), 'CLI fails loudly on an unreadable calendar file (no silent empty source)');
+ok(throws(() => execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--out', outDir2, '--ics', icsFile], { stdio: 'pipe' })), 'CLI with only --ics and no --me refuses (consent gate)');
 fs.rmSync(tmp, { recursive: true, force: true });
 
 // --- repo hygiene: no reading is tracked ---------------------------------------
@@ -110,6 +206,9 @@ ok(/id="method"/.test(page) && /Consent gate/.test(page) && /Founding brief/.tes
 ok(/<ol id="roadmap">(\s*<li[^>]*>[^<]+<\/li>){3,}/.test(page), 'ROADMAP lists real steps');
 ok(!/Roadmap — founding brief in preparation/.test(page), 'placeholder roadmap removed');
 ok(!/OpenMirror reading — how you work/.test(page) && !/\b[a-z0-9-]+@[0-9a-f]{12}\b/.test(page), 'page carries no reading output or commit citations');
+ok(!/cal:[^\s"#<]+#\S/.test(page) && !/BEGIN:VEVENT|ATTENDEE[;:]/.test(page), 'page carries no calendar citations or calendar data');
+ok(/calendar/i.test(status), 'STATUS names the calendar source: ' + status);
+ok(/<li data-en="Second source[^"]*Shipped/.test(page), 'ROADMAP marks step 2 (calendar) shipped');
 ok(/property="og:image" content="https:\/\/openmirror\.dawnstudio\.app\/og\.png"/.test(page) && fs.existsSync(path.join(__dirname, 'og.png')), 'media card present');
 ok(/searchParams\.get\('lang'\)==='zh'|get\('lang'\)==='zh'/.test(page), 'language is URL state (?lang=zh)');
 const enCount = (page.match(/data-en="/g) || []).length, zhCount = (page.match(/data-zh="/g) || []).length;
@@ -117,6 +216,7 @@ ok(enCount === zhCount, 'every EN string has a 繁中 twin (' + enCount + '/' + 
 ok(!/[们这说时对发经过问题视频默认数据库]/.test(page), 'no Simplified characters on the page');
 const brief = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
 ok(/Iron rules/.test(brief) && /Roadmap/.test(brief), 'BRIEF.md has rules and roadmap');
+ok(/Calendar consent rule/.test(brief) && /ACCEPTED/.test(brief), 'BRIEF.md states the calendar consent rule');
 
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

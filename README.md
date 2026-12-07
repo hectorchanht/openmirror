@@ -8,5 +8,5 @@ Founding brief: [BRIEF.md](BRIEF.md).
 
 ## Files
 - `index.html` — the public page (EN / 繁中, `?lang=zh`). Form and method only, never a reading.
-- `mirror.js` — the mirror. `node mirror.js --me <your email> <repo> [...]` writes a private reading to `~/.openmirror/readings/`.
+- `mirror.js` — the mirror. `node mirror.js --me <your email> [--ics <calendar.ics> ...] [<repo> ...]` writes a private reading to `~/.openmirror/readings/`.
 - `test.js` — `node test.js`; CI runs it on every push. Must pass before deploy (push to `main` deploys).

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-/* OpenMirror — first dogfood slice: a "how you work" reading from one record source,
- * the owner's own git history.
+/* OpenMirror — a private reading of how you work and spend time, from the owner's own
+ * records: git history (source 1) and calendar exports, ICS (source 2).
  *
  * Iron rules (from the founding page; test.js fails if any breaks):
  *  - Consent is the gate: only records authored by the owner are read. Anyone else's
@@ -10,7 +10,14 @@
  *  - Local-first, your own copy: the reading is written only to the owner's machine
  *    (default ~/.openmirror/readings, mode 600), never inside a repo, never uploaded.
  *
- * No dependencies. `node mirror.js --me <email> [--me <email>] <repo> [<repo> ...]`
+ * Calendar consent rule (decided 2026-12-07, tested in test.js): an event counts as the
+ * owner's only when (a) the owner organised it and did not decline it, (b) it has no
+ * organiser and no attendees (a personal entry in the owner's own file), or (c) the owner
+ * is listed as an attendee with PARTSTAT=ACCEPTED. Tentative, needs-action, declined,
+ * cancelled and future events are not behaviour: they are dropped and only counted.
+ * Other people's emails never leave the gate; a kept event carries only a head-count.
+ *
+ * No dependencies. `node mirror.js --me <email> [--me <email>] [--ics <file.ics> ...] [<repo> ...]`
  */
 'use strict';
 const fs = require('fs');
@@ -19,7 +26,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const KINDS = ['observation', 'interpretation'];
-const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot'];
+const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time'];
 const SEP = '\x1f';
 
 // ---- record source: git -------------------------------------------------------
@@ -33,19 +40,176 @@ function gitLog(repo) {
   });
 }
 
+// ---- record source: calendar (ICS) -------------------------------------------
+// Parses an RFC 5545 export into raw occurrences. Raw records still carry organiser and
+// attendee emails; ownRecords() is the only place that sees them, and it strips them.
+function validTz(tz) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch (e) { return false; } }
+function tzOffset(ms, tz) {
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const p = {};
+  for (const x of f.formatToParts(new Date(ms))) p[x.type] = x.value;
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+}
+function wallToUtc(w, tz) { // wall clock in tz → epoch ms (DST-safe: re-check the offset once)
+  const guess = Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s);
+  if (tz === 'UTC') return guess;
+  const o1 = tzOffset(guess, tz), t = guess - o1, o2 = tzOffset(t, tz);
+  return o1 === o2 ? t : guess - o2;
+}
+function splitOutsideQuotes(str, ch, once) {
+  const out = [];
+  let cur = '', q = false;
+  for (let i = 0; i < str.length; i++) {
+    const c = str[i];
+    if (c === '"') q = !q;
+    if (c === ch && !q && !(once && out.length)) { out.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+function parseProp(line) {
+  const [head, ...rest] = splitOutsideQuotes(line, ':', true);
+  const [name, ...ps] = splitOutsideQuotes(head, ';');
+  const params = {};
+  ps.forEach(x => { const i = x.indexOf('='); if (i > 0) params[x.slice(0, i).toUpperCase()] = x.slice(i + 1).replace(/^"|"$/g, ''); });
+  return { name: name.toUpperCase(), params, value: rest.join(':') };
+}
+function parseDT(value, params, defTz) {
+  if ((params && params.VALUE === 'DATE') || /^\d{8}$/.test(String(value).trim())) return { allDay: true };
+  const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)(Z?)$/.exec(String(value).trim());
+  if (!m) return null;
+  let tz = m[7] ? 'UTC' : (params && params.TZID) || defTz;
+  if (!validTz(tz)) tz = defTz; // e.g. Windows zone names: read in the owner's timezone
+  const w = { y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5], s: +m[6] };
+  return { w, tz, ms: wallToUtc(w, tz) };
+}
+function parseDuration(v) {
+  const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(String(v || '').trim());
+  if (!m) return null;
+  const ms = ((+m[2] || 0) * 7 * 864e5) + ((+m[3] || 0) * 864e5) + ((+m[4] || 0) * 36e5) + ((+m[5] || 0) * 6e4) + ((+m[6] || 0) * 1e3);
+  return m[1] === '-' ? -ms : ms;
+}
+const DOW = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+// Expands DAILY / WEEKLY (INTERVAL, COUNT, UNTIL, BYDAY) up to `untilMs`. Other rules → first instance only.
+function occurrences(start, rr, untilMs, skip) {
+  if (!rr) return { list: skip.has(start.ms) ? [] : [start.ms], expanded: true };
+  if (rr.FREQ !== 'DAILY' && rr.FREQ !== 'WEEKLY') return { list: [start.ms], expanded: false };
+  const interval = Math.max(1, +rr.INTERVAL || 1), count = rr.COUNT ? +rr.COUNT : Infinity;
+  const ruleEnd = rr.UNTIL ? ((parseDT(rr.UNTIL, {}, start.tz) || {}).ms || Infinity) : Infinity;
+  const days = rr.BYDAY ? rr.BYDAY.split(',').map(x => DOW.indexOf(x.slice(-2))).filter(x => x >= 0) : null;
+  const base = Date.UTC(start.w.y, start.w.mo - 1, start.w.d), startDow = new Date(base).getUTCDay();
+  const list = [];
+  let n = 0;
+  for (let i = 0; n < count && i < 20000; i++) {
+    const day = new Date(base + i * 864e5), dow = day.getUTCDay();
+    let hit;
+    if (rr.FREQ === 'DAILY') hit = i % interval === 0 && (!days || days.indexOf(dow) !== -1);
+    else hit = Math.floor((i + (startDow + 6) % 7) / 7) % interval === 0 && (days ? days.indexOf(dow) !== -1 : dow === startDow);
+    if (!hit) continue;
+    const ms = wallToUtc({ y: day.getUTCFullYear(), mo: day.getUTCMonth() + 1, d: day.getUTCDate(), h: start.w.h, mi: start.w.mi, s: start.w.s }, start.tz);
+    if (ms > ruleEnd || ms > untilMs) break;
+    n++;
+    if (!skip.has(ms)) list.push(ms);
+  }
+  return { list, expanded: true };
+}
+
+function parseICS(text, name, opts) {
+  opts = opts || {};
+  const tz = opts.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const nowMs = opts.now ? Date.parse(opts.now) : Date.now();
+  const lines = String(text).replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  const vevents = [];
+  let cur = null, depth = 0;
+  for (const line of lines) {
+    if (/^BEGIN:VEVENT$/i.test(line)) { cur = []; depth = 0; continue; }
+    if (/^END:VEVENT$/i.test(line)) { if (cur) vevents.push(cur); cur = null; continue; }
+    if (!cur || !line) continue;
+    if (/^BEGIN:/i.test(line)) { depth++; continue; } // VALARM etc. inside the event
+    if (/^END:/i.test(line)) { depth--; continue; }
+    if (depth === 0) cur.push(parseProp(line));
+  }
+  const stats = { allDay: 0, future: 0, unexpanded: 0, unreadable: 0 };
+  const overrides = new Set();
+  const evs = vevents.map(props => {
+    const one = n => props.find(p => p.name === n);
+    const e = { uid: (one('UID') || {}).value || '', props, one };
+    const rid = one('RECURRENCE-ID');
+    if (rid && e.uid) { const r = parseDT(rid.value, rid.params, tz); if (r && r.ms !== undefined) overrides.add(e.uid + '|' + r.ms); e.isOverride = true; }
+    return e;
+  });
+  const records = [];
+  for (const e of evs) {
+    const ds = e.one('DTSTART');
+    const start = ds && parseDT(ds.value, ds.params, tz);
+    if (!start || !e.uid) { stats.unreadable++; continue; }
+    if (start.allDay) { stats.allDay++; continue; } // a day marker, not a block of time
+    const de = e.one('DTEND'), du = e.one('DURATION');
+    const endP = de && parseDT(de.value, de.params, tz);
+    const len = endP && endP.ms !== undefined ? endP.ms - start.ms : (du ? parseDuration(du.value) || 0 : 0);
+    const org = e.one('ORGANIZER');
+    const organizer = org ? org.value.replace(/^mailto:/i, '').toLowerCase() : null;
+    const attendees = e.props.filter(p => p.name === 'ATTENDEE').map(p => ({
+      email: p.value.replace(/^mailto:/i, '').toLowerCase(), partstat: (p.params.PARTSTAT || 'NEEDS-ACTION').toUpperCase(),
+      cutype: (p.params.CUTYPE || 'INDIVIDUAL').toUpperCase() }));
+    const status = ((e.one('STATUS') || {}).value || '').toUpperCase();
+    const rrP = e.isOverride ? null : e.one('RRULE');
+    const rr = rrP ? Object.fromEntries(rrP.value.split(';').map(kv => kv.split('=')).map(([k, v]) => [String(k).toUpperCase(), v])) : null;
+    const skip = new Set();
+    e.props.filter(p => p.name === 'EXDATE').forEach(p => p.value.split(',').forEach(v => { const x = parseDT(v, p.params, start.tz); if (x && x.ms !== undefined) skip.add(x.ms); }));
+    if (rr) for (const k of overrides) if (k.startsWith(e.uid + '|')) skip.add(+k.split('|')[1]);
+    const occ = occurrences(start, rr, nowMs, skip);
+    if (!occ.expanded) stats.unexpanded++;
+    for (const ms of occ.list) {
+      if (ms > nowMs) { stats.future++; continue; } // not behaviour yet
+      records.push({ source: 'calendar', cal: name, uid: e.uid, date: new Date(ms).toISOString(),
+        end: new Date(ms + Math.max(0, len)).toISOString(), mins: Math.max(0, Math.round(len / 6e4)),
+        status, organizer, attendees });
+    }
+  }
+  return { records, stats };
+}
+function icsEvents(file, opts) {
+  return parseICS(fs.readFileSync(file, 'utf8'), path.basename(file), opts);
+}
+
+// Calendar side of the consent gate: true only when the event is the owner's (rule in the header).
+function ownsEvent(r, me) {
+  if (r.status === 'CANCELLED') return false;
+  const mine = r.attendees.find(a => me.has(a.email));
+  if (r.organizer && me.has(r.organizer)) return !(mine && mine.partstat === 'DECLINED');
+  if (!r.organizer && !r.attendees.length) return true;
+  return !!(mine && mine.partstat === 'ACCEPTED');
+}
+
 // Consent gate. Returns only the owner's records; others are counted, never kept.
 function ownRecords(records, ownerEmails) {
   const me = new Set((ownerEmails || []).map(e => String(e).toLowerCase()));
   if (!me.size) throw new Error('consent gate: name yourself with --me <email>; the mirror reads only your own records');
   const own = [], seen = new Set();
-  let others = 0;
+  let others = 0, eventsDropped = 0;
   for (const r of records) {
+    if (r.source === 'calendar') {
+      if (!ownsEvent(r, me)) { eventsDropped++; continue; }
+      const key = 'cal|' + r.cal + '|' + r.uid + '|' + r.date;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const people = new Set();
+      if (r.organizer && !me.has(r.organizer)) people.add(r.organizer);
+      r.attendees.forEach(a => { if (!me.has(a.email) && a.cutype === 'INDIVIDUAL' && a.partstat !== 'DECLINED') people.add(a.email); });
+      // Only counts leave the gate: no names, no emails, no titles of anyone else.
+      own.push({ source: 'calendar', cal: r.cal, uid: r.uid, date: r.date, end: r.end, mins: r.mins,
+        others: people.size, organised: !r.organizer || me.has(r.organizer) });
+      continue;
+    }
     if (!me.has(r.email)) { others++; continue; }
     if (seen.has(r.sha)) continue; // same commit reachable from several refs
     seen.add(r.sha);
     own.push(r);
   }
-  return { own, othersDropped: others };
+  return { own, othersDropped: others, eventsDropped };
 }
 
 // ---- reading ------------------------------------------------------------------
@@ -58,7 +222,7 @@ function localParts(iso, tz) {
   return { day: p.year + '-' + p.month + '-' + p.day, hour: Number(p.hour), weekday: p.weekday };
 }
 
-function cite(r) { return { repo: r.repo, sha: r.sha.slice(0, 12), date: r.date }; }
+function cite(r) { return r.source === 'calendar' ? { cal: r.cal, uid: r.uid, date: r.date } : { repo: r.repo, sha: r.sha.slice(0, 12), date: r.date }; }
 function sample(rs, n) { // spread samples across the range, not just the newest
   if (rs.length <= n) return rs.map(cite);
   const out = [];
@@ -71,9 +235,17 @@ function read(own, opts) {
   opts = opts || {};
   const tz = opts.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const now = opts.now ? new Date(opts.now) : new Date();
-  const rs = own.slice().sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  const byDate = (a, b) => Date.parse(a.date) - Date.parse(b.date);
+  const commits = own.filter(r => r.source !== 'calendar').sort(byDate);
+  const events = own.filter(r => r.source === 'calendar').sort(byDate);
   const claims = [];
-  if (!rs.length) return { tz, records: 0, claims, generated: now.toISOString() };
+  if (commits.length) gitClaims(commits, tz, now, claims);
+  if (events.length) timeClaims(events, tz, claims);
+  if (commits.length && events.length) crossClaims(commits, events, claims);
+  return { tz, records: own.length, commits: commits.length, events: events.length, claims, generated: now.toISOString() };
+}
+
+function gitClaims(rs, tz, now, claims) {
   const L = rs.map(r => Object.assign({ at: localParts(r.date, tz) }, r));
 
   // rhythm: peak 4-hour window, late-night share, weekend share
@@ -149,9 +321,78 @@ function read(own, opts) {
   if (has('mix') && fixes.length > feats.length) claims.push({ id: 'i-fix', facet: 'arc', kind: 'interpretation',
     text: 'More of your commits repair than add. Either the work is maturing, or shipping runs ahead of checking.',
     restsOn: ['mix'], evidence: claims.find(c => c.id === 'mix').evidence.slice(0, 2) });
-
-  return { tz, records: L.length, claims, generated: now.toISOString() };
 }
+
+// time: how you spend time, from the owner's own calendar events
+function timeClaims(es, tz, claims) {
+  const L = es.map(r => Object.assign({ at: localParts(r.date, tz) }, r));
+  const pad = h => String(h).padStart(2, '0') + ':00';
+  const meetings = L.filter(r => r.others > 0 && r.mins > 0);
+  const solo = L.filter(r => r.others === 0 && r.mins > 0);
+  const span0 = Date.parse(L[0].date), span1 = Date.parse(L[L.length - 1].date);
+  const weeks = Math.max(1, Math.ceil((span1 - span0 + 864e5) / (7 * 864e5)));
+  let weekly = 0, heavyShare = 0;
+  if (meetings.length) {
+    const hrs = meetings.reduce((a, r) => a + r.mins, 0) / 60;
+    weekly = Math.round(10 * hrs / weeks) / 10;
+    claims.push({ id: 'meet-load', facet: 'time', kind: 'observation',
+      text: 'Across ' + weeks + ' week' + (weeks === 1 ? '' : 's') + ' (' + L[0].date.slice(0, 10) + ' → ' + L[L.length - 1].date.slice(0, 10) + '), meetings with other people took ' + weekly + ' h a week on average (' + meetings.length + ' meetings).',
+      evidence: sample(meetings, 3) });
+    const byHour = new Array(24).fill(0);
+    meetings.forEach(r => byHour[r.at.hour]++);
+    let best = 0, bestStart = 0;
+    for (let h = 0; h < 24; h++) {
+      const s = byHour[h] + byHour[(h + 1) % 24] + byHour[(h + 2) % 24];
+      if (s > best) { best = s; bestStart = h; }
+    }
+    claims.push({ id: 'meet-hours', facet: 'time', kind: 'observation',
+      text: pct(best, meetings.length) + '% of your meetings start between ' + pad(bestStart) + ' and ' + pad((bestStart + 3) % 24) + ' (' + tz + ').',
+      evidence: sample(meetings.filter(r => ((r.at.hour - bestStart + 24) % 24) < 3), 3) });
+    const perDay = {};
+    meetings.forEach(r => (perDay[r.at.day] = perDay[r.at.day] || []).push(r));
+    const mDays = Object.keys(perDay), heavy = mDays.filter(d => perDay[d].length >= 4);
+    heavyShare = heavy.length / mDays.length;
+    if (heavy.length) claims.push({ id: 'heavy-days', facet: 'time', kind: 'observation',
+      text: 'On ' + heavy.length + ' of ' + mDays.length + ' days with meetings you had four or more.',
+      evidence: heavy.slice(-3).map(d => cite(perDay[d][0])) });
+    const mine = meetings.filter(r => r.organised);
+    claims.push({ id: 'organised', facet: 'time', kind: 'observation',
+      text: 'You organised ' + mine.length + ' of ' + meetings.length + ' meetings; the rest were invitations you accepted.',
+      evidence: sample(mine.length ? mine : meetings, 3) });
+  }
+  const blocks = solo.filter(r => r.mins >= 90);
+  if (blocks.length) claims.push({ id: 'focus-blocks', facet: 'time', kind: 'observation',
+    text: 'You booked ' + blocks.length + ' solo block' + (blocks.length === 1 ? '' : 's') + ' of 90+ minutes (' + Math.round(blocks.reduce((a, r) => a + r.mins, 0) / 60) + ' h in total).',
+    evidence: sample(blocks, 3) });
+
+  if (meetings.length && weekly >= 15) claims.push({ id: 'i-meet', facet: 'time', kind: 'interpretation',
+    text: 'Meetings take a working-week-sized share of your time. Worth asking which of them need you, and which only need your answer.',
+    restsOn: ['meet-load'], evidence: claims.find(c => c.id === 'meet-load').evidence.slice(0, 2) });
+  if (meetings.length && !blocks.length && heavyShare >= 0.3) claims.push({ id: 'i-unguarded', facet: 'time', kind: 'interpretation',
+    text: 'Your calendar guards meetings but not focus: crowded days, and no long solo block booked. Deep work may be happening only in what is left over.',
+    restsOn: ['heavy-days', 'meet-load'], evidence: claims.find(c => c.id === 'heavy-days').evidence.slice(0, 2) });
+}
+
+// cross-source: both records are the owner's (each already passed the consent gate)
+function crossClaims(commits, events, claims) {
+  const meetings = events.filter(r => r.others > 0 && r.mins > 0);
+  if (!meetings.length) return;
+  const pairs = [];
+  for (const c of commits) {
+    const t = Date.parse(c.date);
+    const m = meetings.find(e => Date.parse(e.date) <= t && t < Date.parse(e.end));
+    if (m) pairs.push([c, m]);
+  }
+  if (!pairs.length) return;
+  const picked = pairs.length <= 3 ? pairs : [0, 1, 2].map(i => pairs[Math.floor(i * (pairs.length - 1) / 2)]);
+  claims.push({ id: 'during', facet: 'time', kind: 'observation',
+    text: pairs.length + ' of your ' + commits.length + ' commits (' + pct(pairs.length, commits.length) + '%) were made while one of your meetings was running.',
+    evidence: [].concat(...picked.map(([c, m]) => [cite(c), cite(m)])) });
+  if (pct(pairs.length, commits.length) >= 10 && claims.some(c => c.id === 'meet-load')) claims.push({ id: 'i-split', facet: 'time', kind: 'interpretation',
+    text: 'You often ship while a meeting runs. One of the two is getting partial attention; it may be worth knowing which.',
+    restsOn: ['during', 'meet-load'], evidence: claims.find(c => c.id === 'during').evidence.slice(0, 2) });
+}
+
 
 // Problems with one claim; empty list = claim may be shown.
 function claimProblems(c, all) {
@@ -163,7 +404,9 @@ function claimProblems(c, all) {
   if (typeof c.text !== 'string' || !c.text.trim()) p.push('needs text');
   if (!Array.isArray(c.evidence) || !c.evidence.length) p.push('must cite evidence');
   else c.evidence.forEach((e, i) => {
-    if (!e || !/^[0-9a-f]{7,40}$/.test(e.sha || '') || !e.repo || isNaN(Date.parse(e.date))) p.push('evidence ' + i + ' needs repo, sha and date');
+    const git = e && /^[0-9a-f]{7,40}$/.test(e.sha || '') && e.repo;
+    const cal = e && typeof e.uid === 'string' && e.uid && typeof e.cal === 'string' && e.cal;
+    if (!(git || cal) || isNaN(Date.parse(e && e.date))) p.push('evidence ' + i + ' needs repo+sha or cal+uid, and a date');
   });
   if (c.kind === 'interpretation') {
     if (!Array.isArray(c.restsOn) || !c.restsOn.length) p.push('interpretation must name the observations it rests on');
@@ -177,11 +420,16 @@ function claimProblems(c, all) {
 
 function render(reading, meta) {
   meta = meta || {};
-  const lines = ['# OpenMirror reading — how you work', '',
-    'Private. This file exists only on your machine. Source: your own git commits (' + reading.records + ' records' +
-    (meta.othersDropped ? '; ' + meta.othersDropped + ' commits by other people were dropped at the consent gate' : '') + ').',
+  const commits = reading.commits === undefined ? reading.records : reading.commits, events = reading.events || 0;
+  const src = [];
+  if (commits || !events) src.push('your own git commits (' + commits + ' records' +
+    (meta.othersDropped ? '; ' + meta.othersDropped + ' commits by other people were dropped at the consent gate' : '') + ')');
+  if (events || meta.eventsDropped) src.push('your own calendar events (' + events + ' records' +
+    (meta.eventsDropped ? '; ' + meta.eventsDropped + ' events you did not organise or accept were dropped at the consent gate' : '') + ')');
+  const lines = ['# OpenMirror reading — how you work and spend time', '',
+    'Private. This file exists only on your machine. Sources: ' + src.join(' and ') + '.',
     'Timezone: ' + reading.tz + '. Generated ' + reading.generated + '.', '',
-    'Every line cites the commits it rests on. **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
+    'Every line cites the records it rests on (commit id, or calendar event uid, with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
   for (const f of FACETS) {
     const cs = reading.claims.filter(c => c.facet === f);
     if (!cs.length) continue;
@@ -189,7 +437,7 @@ function render(reading, meta) {
     for (const c of cs) {
       lines.push('- **' + (c.kind === 'interpretation' ? 'Interpretation' : 'Observation') + ':** ' + c.text +
         (c.restsOn ? ' _(rests on: ' + c.restsOn.join(', ') + ')_' : ''));
-      lines.push('  - evidence: ' + c.evidence.map(e => e.repo + '@' + e.sha + ' ' + e.date.slice(0, 10)).join('; '));
+      lines.push('  - evidence: ' + c.evidence.map(e => (e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; '));
     }
     lines.push('');
   }
@@ -213,30 +461,36 @@ function safeOutDir(dir) {
 }
 
 function main(argv) {
-  const me = [], repos = [];
+  const me = [], repos = [], cals = [];
   let out = null, tz = null;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--me') me.push(argv[++i]);
+    else if (argv[i] === '--ics') cals.push(argv[++i]);
     else if (argv[i] === '--out') out = argv[++i];
     else if (argv[i] === '--tz') tz = argv[++i];
     else repos.push(argv[i]);
   }
-  if (!repos.length) throw new Error('usage: node mirror.js --me <email> <repo> [<repo> ...]');
+  if (!repos.length && !cals.length) throw new Error('usage: node mirror.js --me <email> [--ics <calendar.ics> ...] [<repo> ...]');
   const dir = safeOutDir(out);
   const all = [];
   for (const r of repos) { try { all.push(...gitLog(r)); } catch (e) { console.error('skip ' + r + ': not a git repo'); } }
-  const { own, othersDropped } = ownRecords(all, me);
+  for (const f of cals) {
+    const { records, stats } = icsEvents(f, { tz }); // throws if the file cannot be read: never a silent empty source
+    all.push(...records);
+    if (stats.unexpanded) console.error(f + ': ' + stats.unexpanded + ' repeating event(s) with a rule other than daily/weekly counted once');
+  }
+  const { own, othersDropped, eventsDropped } = ownRecords(all, me);
   const reading = read(own, { tz });
   const bad = reading.claims.map(c => claimProblems(c, reading.claims)).filter(p => p.length);
   if (bad.length) throw new Error('reading broke its own rules: ' + JSON.stringify(bad));
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, reading.generated.slice(0, 10) + '-work.md');
-  fs.writeFileSync(file, render(reading, { othersDropped }), { mode: 0o600 });
+  fs.writeFileSync(file, render(reading, { othersDropped, eventsDropped }), { mode: 0o600 });
   console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records): ' + file);
   return file;
 }
 
-module.exports = { ownRecords, read, claimProblems, render, safeOutDir, insideGitTree, gitLog, KINDS, FACETS };
+module.exports = { ownRecords, read, claimProblems, render, safeOutDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent, KINDS, FACETS };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
 }
