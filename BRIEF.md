@@ -10,7 +10,7 @@ One person at a time: the owner of the records. There is no audience for a readi
 
 ## Iron rules (enforced by `test.js`)
 1. **Consent is the gate.** The owner names themself (`--me <email>`). Only records they authored pass; other people's records in the same source are dropped and only counted. Calendar events follow the calendar consent rule below; notes follow the notes consent rule; chat messages follow the messages consent rule.
-2. **Every claim cites the behaviour it rests on.** Each line carries evidence (project + commit id, calendar file + event uid, note file + line, or chat file + line, with date). A cross-source line cites one record from each source.
+2. **Every claim cites the behaviour it rests on.** Each line carries evidence (project + commit id, calendar file + event uid, note file + line, or chat file + line (a Telegram message id; an mbox mail's `From ` line), with date). A cross-source line cites one record from each source.
 3. **Interpretation is labelled.** A claim is either an *observation* (counted) or an *interpretation* that names the observations it rests on.
 4. **Local-first, your own copy, never a cloud honeypot.** The reading is written to `~/.openmirror/readings/` (mode 600). `mirror.js` refuses to write inside any git working tree; `.gitignore` blocks reading files as a second fence.
 5. **The public page shows form and method, never a reading.** `test.js` fails if the page or any tracked file carries reading output.
@@ -77,6 +77,24 @@ node mirror.js --me <your email> --me "<your name as the export shows it>" --cha
 - A chat file is cited by its file name with every other sender's name and any phone number masked (`@…`), plus 4 hex of the real file name's hash so two masked chats never share a label: `chat:WhatsApp Chat with @….txt~3fa1:120`.
 - If chats are named but no line is the owner's (e.g. `--me` gave only an email), the run fails loudly and writes nothing.
 
+## More of your own words (step 8)
+`--chat` now also reads a **Telegram Desktop export** (`result.json`), **sent mail as mbox**, and **WhatsApp exports with 上午/下午 times** (zh-HK / zh-TW phones; 午前/午後 too). Decided 2026-12-07, from base facts:
+- **All three fit in one step, so no format waits.** Each is a parser into the same record shape as a WhatsApp export; the one messages gate (`ownChat`) and the same love claims (`msg-*`) read them. No second gate, no second set of claims, and step 7's `## what moved` compares them with no new code (`test.js` checks a Telegram + mail + 上午/下午 reading compares with a WhatsApp one).
+- **Order of cost, had one had to wait:** 上午/下午 first (a pattern fix; zh-HK / zh-TW phones failed loudly before, and this is the founder's own locale), Telegram second (one JSON file, the sender is named in every message), mail last (MIME decoding, quoted replies to cut, threads to rebuild, and a Takeout export takes hours to days).
+- **The format is told from the file's first bytes, never its name:** `{` → Telegram JSON; a first line `From ` → mbox; anything else → WhatsApp text (which fails loudly if it is not one). A folder reads every `.txt`, `.mbox` and `result.json` in it (Telegram's photo folders and other JSON are skipped).
+
+Run:
+
+```
+node mirror.js --me <your email> --me "<your name>" --me user<your Telegram id> --chat ~/Downloads/Telegram/result.json --chat ~/Downloads/Takeout/Mail/Sent.mbox
+```
+
+The messages consent rule holds for each, with these specifics (`test.js` fails if any breaks):
+- **Telegram:** a message is the owner's when its `from_id` (e.g. `user123456789`, exact) or its `from` (exact, as for WhatsApp; a phone number on its digits) is a `--me` value. The id's digits alone never match. Service messages (joins, calls, pins) are system lines; photos, files, stickers, polls, locations and contacts are media, counted, never named. Times come from `date_unixtime`; without it, the wall-clock `date` is read in `--tz`. The chat's own name (someone else's name) never reaches a citation: each chat is `result.json~<4 hex of its chat id>`, and the number cited is the message `id` (JSON has no stable lines). A whole-account export (`chats.list`) is read chat by chat.
+- **Sent mail (mbox):** a mail is the owner's only when its `From:` address is a `--me` address (case ignored); a display name never matches. Recipients (`To` / `Cc` / `Bcc`, the owner excluded) and other senders become opaque ids and a head-count. **Subject and body never leave the gate.** The body is decoded inside it (quoted-printable, base64, charset; the first `text/plain` part, else `text/html` with tags cut) only for a word count and words of care, after cutting quoted lines (`> …`), everything from an "On … wrote:" / 「…寫道：」 / original-message / forwarded block down, and the signature after `-- `: other people's words never count as the owner's. Attachments are counted as media, never named.
+- **Mail turns come from the thread, not the file order:** a sent mail with no `In-Reply-To` **starts** a conversation; one answering a mail in the same file **answers** it (answer time = gap to that mail); one answering a mail not in the file is an answer with **no time** (the `msg-reply` line names how many, and never counts them as fast or in the median); one answering the owner's own mail continues. A thread (the `References` / `In-Reply-To` root) is one chat. A citation is `chat:Sent.mbox~3fa1:<line of the mail's From separator>`; the same mbox named twice counts once, and two accounts' `Sent.mbox` are never merged (the key holds the file's first `From ` line).
+- **上午/下午:** `上午12:05` = 00:05, `下午12:10` = 12:10, `下午9:41` = 21:41, with or without a space before the time.
+
 ## Change over time (step 7)
 Each reading ends with `## what moved`: a comparison with the owner's previous reading. Decided 2026-12-07, from base facts:
 - **Compare the numbers behind the claims, keyed by claim id (the same kind-of-line key the answers learn by), not the claims themselves.** A claim's text is prose for a person, and its stable key (step 3) includes the exact records it cites, so it changes whenever one record is added: comparing keys would say "everything changed", comparing text would mean parsing prose. The number behind a line (a share, hours a week, a median answer time, a count) is what can move or hold, and it can be checked.
@@ -104,7 +122,7 @@ curl -fsSLO https://openmirror.dawnstudio.app/mirror.js
 curl -fsSLO https://openmirror.dawnstudio.app/mirror.js.sha256
 shasum -a 256 -c mirror.js.sha256        # Linux: sha256sum -c mirror.js.sha256
 node mirror.js                           # first run: prints the guide, reads nothing
-node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt>] [--since <reading>] [<repo> ...]
+node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt|result.json|sent.mbox>] [--since <reading>] [<repo> ...]
 ```
 
 - **First run:** with no arguments (or `--help`) the mirror prints a short guide (sources, flags, where output goes, how to answer back) and reads nothing.
@@ -134,7 +152,8 @@ node mirror.js answer ~/.openmirror/readings/<date>-work.md
 5. Open to everyone: one command, own machine, own copy. No account, no server holding records. **Shipped 2026-12-07** (one file + checksum).
 6. Fourth source: the messages you sent (your own chat export). Only your own words pass; other people's messages, names and numbers are dropped and only counted. **Shipped 2026-12-07** (WhatsApp export → love facet).
 7. Change over time: each reading compared with your last one (kept on your machine), saying what moved and what held. **Shipped 2026-12-07** (numbers behind each kind of line, compared against stated thresholds).
-8. More of your own words: a Telegram desktop export (JSON) and your sent mail (mbox), plus chat exports with 上午/下午 times. Same messages consent rule.
+8. More of your own words: a Telegram desktop export (JSON) and your sent mail (mbox), plus chat exports with 上午/下午 times. Same messages consent rule. **Shipped 2026-12-07** (one gate, the same `msg-*` claims; mail answer times from the thread).
+9. Your reading over a window: what moved in the last 30 days against the 30 before, not only whole history against whole history; two readings on one day kept apart.
 
 ## Dawn platform sync
 - Shared layer: Dawn page design language and the shared Dawn Analytics module (anonymous pageviews only; nothing from a reading is ever sent).

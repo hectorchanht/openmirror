@@ -512,6 +512,119 @@ ok(throws(() => execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'
 let cRefused = false;
 try { execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', OWNER, '--out', path.join(__dirname, 'readings'), '--chat', cDir], { stdio: 'pipe' }); } catch (e) { cRefused = /refusing/.test(String(e.stderr)); }
 ok(cRefused, 'CLI refuses to write a messages reading inside a git repo');
+
+// --- step 8: more of your own words (上午/下午 chats, Telegram JSON, sent mail mbox) --------------------------
+// Same messages consent rule, same gate (ownChat), same msg-* claims: only what the owner sent passes.
+// zh-HK / zh-TW iOS and Android exports: the half-day comes before the time. Before step 8 these failed as "not a chat export".
+const zhChat = M.parseChat(['[2026/11/03 上午12:05:00] 陳大文: SECRET-ZH 早',
+  '[2026/11/03 下午12:10:00] Me Owner: 收到',
+  '[2026/11/03 下午9:41:05] 陳大文: 晚安',
+  '2026/11/04 上午 9:00 - Me Owner: 早晨',
+  '2026/11/04 午後 1:30 - Me Owner: ja'].join('\n'), 'zh.txt', { tz: 'Asia/Hong_Kong' });
+ok(zhChat.messages.map(m => new Date(m.ms).toISOString()).join() === ['2026-11-02T16:05:00.000Z', '2026-11-03T04:10:00.000Z', '2026-11-03T13:41:05.000Z', '2026-11-04T01:00:00.000Z', '2026-11-04T05:30:00.000Z'].join(),
+  'chat: 上午/下午 (and 午前/午後) times read: 上午12 = 00:xx, 下午12 = noon, 下午9 = 21:xx, with or without a space');
+ok(M.ownRecords([zhChat], [OWNER]).own.length === 3 && M.ownRecords([zhChat], ['陳大文']).own.length === 2, 'messages gate: a 上午/下午 export passes only the --me sender\'s lines');
+
+// Telegram Desktop "Export chat history" → JSON (result.json). One chat, or a whole account (chats.list).
+const ux = iso => String(Date.parse(iso) / 1000);
+const tgMsg = (id, iso, from, fromId, text, extra) => Object.assign({ id, type: 'message', date: iso.slice(0, 19), date_unixtime: ux(iso + 'Z'), from, from_id: fromId, text }, extra || {});
+const tgOne = { name: 'Alice Wong', type: 'personal_chat', id: 4444001, messages: [
+  { id: 1, type: 'service', date: '2026-11-01T09:00:00', date_unixtime: ux('2026-11-01T09:00:00Z'), actor: 'Alice Wong', action: 'phone_call' },
+  tgMsg(2, '2026-11-01T09:00:00', 'Alice Wong', 'user111', 'SECRET-TG are you there'),
+  tgMsg(3, '2026-11-01T09:20:00', 'Me Owner', 'user999', ['I ', { type: 'bold', text: 'miss' }, ' you, ', { type: 'mention', text: '@alicew' }]),
+  tgMsg(4, '2026-11-01T09:21:00', 'Me Owner', 'user999', '', { photo: 'photos/photo_1.jpg' }),
+  tgMsg(5, '2026-11-03T10:00:00', 'Me Owner', 'user999', 'morning'),
+] };
+const tgAll = { about: 'x', chats: { list: [tgOne, { name: 'SECRET-GROUP Family', type: 'private_group', id: 5555002, messages: [
+  tgMsg(10, '2026-11-02T08:00:00', 'Carol Lee', 'user222', 'SECRET-TG2 hello all'),
+  tgMsg(11, '2026-11-02T08:01:00', 'Dee Ho', 'user333', 'hi'),
+  tgMsg(12, '2026-11-02T08:30:00', null, 'user999', 'thanks everyone'), // a deleted-account name, still the owner's id
+] }] } };
+const tg1 = M.parseTelegram(JSON.stringify(tgOne), 'result.json', { tz: 'UTC' });
+const tgA = M.parseTelegram(JSON.stringify(tgAll), 'result.json', { tz: 'UTC' });
+ok(tg1.length === 1 && tg1[0].messages.length === 4 && tg1[0].system === 1 && tgA.length === 2, 'telegram: one chat or a whole account export; service messages are system lines (' + tgA.length + ' chats)');
+ok(tg1[0].messages[1].text === 'I miss you, @alicew' && tg1[0].messages[1].line === 3, 'telegram: text made of entities is joined; a message is cited by its id');
+const tgWall = M.parseTelegram(JSON.stringify({ id: 1, messages: [{ id: 7, type: 'message', date: '2026-11-01T09:00:00', from: 'Me Owner', from_id: 'user999', text: 'x' }] }), 'result.json', { tz: 'Asia/Hong_Kong' });
+ok(tg1[0].messages[0].ms === Date.parse('2026-11-01T09:00:00Z') && tgWall[0].messages[0].ms === Date.parse('2026-11-01T01:00:00Z'), 'telegram: date_unixtime is the time; without it the wall-clock date is read in --tz');
+const tgG = M.ownRecords(tgA, ['user999']);
+ok(tgG.own.length === 4 && tgG.chatsDropped.messages === 3 && tgG.chatsDropped.media === 1 && tgG.chatsDropped.system === 1 && tgG.chatsDropped.people === 3,
+  'telegram gate: --me as your Telegram user id passes only your messages (a nameless one too); others dropped and counted: ' + JSON.stringify(tgG.chatsDropped));
+ok(M.ownRecords(tgA, [OWNER]).own.length === 3, 'telegram gate: --me as your name as the export shows it also matches');
+ok(M.ownRecords(tgA, ['user99', 'Owner', '999']).own.length === 0, 'telegram gate: a partial name, a partial id or the id\'s digits never match');
+const tgLong = M.parseTelegram(JSON.stringify({ id: 9, messages: [tgMsg(1, '2026-11-01T09:00:00', 'Kay', 'user85260001111', 'theirs'), tgMsg(2, '2026-11-01T09:01:00', '+852 6000 2222', 'user7', 'mine')] }), 'result.json', { tz: 'UTC' });
+const tgLongOwn = M.ownRecords(tgLong, ['85260001111', '+852 6000 2222']).own;
+ok(tgLongOwn.length === 1 && tgLongOwn[0].line === 2, 'telegram gate: a phone --me matches a sender shown as that number, never someone\'s user id that happens to hold the same digits');
+const tgOwnJson = JSON.stringify(tgG.own);
+ok(!/alice|wong|carol|dee|SECRET|family|user111|user222|4444001|5555002|miss you|thanks everyone/i.test(tgOwnJson), 'telegram gate: no name, id, chat name or sentence passes the gate');
+ok(tgG.own.every(r => /^result\.json~[0-9a-f]{4}$/.test(r.chat)) && new Set(tgG.own.map(r => r.chat)).size === 2 && new Set(tgG.own.map(r => r.chatId)).size === 2, 'telegram: each chat is its own opaque label and id, never the chat\'s name');
+const tgT = tgG.own.filter(r => r.chat === tgG.own[0].chat).map(r => r.turn + ':' + r.replyMins).join();
+ok(tgT === 'answer:20,more:null,start:null', 'telegram: the same start / answer / continue rule as WhatsApp (' + tgT + ')');
+ok(tgG.own.find(r => r.line === 3).care === true && tgG.own.find(r => r.line === 12).care === true && tgG.own.find(r => r.line === 12).group === true, 'telegram: care in your own words counted; a chat with 2+ others is a group');
+ok(throws(() => M.parseTelegram('{"hello": 1}', 'x.json', {})) && throws(() => M.parseTelegram('{oops', 'x.json', {})), 'telegram: JSON that is not a Telegram export fails loudly');
+
+// Sent mail as mbox. Only From: a --me address passes; recipients are a head-count; subject and body never leave the gate.
+const mail = (from, hdrs, body) => ['From 1@xxx Mon Nov 02 09:00:00 +0000 2026', 'From: ' + from].concat(hdrs, ['', body, '']).join('\n');
+const mbox = [
+  mail('Alice Wong <alice@example.org>', ['To: Me Owner <me@example.com>', 'Subject: SECRET-SUBJ-A', 'Date: Mon, 2 Nov 2026 09:00:00 +0000', 'Message-ID: <a1@example.org>'], 'SECRET-BODY-A love you, free tonight?'),
+  mail('"Me Owner" <Me@Example.com>', ['To: Alice Wong <alice@example.org>, bob@example.net', 'Cc: me@example.com', 'Subject: Re: SECRET-SUBJ-A', 'Date: Mon, 2 Nov 2026 10:30:00 +0000',
+    'Message-ID: <m1@example.com>', 'In-Reply-To: <a1@example.org>', 'References: <a1@example.org>', 'Content-Type: multipart/alternative; boundary="XX"'],
+    ['--XX', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: quoted-printable', '', 'Yes, see you =E2=9D=A4 at seven', '>From the start', '', 'On Mon, 2 Nov 2026 Alice Wong <alice@example.org> wrote:', '> SECRET-BODY-A love you', '--XX', 'Content-Type: text/html', '', '<p>Yes</p>', '--XX', 'Content-Type: image/png; name="SECRET-PHOTO.png"', 'Content-Disposition: attachment', '', 'iVBOR', '--XX--'].join('\n')),
+  mail('me@example.com', ['To: carol@example.org', 'Subject: SECRET-SUBJ-C', 'Date: Tue, 3 Nov 2026 08:00:00 +0000', 'Message-ID: <m2@example.com>'], 'hello there, here is the book\n-- \nMe, SECRET-SIG grateful'),
+  mail('me@example.com', ['To: carol@example.org', 'Subject: Re: SECRET-SUBJ-C', 'Date: Tue, 3 Nov 2026 08:05:00 +0000', 'Message-ID: <m3@example.com>', 'In-Reply-To: <m2@example.com>', 'References: <m2@example.com>'], 'one more thing'),
+  mail('me@example.com', ['To: dave@example.org', 'Subject: Re: SECRET-SUBJ-D', 'Date: Wed, 4 Nov 2026 09:00:00 +0000', 'In-Reply-To: <not-in-file@example.org>',
+    'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64'], Buffer.from('好掛念你\n\n於 2026年11月3日 Dave 寫道：\n> SECRET-BODY-D 感謝').toString('base64')),
+  mail('Eve <eve@example.org>', ['To: me@example.com', 'Subject: SECRET-SUBJ-E', 'Date: Wed, 4 Nov 2026 07:00:00 +0000'], 'SECRET-BODY-E'),
+].join('\n');
+const mb = M.parseMbox(Buffer.from(mbox, 'utf8').toString('latin1'), 'Sent.mbox', {});
+ok(mb.messages.length === 6 && mb.messages[1].line === 10 && mb.system === 0, 'mbox: every message read, cited at the line of its "From " separator');
+ok(mb.messages[1].text.trim() === 'Yes, see you ❤ at seven\nFrom the start' && mb.messages[5].text.trim() === '好掛念你',
+  'mbox: quoted-printable, base64 and charset decoded; the quoted reply, the "wrote:" / 寫道 block and attachments are cut: ' + JSON.stringify(mb.messages.map(m => m.text.trim())));
+ok(M.mailOwnWords('mine\n-- \nsig love') === 'mine' && M.mailOwnWords('a\n> love\nb') === 'a\nb' && M.mailOwnWords('x\n-----Original Message-----\nlove') === 'x', 'mbox: signature, quoted lines and original-message blocks are not the owner\'s words');
+const mbG = M.ownRecords([mb], ['ME@example.com']);
+const mbT = mbG.own.map(r => r.turn + ':' + r.replyMins).join();
+ok(mbG.own.length === 4 && mbG.chatsDropped.messages === 2 && mbG.chatsDropped.people === 5 && mbG.chatsDropped.media === 1,
+  'mail gate: only mail From: a --me address passes (case ignored); others dropped and counted; recipients (To/Cc) are a head-count, the owner excluded: ' + JSON.stringify(mbG.chatsDropped));
+ok(mbT === 'answer:90,start:null,more:null,answer:null',
+  'mail: In-Reply-To a mail in the file = answer, timed from it; no In-Reply-To = start; answering your own mail = continue; answering mail not in the file = answer, never timed (' + mbT + ')');
+ok(mbG.own.find(r => r.turn === 'start').care === false && mbG.own.find(r => r.replyMins === 90).care === false && mbG.own.find(r => r.turn === 'answer' && r.replyMins === null).care === true,
+  'mail: care is counted only in the owner\'s own new words, never in a quoted reply or a signature');
+ok(mbG.own.find(r => r.replyMins === 90).group === true && mbG.own.find(r => r.turn === 'start').group === false, 'mail: a mail to 2+ others is a group');
+ok(new Set(mbG.own.map(r => r.chatId)).size === 3, 'mail: a thread is one chat (an opaque id); the follow-up to your own mail stays in its thread');
+ok(!/alice|wong|bob|carol|dave|eve|example|SECRET|seven|book|掛念/i.test(JSON.stringify(mbG.own)), 'mail gate: no address, name, subject, body or attachment name passes the gate');
+ok(M.ownRecords([mb], ['Me Owner']).own.length === 0, 'mail gate: a display name is not an address: nothing passes');
+const mbr = M.read(mbG.own, { tz: 'UTC' }), mbReply = mbr.claims.find(c => c.id === 'msg-reply');
+ok(mbReply && /within an hour 0 of 1 times/.test(mbReply.text) && /1 more answer went to mail not in the file/.test(mbReply.text) && mbReply.n.median === 90,
+  'msg-reply: an untimed answer is named, never counted as fast or in the median: ' + (mbReply && mbReply.text));
+ok(mbr.claims.every(c => M.claimProblems(c, mbr.claims).length === 0), 'mail claims obey the claim rules (cite, label)');
+ok(M.ownRecords([mb, M.parseMbox(Buffer.from(mbox).toString('latin1'), 'Sent.mbox', {})], ['me@example.com']).own.length === 4 &&
+  M.ownRecords([mb, M.parseMbox(Buffer.from(mbox.replace('From 1@xxx', 'From 2@xxx')).toString('latin1'), 'Sent.mbox', {})], ['me@example.com']).own.length === 8,
+  'mail: the same mbox named twice counts once; two accounts\' "Sent.mbox" are never merged into one');
+ok(throws(() => M.parseMbox('hello\nFrom x', 'x.mbox', {})), 'mbox: a file that does not start with a "From " line fails loudly');
+
+// --chat reads all three from one folder, told apart by content; then step 7 compares them with no new code.
+const t8 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step8-'));
+const d8 = path.join(t8, 'words');
+fs.mkdirSync(path.join(d8, 'Telegram', 'photos'), { recursive: true });
+fs.writeFileSync(path.join(d8, 'Telegram', 'result.json'), JSON.stringify(tgAll));
+fs.writeFileSync(path.join(d8, 'Telegram', 'photos', 'photo_1.jpg'), 'x');
+fs.writeFileSync(path.join(d8, 'Telegram', 'other.json'), '{"not":"telegram"}');
+fs.writeFileSync(path.join(d8, 'Sent.mbox'), mbox);
+fs.writeFileSync(path.join(d8, 'WhatsApp Chat with 陳大文.txt'), ['[2026/11/03 上午12:05:00] 陳大文: SECRET-ZH 早', '[2026/11/03 下午12:10:00] Me Owner: 收到'].join('\n'));
+const r8 = M.readChats(d8, { tz: 'UTC' });
+ok(r8.length === 4 && r8.filter(r => r.format === 'telegram').length === 2 && r8.filter(r => r.format === 'mail').length === 1, '--chat folder: Telegram result.json, .mbox and .txt read together; other JSON and photos skipped');
+const o8 = path.join(t8, 'out'), a8 = path.join(t8, 'ans');
+const cli8 = args => require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', 'UTC', '--out', o8, '--answers', a8].concat(args), { encoding: 'utf8' });
+const run8a = cli8(['--me', OWNER, '--chat', path.join(d8, 'WhatsApp Chat with 陳大文.txt')]);
+const run8b = cli8(['--me', OWNER, '--me', 'user999', '--me', 'me@example.com', '--chat', d8]);
+const f8 = fs.readdirSync(o8), body8 = f8.length === 1 ? fs.readFileSync(path.join(o8, f8[0]), 'utf8') : '';
+ok(run8a.status === 0 && run8b.status === 0 && /since \S+-work\.md: \d+ moved, \d+ held/.test(run8b.stdout), 'end-to-end: a reading from Telegram + mail + 上午/下午 chats compares with the last one (step 7): ' + run8b.stdout.trim() + run8b.stderr);
+ok(/## what moved/.test(body8) && /chats where you started at least once/.test(body8) && /messages sent 00:00–05:00/.test(body8), 'end-to-end: the new formats feed the same msg-* kinds, so "what moved" compares them with no new code');
+ok(/chat:Sent\.mbox~[0-9a-f]{4}:\d+ /.test(body8) && /chat:result\.json~[0-9a-f]{4}:\d+ /.test(body8) && /chat:WhatsApp Chat with @…\.txt~[0-9a-f]{4}:\d+ /.test(body8), 'end-to-end: lines cite the mbox, the Telegram export and the masked chat file');
+const leak8 = /alice|wong|\bbob\b|carol|\bdave\b|\beve\b|\bdee\b|example\.org|example\.net|SECRET|陳大文|family|user111|user222|4444001|5555002|miss you|thanks everyone|seven|掛念/i.exec(body8.replace(/@…/g, ''));
+ok(!leak8, 'end-to-end: nobody else, no subject, no body, no chat name in the reading' + (leak8 ? ' (found "' + leak8[0] + '" in: ' + body8.slice(Math.max(0, leak8.index - 60), leak8.index + 20) + ')' : ''));
+const run8c = cli8(['--me', 'nobody@example.com', '--chat', d8]);
+ok(run8c.status !== 0 && /none of the messages in the chat export\(s\) is yours/.test(run8c.stderr) && /Telegram user id/.test(run8c.stderr), 'CLI: --me matching no sender in any format fails loudly and says what --me can be');
+fs.rmSync(t8, { recursive: true, force: true });
 fs.rmSync(cTmp, { recursive: true, force: true });
 
 // --- privacy: reading never lands in a repo ------------------------------------
@@ -612,8 +725,13 @@ ok(/<li data-en="Your answer back[^"]*Shipped/.test(page), 'ROADMAP marks step 3
 ok(/<li data-en="Journals and notes[^"]*Shipped/.test(page), 'ROADMAP marks step 4 (notes: learn, love) shipped');
 ok(/<li data-en="Open to everyone[^"]*Shipped/.test(page) && /Open to everyone/.test(status) && /notes/i.test(status), 'ROADMAP and STATUS mark step 5 (open to everyone) shipped: ' + status);
 ok(/<li data-en="Fourth source: the messages you sent[^"]*Shipped/.test(page) && /Step [6-9] shipped/.test(status) && /messages you sent/.test(status), 'ROADMAP and STATUS mark step 6 (messages you sent) shipped: ' + status);
-ok(/<li data-en="Change over time[^"]*Shipped/.test(page) && /Step 7 shipped/.test(status) && /what moved and what held/.test(status), 'ROADMAP and STATUS mark step 7 (change over time) shipped: ' + status);
-ok(/Next: more of your own words/.test(status) && /<li data-en="More of your own words[^"]*Telegram/.test(page), 'STATUS and ROADMAP name the next step (more of your own words: Telegram, sent mail)');
+ok(/<li data-en="Change over time[^"]*Shipped/.test(page) && /Step [7-9] shipped/.test(status) && /what moved and what held/.test(status), 'ROADMAP and STATUS mark step 7 (change over time) shipped: ' + status);
+ok(/<li data-en="More of your own words[^"]*Telegram[^"]*Shipped/.test(page) && /Step 8 shipped: more of your own words/.test(status) && /Telegram/.test(status) && /sent mail/.test(status) && /上午\/下午/.test(status),
+  'ROADMAP and STATUS mark step 8 (more of your own words: Telegram, sent mail, 上午/下午) shipped: ' + status);
+ok(/Next: what moved over a window/.test(status) && /<li data-en="What moved over a window[^"]*"/.test(page), 'STATUS and ROADMAP name the next step (what moved over a window)');
+ok(/from a WhatsApp chat export or a Telegram export/.test(page) && /only mail from your own address/.test(page) && /subject and body never kept/.test(page) && /result\.json/.test(page) && /\.mbox/.test(page),
+  'page states the consent rule for Telegram and sent mail, and that --chat reads result.json and .mbox');
+ok(!/From: [^"<]*@|Subject: |"date_unixtime"|"from_id"/.test(page), 'page carries no mail headers or Telegram message data');
 ok(/<li data-en="Compare: each reading ends with what moved/.test(page) && /--since/.test(page), 'page method states the comparison and --since');
 ok(!/## what moved|om:numbers|Moved since your reading|Held since your reading/.test(page), 'page carries no what-moved lines or stored numbers');
 ok(/A message counts only if you sent it/.test(page) && /--chat/.test(page) && /WhatsApp/.test(page), 'page states the messages consent rule and the --chat source');
@@ -637,6 +755,8 @@ ok(/OpenAcademy \(how you learn/.test(brief) && /OpenLove \(how you love/.test(b
 ok(/4\. Journals and notes[^\n]*Shipped/.test(brief), 'BRIEF.md roadmap marks step 4 shipped');
 ok(/Change over time \(step 7\)/.test(brief) && /numbers behind the claims, keyed by claim id/.test(brief) && /No second store/.test(brief) && /15\+ points/.test(brief) && /7\. Change over time[^\n]*Shipped/.test(brief) && /^8\. More of your own words/m.test(brief), 'BRIEF.md says why numbers (not claims) are compared, the thresholds, and marks step 7 shipped');
 ok(/Messages consent rule/.test(brief) && /--chat/.test(brief) && /WhatsApp/.test(brief) && /opaque/.test(brief) && /6\. Fourth source[^\n]*Shipped/.test(brief), 'BRIEF.md states the messages consent rule, why WhatsApp first, and marks step 6 shipped');
+ok(/## More of your own words \(step 8\)/.test(brief) && /Order of cost/.test(brief) && /from_id/.test(brief) && /Subject and body never leave the gate/.test(brief) && /no time/.test(brief) &&
+  /上午12:05` = 00:05/.test(brief) && /8\. More of your own words[^\n]*Shipped/.test(brief) && /^9\. /m.test(brief), 'BRIEF.md says why all three formats in one step (and their order), the Telegram and mail consent specifics, and marks step 8 shipped with step 9 named');
 
 // --- step 5: open to everyone (one file, its checksum, first-run guide) ---------------
 // Shipped == tested: the file a stranger downloads (served from this repo) must be the file these tests ran,

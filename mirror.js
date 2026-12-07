@@ -39,6 +39,12 @@
  * conversation (and how fast). The love facet reads: when you write, how fast you answer, whom you start with vs only
  * answer, half against half. Each line cites chat file (names masked) + line + date.
  *
+ * More of your own words (step 8): `--chat` also reads a Telegram Desktop export (result.json; the owner's `from_id` or
+ * `from` matches --me; cited by message id) and sent mail as mbox (a mail is the owner's when From: is a --me address;
+ * recipients become a head-count; subject and body never leave the gate; quoted replies and signatures are cut before
+ * words are counted; answer time from In-Reply-To / References against mail in the same file; a thread is one chat),
+ * plus WhatsApp exports with 上午/下午 (午前/午後) times. Same messages consent rule, same gate, same msg-* claims.
+ *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
  * or held. Interpretations only past a higher threshold, as questions. A reading stores its own numbers in one
@@ -48,7 +54,7 @@
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|folder> ...] [--answers <dir>] [--since <reading>] [<repo> ...]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|folder> ...] [--answers <dir>] [--since <reading>] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`
  */
 'use strict';
@@ -329,7 +335,8 @@ function ownNote(r, names, drop) {
 // (chat → ⋮ / contact name → Export chat → Without media). Raw chats still carry every sender's name and words;
 // ownRecords() is the only place that sees them, and only the owner's timing and counts leave the gate.
 // Android: `31/12/2023, 21:41 - Name: text`  iOS: `[31/12/2023, 9:41:05 PM] Name: text`  (also Y-M-D, 12/24 h).
-const CHAT_HEAD = /^\[?(\d{1,4})[./-](\d{1,2})[./-](\d{1,4}),?\s+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?\s*([AaPp]\.?\s?[Mm]\.?)?\s*(?:\]\s*|[-–]\s+)(.*)$/;
+// zh-HK / zh-TW / ja exports put the half-day before the time: `[2026/12/31 下午9:41:05]`, `2026/12/31 上午 9:41 - `.
+const CHAT_HEAD = /^\[?(\d{1,4})[./-](\d{1,2})[./-](\d{1,4}),?\s+(上午|下午|午前|午後)?\s*(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?\s*([AaPp]\.?\s?[Mm]\.?)?\s*(?:\]\s*|[-–]\s+)(.*)$/;
 const CHAT_MEDIA = /^<?\s*(media omitted|image omitted|video omitted|audio omitted|sticker omitted|gif omitted|document omitted|contact card omitted|附件：|已略去媒體|圖片已略去|影片已略去)|\(file attached\)\s*$|^<attached:|^<附件/i;
 const CHAT_GAP = 12 * 36e5; // a turn after 12 h+ of silence starts a conversation; within 12 h it answers or continues
 const BIDI = /[‎‏‪-‮⁦-⁩﻿]/g;
@@ -353,17 +360,147 @@ function parseChat(text, rel, opts) {
   heads.forEach((h, k) => {
     const m = h.m, a = +m[1], b = +m[2], c = +m[3];
     const y = order === 'ymd' ? a : (c < 100 ? 2000 + c : c), mo = order === 'mdy' ? a : b, d = order === 'ymd' ? c : order === 'mdy' ? b : a;
-    let hr = +m[4];
-    if (m[7]) hr = hr % 12 + (/p/i.test(m[7]) ? 12 : 0);
-    const ms = wallToUtc({ y, mo, d, h: hr, mi: +m[5], s: +(m[6] || 0) }, tz);
+    let hr = +m[5];
+    const half = m[4] || m[8]; // 上午 / 午前 / AM = before noon; 下午 / 午後 / PM = after. 上午12 = 00:xx, 下午12 = 12:xx
+    if (half) hr = hr % 12 + (/^(下午|午後)$|p/i.test(half) ? 12 : 0);
+    const ms = wallToUtc({ y, mo, d, h: hr, mi: +m[6], s: +(m[7] || 0) }, tz);
     const end = k + 1 < heads.length ? heads[k + 1].i : lines.length;
-    const rest = m[8], colon = rest.indexOf(': ');
+    const rest = m[9], colon = rest.indexOf(': ');
     if (colon <= 0 || isNaN(ms)) { system++; return; } // "Messages are end-to-end encrypted", "X added Y", …
     const body = [rest.slice(colon + 2)].concat(lines.slice(h.i + 1, end)).join('\n');
     messages.push({ line: h.i + 1, ms, sender: rest.slice(0, colon), text: body });
   });
   return { source: 'chat', chat: rel, messages, system, ambiguousDates: !ymd && !dayFirst && !monthFirst };
 }
+// ---- more of your own words (step 8): Telegram Desktop JSON and sent mail (mbox) -------------------------------
+// Both parse into the same shape as a WhatsApp export ({ source: 'chat', chat, messages, system }), so the one
+// messages gate (ownChat) and the same love claims (msg-*) read them: no second gate, no second set of claims.
+//
+// Telegram Desktop → Export chat history → JSON gives result.json: one chat ({ name, id, messages }) or a whole
+// account ({ chats: { list: [...] } }). The owner is a message whose `from_id` (user123…) or `from` matches --me.
+// A citation's number is the message `id` in result.json (JSON has no stable lines). Service messages are system.
+function tgText(t) { return Array.isArray(t) ? t.map(x => typeof x === 'string' ? x : (x && typeof x.text === 'string' ? x.text : '')).join('') : typeof t === 'string' ? t : ''; }
+function parseTelegram(json, rel, opts) {
+  opts = opts || {};
+  const tz = opts.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let doc;
+  try { doc = JSON.parse(json); } catch (e) { throw new Error(rel + ': not a Telegram export (not valid JSON)'); }
+  const list = doc && Array.isArray(doc.messages) ? [doc] : doc && doc.chats && Array.isArray(doc.chats.list) ? doc.chats.list.concat(doc.left_chats && Array.isArray(doc.left_chats.list) ? doc.left_chats.list : []) : null;
+  if (!list) throw new Error(rel + ': not a Telegram export (no "messages" or "chats.list")');
+  return list.filter(ch => ch && Array.isArray(ch.messages)).map((ch, k) => {
+    const messages = [];
+    let system = 0;
+    for (const m of ch.messages) {
+      if (!m || m.type !== 'message' || !Number.isInteger(m.id) || m.id < 1) { system++; continue; } // joins, calls, pins, …
+      const wall = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(m.date || '');
+      const ms = m.date_unixtime ? 1000 * +m.date_unixtime : wall ? wallToUtc({ y: +wall[1], mo: +wall[2], d: +wall[3], h: +wall[4], mi: +wall[5], s: +wall[6] }, tz) : NaN;
+      if (isNaN(ms) || (m.from == null && m.from_id == null)) { system++; continue; }
+      const media = !!(m.photo || m.file || m.media_type || m.sticker_emoji || m.location_information || m.contact_information || m.poll);
+      messages.push({ line: m.id, ms, sender: String(m.from == null ? '' : m.from), senderId: String(m.from_id == null ? '' : m.from_id), text: tgText(m.text), media });
+    }
+    messages.sort((x, y) => x.ms - y.ms);
+    // The chat's own name is someone else's name: it never reaches the label. Telegram's chat id tells chats apart and
+    // stays the same when the export is made again, so answers to a line keep matching it (step 3).
+    return { source: 'chat', format: 'telegram', chat: rel, key: rel + '|' + (ch.id != null ? ch.id : 'n' + k), messages, system, ambiguousDates: false };
+  });
+}
+
+// Sent mail as mbox (Google Takeout "Sent" label, Thunderbird, Apple Mail export). A mail is the owner's only when its
+// From: address is a --me value. Recipients (To / Cc / Bcc) become a head-count and opaque ids. Subject and body never
+// leave the gate; the body is read inside it only for a word count and words of care, after quoted replies ("> …",
+// "On … wrote:", forwarded blocks) and the signature are cut, so other people's words never count as the owner's.
+// A mail "chat" is one thread (References / In-Reply-To root). A sent mail with no In-Reply-To starts a conversation;
+// one answering a mail in the same file answers it (answer time = gap to that mail); one answering a mail not in the
+// file is an answer with no time (counted, never timed); one answering the owner's own mail continues the thread.
+// A citation's number is the line of the mail's `From ` separator in the mbox.
+function mailHeaders(block) {
+  const h = {}, lines = block.split('\n');
+  let i = 0, cur = null;
+  for (; i < lines.length; i++) {
+    const l = lines[i];
+    if (l === '') { i++; break; }
+    if (/^[ \t]/.test(l) && cur) { h[cur] += ' ' + l.trim(); continue; }
+    const c = l.indexOf(':');
+    if (c <= 0) continue;
+    cur = l.slice(0, c).trim().toLowerCase();
+    h[cur] = h[cur] !== undefined ? h[cur] + ', ' + l.slice(c + 1).trim() : l.slice(c + 1).trim();
+  }
+  return { h, body: lines.slice(i).join('\n') };
+}
+function mailAddrs(v) { return (String(v || '').match(/[^\s<>(),;:"']+@[^\s<>(),;:"']+\.[^\s<>(),;:"']+/g) || []).map(a => a.toLowerCase()); }
+function mailIds(v) { return String(v || '').match(/<[^<>\s]+>/g) || []; }
+function mailDecode(body, enc, charset) {
+  let buf;
+  enc = String(enc || '').trim().toLowerCase();
+  if (enc === 'base64') buf = Buffer.from(body.replace(/[^A-Za-z0-9+/=]/g, ''), 'base64');
+  else if (enc === 'quoted-printable') {
+    const s = body.replace(/=\n/g, ''), bytes = [];
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(s.slice(i + 1, i + 3))) { bytes.push(parseInt(s.slice(i + 1, i + 3), 16)); i += 2; }
+      else bytes.push(s.charCodeAt(i) & 0xff);
+    }
+    buf = Buffer.from(bytes);
+  } else buf = Buffer.from(body, 'latin1'); // the file was read as latin1: these are its bytes, unchanged
+  try { return new TextDecoder(charset || 'utf-8').decode(buf); } catch (e) { return new TextDecoder('utf-8').decode(buf); }
+}
+function mailText(h, body, depth) { // the first text/plain part (else text/html with tags cut); attachments are counted, never read
+  const ct = String(h['content-type'] || 'text/plain'), type = ct.split(';')[0].trim().toLowerCase();
+  const charset = (/charset="?([^";\s]+)/i.exec(ct) || [])[1];
+  if (/^multipart\//.test(type)) {
+    const b = (/boundary="?([^";]+)"?/i.exec(ct) || [])[1];
+    if (!b || depth > 5) return { text: '', media: 0 };
+    const parts = body.split('--' + b).slice(1).filter(p => !/^--/.test(p)).map(p => mailHeaders(p.replace(/^[ \t]*\n/, '')));
+    let plain = null, html = null, media = 0;
+    for (const p of parts) {
+      const pt = String(p.h['content-type'] || 'text/plain').split(';')[0].trim().toLowerCase();
+      if (/attachment/i.test(p.h['content-disposition'] || '') || !/^(text\/(plain|html)|multipart\/)/.test(pt)) { media++; continue; }
+      const r = mailText(p.h, p.body, depth + 1);
+      media += r.media;
+      if (pt === 'text/html') { if (html === null) html = r.text; }
+      else if (plain === null && (pt === 'text/plain' || r.text)) plain = r.text;
+    }
+    return { text: plain !== null ? plain : html || '', media };
+  }
+  const t = mailDecode(body, h['content-transfer-encoding'], charset);
+  return { text: type !== 'text/html' ? t : t.replace(/<(style|script|blockquote)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&[a-z]+;|&#\d+;/gi, ' '), media: 0 };
+}
+// Only the owner's own new words: quoted lines are skipped; the quoted reply under "On … wrote:" / 「…寫道：」,
+// forwarded and original-message blocks, and the signature after "-- " end the reading of the body.
+const MAIL_QUOTE_HEAD = /^(On .+wrote:?|.+ wrote:|-{2,}\s*(Original Message|Forwarded message)\s*-{2,}|Begin forwarded message:?|.*寫道[:：]?|-{2,}\s*原始郵件\s*-{2,}|From: .+|寄件者[:：].+)$/i;
+function mailOwnWords(text) {
+  const out = [];
+  for (const l of String(text).replace(/\r/g, '').split('\n')) {
+    if (/^--\s*$/.test(l) || MAIL_QUOTE_HEAD.test(l.trim())) break;
+    if (!/^\s*>/.test(l)) out.push(l);
+  }
+  return out.join('\n');
+}
+function parseMbox(text, rel, opts) {
+  opts = opts || {};
+  const lines = String(text).replace(/\r\n/g, '\n').split('\n'), starts = [];
+  for (let i = 0; i < lines.length; i++) if (/^From /.test(lines[i]) && (i === 0 || lines[i - 1] === '')) starts.push(i);
+  if (!starts.length || starts[0] !== 0) throw new Error(rel + ': not an mbox (it must start with a "From " line)');
+  const messages = [];
+  let system = 0;
+  starts.forEach((s, k) => {
+    const block = lines.slice(s + 1, k + 1 < starts.length ? starts[k + 1] : lines.length).map(l => l.replace(/^>(>*From )/, '$1')).join('\n');
+    const { h, body } = mailHeaders(block);
+    const from = mailAddrs(h.from)[0], ms = Date.parse(String(h.date || '').replace(/\s*\([^)]*\)\s*$/, ''));
+    if (!from || isNaN(ms)) { system++; return; } // no sender or no date: not a message anyone can be credited with
+    const refs = mailIds(h.references), irt = mailIds(h['in-reply-to']);
+    const t = mailText(h, body, 0);
+    messages.push({ line: s + 1, ms, sender: from, mail: { id: mailIds(h['message-id'])[0] || null, parent: irt[0] || refs[refs.length - 1] || null,
+      root: refs[0] || irt[0] || null, to: mailAddrs([h.to, h.cc, h.bcc].join(', ')) }, text: mailOwnWords(t.text), media: t.media > 0 });
+  });
+  messages.sort((x, y) => x.ms - y.ms);
+  // Key: file name + its first `From ` line. Two accounts' "Sent.mbox" never collapse into one; mail added later
+  // to the same mbox keeps the same key, so answers keep matching (step 3).
+  return { source: 'chat', format: 'mail', chat: rel, key: rel + '|' + lines[0], messages, system, ambiguousDates: false };
+}
+
+// --chat takes all three, told apart by the file's own first bytes, never by its name:
+// `{` → Telegram JSON; a first line `From ` → mbox; otherwise a WhatsApp .txt (which fails loudly if it is not one).
 function chatFiles(p) {
   const st = fs.statSync(p); // throws if missing: never a silent empty source
   if (st.isFile()) return [p];
@@ -372,14 +509,22 @@ function chatFiles(p) {
     for (const ent of fs.readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : 1)) {
       if (ent.name.startsWith('.')) continue;
       const q = path.join(d, ent.name);
-      if (ent.isDirectory()) walk(q); else if (ent.isFile() && /\.txt$/i.test(ent.name)) out.push(q);
+      if (ent.isDirectory()) walk(q); else if (ent.isFile() && (/\.(txt|mbox)$/i.test(ent.name) || /^result\.json$/i.test(ent.name))) out.push(q);
     }
   })(p);
-  if (!out.length) throw new Error('no chat exports (.txt) found in ' + p);
+  if (!out.length) throw new Error('no chat exports (.txt, result.json or .mbox) found in ' + p);
   return out;
 }
+function parseAny(buf, rel, opts) {
+  const head = buf.slice(0, 64).toString('utf8').replace(/^﻿/, '');
+  if (/^\s*\{/.test(head)) return parseTelegram(buf.toString('utf8').replace(/^﻿/, ''), rel, opts);
+  if (/^From /.test(head)) return [parseMbox(buf.toString('latin1'), rel, opts)]; // bytes kept; each part is decoded by its own charset
+  return [parseChat(buf.toString('utf8'), rel, opts)];
+}
 function readChats(p, opts) {
-  return chatFiles(p).map(f => parseChat(fs.readFileSync(f, 'utf8'), path.basename(f), opts));
+  const out = [];
+  for (const f of chatFiles(p)) out.push(...parseAny(fs.readFileSync(f), path.basename(f), opts));
+  return out;
 }
 
 // Messages side of the consent gate. Only lines the owner sent pass (sender = a --me name / handle / number,
@@ -389,28 +534,46 @@ function readChats(p, opts) {
 // is cited with every other sender's name and any phone number masked (`@…`). No message text leaves the gate.
 function ownChat(r, me, drop) {
   const meNames = new Set(Array.from(me).map(chatNorm)), meDigits = new Set(Array.from(me).map(chatDigits).filter(Boolean));
-  const isMe = s => meNames.has(chatNorm(s)) || !!(chatDigits(s) && meDigits.has(chatDigits(s)));
+  // A Telegram sender is also matched on its exact account id (`from_id`, e.g. user123456789), never on the id's digits.
+  const isMe = m => meNames.has(chatNorm(m.sender)) || (!!m.senderId && meNames.has(chatNorm(m.senderId))) ||
+    !!(chatDigits(m.sender) && meDigits.has(chatDigits(m.sender)));
+  const key = r.key || r.chat, hash = s => crypto.createHash('sha256').update(s).digest('hex');
   const others = new Set();
-  r.messages.forEach(m => { if (!isMe(m.sender)) others.add(chatNorm(m.sender)); });
+  r.messages.forEach(m => {
+    if (!isMe(m)) others.add(m.senderId ? 'id:' + chatNorm(m.senderId) : chatNorm(m.sender));
+    else if (m.mail) m.mail.to.forEach(a => { if (!meNames.has(a)) others.add(a); }); // recipients: a head-count, never a name
+  });
   others.forEach(n => drop.peopleIds.add(personId('chat|' + n)));
   drop.system += r.system;
   let label = r.chat.replace(/\+?\d[\d\s()-]{6,}\d/g, '@…');
   const tokens = new Set();
-  others.forEach(n => { tokens.add(n); n.split(' ').forEach(t => { if (t.length >= 3) tokens.add(t); }); });
-  Array.from(tokens).sort((x, y) => y.length - x.length).forEach(t => { label = label.replace(new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '@…'); });
-  label += '~' + crypto.createHash('sha256').update('chat|' + r.chat).digest('hex').slice(0, 4);
-  const chatId = crypto.createHash('sha256').update('chatid|' + r.chat).digest('hex').slice(0, 12);
+  r.messages.forEach(m => { if (!isMe(m)) tokens.add(chatNorm(m.sender)); });
+  others.forEach(n => tokens.add(n.replace(/^id:/, '')));
+  Array.from(tokens).forEach(n => n.split(/[\s@.]+/).forEach(t => { if (t.length >= 3) tokens.add(t); }));
+  Array.from(tokens).filter(t => t.length >= 3).sort((x, y) => y.length - x.length).forEach(t => { label = label.replace(new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '@…'); });
+  label += '~' + hash('chat|' + key).slice(0, 4);
+  const chatId = hash('chatid|' + key).slice(0, 12);
+  const byId = new Map();
+  r.messages.forEach(m => { if (m.mail && m.mail.id) byId.set(m.mail.id, m); });
   const out = [];
   let prev = null; // the message before: whose (owner or not) and when
   for (const m of r.messages) {
-    const media = CHAT_MEDIA.test(m.text.trim());
+    const media = !!m.media || CHAT_MEDIA.test(m.text.trim());
     if (media) drop.media++; // media file names never pass, the owner's included: counted, never named
-    if (!isMe(m.sender)) { drop.messages++; prev = { me: false, ms: m.ms }; continue; }
-    let turn = 'more', replyMins = null;
-    if (!prev || m.ms - prev.ms >= CHAT_GAP) turn = 'start';
+    const mine = isMe(m);
+    if (!mine) { drop.messages++; prev = { me: false, ms: m.ms }; continue; }
+    let turn = 'more', replyMins = null, id = chatId, group = others.size > 1;
+    if (m.mail) { // a mail's conversation is its thread; its turn comes from In-Reply-To / References, not from file order
+      const parent = m.mail.parent ? byId.get(m.mail.parent) : null;
+      id = hash('chatid|' + key + '|' + (m.mail.root || m.mail.id || 'line' + m.line)).slice(0, 12);
+      group = m.mail.to.filter(a => !meNames.has(a)).length > 1;
+      if (!m.mail.parent) turn = 'start';
+      else if (!parent) turn = 'answer'; // answers a mail not in this file: an answer, with no time to measure
+      else if (!isMe(parent)) { turn = 'answer'; replyMins = Math.max(0, Math.round((m.ms - parent.ms) / 6e4)); }
+    } else if (!prev || m.ms - prev.ms >= CHAT_GAP) turn = 'start';
     else if (!prev.me) { turn = 'answer'; replyMins = Math.max(0, Math.round((m.ms - prev.ms) / 6e4)); }
-    const t = media ? '' : m.text;
-    out.push({ source: 'chat', chat: label, chatId, group: others.size > 1, line: m.line, date: new Date(m.ms).toISOString(), turn, replyMins,
+    const t = media && !m.mail ? '' : m.text;
+    out.push({ source: 'chat', chat: label, chatId: id, group, line: m.line, date: new Date(m.ms).toISOString(), turn, replyMins, mail: !!m.mail,
       care: CARE.test(t), words: (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).filter(w => !/\p{Script=Han}/u.test(w)).length + (t.match(/\p{Script=Han}/gu) || []).length });
     prev = { me: true, ms: m.ms };
   }
@@ -437,8 +600,8 @@ function ownRecords(records, ownerEmails) {
       continue;
     }
     if (r.source === 'chat') {
-      if (seen.has('chat|' + r.chat)) continue;
-      seen.add('chat|' + r.chat);
+      if (seen.has('chat|' + (r.key || r.chat))) continue;
+      seen.add('chat|' + (r.key || r.chat));
       chatDrop.chats++;
       if (r.ambiguousDates) chatDrop.ambiguous++;
       own.push(...ownChat(r, me, chatDrop));
@@ -744,23 +907,27 @@ function messageClaims(ms, tz, claims) {
     text: 'Across ' + L.length + ' messages you sent (' + span(L) + '), ' + pct(best, L.length) + '% went out between ' + pad(bestStart) + ' and ' + pad((bestStart + 3) % 24) + ' (' + tz + '); ' + pct(late.length, L.length) + '% between 00:00 and 05:00.',
     evidence: sample(L.filter(r => ((r.at.hour - bestStart + 24) % 24) < 3), 3), n: { late: pct(late.length, L.length) } });
   const answers = L.filter(r => r.turn === 'answer'), starts = L.filter(r => r.turn === 'start');
-  if (answers.length) {
-    const fast = answers.filter(r => r.replyMins < 60);
+  // Only answers with a measured time are timed: a mail answering a mail not in the file is an answer, never a fast one.
+  const timed = answers.filter(r => typeof r.replyMins === 'number'), untimed = answers.length - timed.length;
+  if (timed.length) {
+    const fast = timed.filter(r => r.replyMins < 60);
     claims.push({ id: 'msg-reply', facet: 'love', kind: 'observation',
-      text: 'When someone wrote and you answered, you answered within an hour ' + fast.length + ' of ' + answers.length + ' times (' + pct(fast.length, answers.length) + '%); your median answer took ' + mins(median(answers.map(r => r.replyMins))) + '.',
-      evidence: sample(answers, 3), n: { median: median(answers.map(r => r.replyMins)), fast: pct(fast.length, answers.length) } });
+      text: 'When someone wrote and you answered, you answered within an hour ' + fast.length + ' of ' + timed.length + ' times (' + pct(fast.length, timed.length) + '%); your median answer took ' + mins(median(timed.map(r => r.replyMins))) + '.' +
+        (untimed ? ' ' + untimed + ' more answer' + (untimed === 1 ? '' : 's') + ' went to mail not in the file you gave, so ' + (untimed === 1 ? 'it has' : 'they have') + ' no time.' : ''),
+      evidence: sample(timed, 3), n: { median: median(timed.map(r => r.replyMins)), fast: pct(fast.length, timed.length) } });
   }
   const chats = {};
   L.forEach(r => { const c = chats[r.chatId] = chats[r.chatId] || { start: 0, answer: 0 }; if (r.turn === 'start') c.start++; if (r.turn === 'answer') c.answer++; });
   const ids = Object.keys(chats), started = ids.filter(id => chats[id].start), onlyAnswered = ids.filter(id => !chats[id].start && chats[id].answer);
   claims.push({ id: 'msg-start', facet: 'love', kind: 'observation',
-    text: 'You started ' + starts.length + ' conversation' + (starts.length === 1 ? '' : 's') + ' and answered ' + answers.length + ' times. Of ' + ids.length + ' chat' + (ids.length === 1 ? '' : 's') + ' (one person or one group each, never named), you started at least once in ' + started.length + ' and only ever answered in ' + onlyAnswered.length + '. (A conversation starts after 12 h of silence.)',
+    text: 'You started ' + starts.length + ' conversation' + (starts.length === 1 ? '' : 's') + ' and answered ' + answers.length + ' times. Of ' + ids.length + ' chat' + (ids.length === 1 ? '' : 's') + ' (one person, one group or one mail thread each, never named), you started at least once in ' + started.length + ' and only ever answered in ' + onlyAnswered.length + '. (A conversation starts after 12 h of silence' + (L.some(r => r.mail) ? '; a mail starts one when it answers no other mail' : '') + '.)',
     evidence: sample(starts.length ? starts : L, 3), n: { started: pct(started.length, ids.length) } });
   let half = null;
   if (L.length >= 2) {
     const mid = (Date.parse(L[0].date) + Date.parse(L[L.length - 1].date)) / 2;
     const h1 = L.filter(r => Date.parse(r.date) <= mid), h2 = L.filter(r => Date.parse(r.date) > mid);
-    const a1 = h1.filter(r => r.turn === 'answer').map(r => r.replyMins), a2 = h2.filter(r => r.turn === 'answer').map(r => r.replyMins);
+    const timedIn = h => h.filter(r => r.turn === 'answer' && typeof r.replyMins === 'number').map(r => r.replyMins);
+    const a1 = timedIn(h1), a2 = timedIn(h2);
     half = { a1, a2, m1: median(a1), m2: median(a2) };
     claims.push({ id: 'msg-arc', facet: 'love', kind: 'observation',
       text: 'Across ' + span(L) + ', the first half holds ' + h1.length + ' messages you sent (' + h1.filter(r => r.turn === 'start').length + ' conversations started, median answer ' + mins(half.m1) + ') and the second half ' + h2.length + ' (' + h2.filter(r => r.turn === 'start').length + ' started, median answer ' + mins(half.m2) + ').',
@@ -1122,8 +1289,9 @@ const GUIDE = [
   '  <repo> ...          a git repository: your own commits (author email = --me)',
   '  --ics <file.ics>    a calendar export: events you organised, accepted, or wrote for yourself',
   '  --notes <folder>    your notes or journals (.md .markdown .txt): counts, #tags, file + line only',
-  '  --chat <file|dir>   a WhatsApp "Export chat" .txt (or a folder of them): only messages you sent;',
-  '                      add --me with your name exactly as the export shows it (or your number)',
+  '  --chat <file|dir>   messages you sent, only yours: a WhatsApp "Export chat" .txt, a Telegram Desktop',
+  '                      result.json, or your sent mail as .mbox (or a folder of them). Add --me with your',
+  '                      name as the export shows it (or your number, Telegram user id, or mail address)',
   '',
   'Options:',
   '  --me <who>          who you are: email, or your name / number in a chat export (repeatable). Required',
@@ -1177,7 +1345,7 @@ function main(argv) {
   const { own, othersDropped, eventsDropped, notesDropped, chatsDropped } = ownRecords(all, me);
   if (chats.length) {
     // No silent breakage: chats named but no line is yours means --me does not match how the export names you.
-    if (!own.some(r => r.source === 'chat')) throw new Error('none of the messages in the chat export(s) is yours: pass --me with your name exactly as the export shows it (or your phone number). Nothing was written.');
+    if (!own.some(r => r.source === 'chat')) throw new Error('none of the messages in the chat export(s) is yours: pass --me with your name exactly as the export shows it (or your phone number, Telegram user id, or the address your mail is sent from). Nothing was written.');
     if (chatsDropped.chatsWithoutYou) console.error(chatsDropped.chatsWithoutYou + ' chat export(s) had no message from --me and gave nothing to the reading');
     if (chatsDropped.ambiguous) console.error(chatsDropped.ambiguous + ' chat export(s) had only dates like 03/04: read day-first (03 = day)');
   }
@@ -1198,7 +1366,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { main, GUIDE, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, parseNotes, readNotes, noteFiles, ownNote, parseChat, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { main, GUIDE, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
