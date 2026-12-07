@@ -54,6 +54,9 @@ const peak = reading.claims.find(c => c.id === 'peak');
 ok(peak && /Asia\/Hong_Kong/.test(peak.text), 'times read in the owner\'s timezone');
 ok(reading.claims.find(c => c.id === 'quiet') && /dormant/.test(reading.claims.find(c => c.id === 'quiet').text), 'blind spot finds the project started then left quiet');
 ok(M.read([], {}).claims.length === 0, 'no records → no claims (nothing invented)');
+const wkdays = [rec('w', 7001, '2026-12-07T10:00:00Z', ME, 'feat: a'), rec('w', 7002, '2026-12-08T10:00:00Z', ME, 'fix: b')];
+const noWk = throws(() => M.read(wkdays, { tz: 'UTC', now: '2026-12-09T00:00:00Z' })) ? null : M.read(wkdays, { tz: 'UTC', now: '2026-12-09T00:00:00Z' });
+ok(noWk && noWk.claims.find(c => c.id === 'weekend').evidence[0].sha === wkdays[1].sha.slice(0, 12), 'two weekday commits and no weekend one: the reading still forms (weekend line cites the newest commit)');
 
 // claimProblems catches each broken rule
 const obs = { id: 'o', facet: 'rhythm', kind: 'observation', text: 't', evidence: [{ repo: 'a', sha: 'abcdef123456', date: '2026-01-01T00:00:00Z' }] };
@@ -432,6 +435,68 @@ ok((md6.match(/your answer: \[ \] true · \[ \] not-me <!-- om:claim /g) || []).
 const st6 = M.mergeAnswers([], M.parseAnswers(tick(tick(md6, 'msg-when', 'not-me'), 'i-msg-wait', 'true')).answers, '2026-12-07T00:00:00Z').store;
 const l6b = M.learn(r6, st6.concat([{ key: 'cdcdcdcdcdcdcdcd', id: 'msg-when', facet: 'love', kind: 'observation', answer: 'not-me', date: '2026-12-08' }]));
 ok(l6b.claims.find(c => c.id === 'msg-when').held && l6b.claims.find(c => c.id === 'i-msg-wait').confirmed, 'step 3 learns from true / not-me on message lines');
+// --- step 7: change over time (each reading compared with your last) ---------------
+// The numbers a reading stores about itself: plain numbers under known claim ids, nothing else (no name, tag, project, sentence).
+const nums6 = M.numbersOf(r6);
+const numLine = (/<!-- om:numbers (\{[^\n]*?\}) -->/.exec(md6) || [])[1] || '';
+ok(numLine && JSON.stringify(JSON.parse(numLine).numbers) === JSON.stringify(nums6.numbers), 'rendered reading carries its own numbers in one om:numbers line');
+ok(Object.keys(nums6.numbers).length >= 15 && Object.keys(nums6.numbers).every(id => M.MEASURES[id] && Object.keys(nums6.numbers[id]).every(k => M.MEASURES[id][k] && (nums6.numbers[id][k] === null || typeof nums6.numbers[id][k] === 'number'))), 'om:numbers holds only numbers under known claim ids (' + Object.keys(nums6.numbers).length + ' kinds)');
+ok(!new RegExp(CHAT_SECRETS.concat(SECRET, ['alpha', 'beta', 'gamma', 'dormant', 'stranger', 'boss', '#', '@', 'Asia']).map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i').test(numLine), 'om:numbers carries nobody else and none of your words, tags or projects');
+ok(JSON.stringify(M.numbersOf({ generated: NOW, claims: [{ id: 'peak', facet: 'rhythm', n: { share: 'Alice', x: 1 } }, { id: 'late', facet: 'rhythm', n: { share: 7 } }, { id: 'alice', facet: 'love', n: { share: 1 } }] }).numbers) === '{"late":{"share":7}}', 'numbersOf keeps only numbers under known kinds, whatever a claim carries');
+const rn = M.readingNumbers(md6);
+ok(rn.generated === r6.generated && JSON.stringify(rn.numbers) === JSON.stringify(nums6.numbers), 'an earlier reading\'s numbers read back exactly');
+ok(M.readingNumbers('# old reading, no numbers').none === true, 'a reading from before step 7 is recognised as such (not an error, not a guess)');
+const badNum = (o) => md6.replace(numLine, JSON.stringify(o));
+ok(throws(() => M.readingNumbers(badNum({ v: 1, generated: r6.generated, numbers: { peak: { share: 'Alice' } } }))), 'refuses a numbers line carrying a string (a name could hide there)');
+ok(throws(() => M.readingNumbers(badNum({ v: 1, generated: r6.generated, numbers: { 'alice@x': { share: 1 } } }))), 'refuses a numbers line naming an unknown kind');
+ok(throws(() => M.readingNumbers(badNum({ v: 1, generated: r6.generated, numbers: { peak: { who: 1 } } }))), 'refuses a numbers line with an unknown metric');
+ok(throws(() => M.readingNumbers(md6.replace(numLine, '{nope}')) ), 'refuses a numbers line that is not JSON');
+// changeClaims: moved past the threshold, held below it, interpretations only past the higher threshold, as questions
+const prevAt = '2026-11-20T08:00:00.000Z';
+const mkPrev = edit => { const n = JSON.parse(JSON.stringify(nums6.numbers)); edit(n); return { file: '/x/2026-11-20-work.md', generated: prevAt, numbers: n }; };
+const cur6 = n => r6.claims.find(c => c.id === n).n;
+const ch1 = M.changeClaims(r6, mkPrev(n => { n['meet-load'].hw = cur6('meet-load').hw - 6; n.peak.share = cur6('peak').share - 4; n['note-questions'].answered = cur6('note-questions').answered - 5; n.breadth.projects = cur6('breadth').projects - 1; n.quiet = { projects: 9 }; delete n.weekend; }));
+const cid = id => ch1.claims.find(c => c.id === id);
+ok(cid('moved-meet-load') && cid('i-moved-meet-load') && cid('i-moved-meet-load').kind === 'interpretation' && /Worth asking/.test(cid('i-moved-meet-load').text) && cid('i-moved-meet-load').restsOn[0] === 'moved-meet-load', 'meeting hours a week up 6 h: moved, and a question (past 5 h)');
+ok(cid('held-peak') && !cid('moved-peak') && /held/.test(cid('held-peak').text), 'a share 4 points apart held (threshold 5)');
+ok(cid('moved-note-questions') && !cid('i-moved-note-questions'), 'a share 5 points apart moved, with no interpretation (below 15)');
+ok(cid('moved-breadth') && !cid('i-moved-breadth'), 'a count that changed moved; counts never raise an interpretation');
+const chGone = M.changeClaims(Object.assign({}, r6, { claims: r6.claims.filter(c => c.id !== 'during') }), mkPrev(() => {}));
+ok(cid('moved-quiet') && chGone.compare.gone.join() === 'during' && !chGone.claims.some(c => c.of === 'during'), 'a kind only in the last reading is named, never silently dropped');
+ok(ch1.compare.added.indexOf('weekend') !== -1 && !cid('held-weekend') && !cid('moved-weekend'), 'a kind new in this reading is named as new');
+ok(ch1.claims.filter(c => c.kind === 'observation').every(c => /2026-11-20 08:00 UTC/.test(c.text) && c.text.includes(r6.generated.slice(0, 10)) && JSON.stringify(c.evidence) === JSON.stringify(r6.claims.find(x => x.id === c.of).evidence.slice(0, 3))), 'each what-moved line cites both readings\' dates and the evidence of the new one');
+const all6 = r6.claims.concat(ch1.claims);
+ok(ch1.claims.every(c => M.claimProblems(c, all6).length === 0), 'every what-moved line obeys the claim rules: ' + JSON.stringify(ch1.claims.map(c => M.claimProblems(c, all6)).filter(p => p.length)));
+ok(M.claimProblems(Object.assign({}, cid('held-peak'), { since: null }), all6).length > 0, 'a what-moved line without the earlier reading is refused');
+ok(ch1.claims.filter(c => c.kind === 'observation').length === Object.keys(nums6.numbers).filter(id => id !== 'weekend').length, 'one line per kind of line in both readings: what held is stated too');
+const ch5 = M.changeClaims(r6, mkPrev(n => { n['meet-load'].hw = cur6('meet-load').hw - 4.9; }));
+ok(ch5.claims.find(c => c.id === 'moved-meet-load') && !ch5.claims.find(c => c.id === 'i-moved-meet-load'), '4.9 h a week apart moved but raises no question (threshold 5)');
+const chSame = M.changeClaims(r6, mkPrev(() => {}));
+ok(chSame.claims.length && chSame.claims.every(c => /^held-/.test(c.id)), 'nothing changed → every line held, no interpretation');
+const rmed = cur6('msg-reply').median;
+const chMed = M.changeClaims(r6, mkPrev(n => { n['msg-reply'].median = Math.max(1, Math.floor(rmed / 2) - 15); }));
+ok(rmed >= 30 ? !!chMed.claims.find(c => c.id === 'i-moved-msg-reply') : !!chMed.claims.find(c => c.id === 'moved-msg-reply'), 'answer time doubled (and 30+ min): a question; median ' + rmed + ' min');
+ok(M.changeClaims(r6, null).claims.length === 0 && M.changeClaims(r6, { file: '/x/a-work.md', problem: 'was made before readings carried their numbers (before step 7)' }).claims.length === 0, 'no earlier reading (or an unreadable one) → no what-moved lines invented');
+const rWith = (prev) => { const c = M.changeClaims(r6, prev); return M.render(M.learn(Object.assign({}, r6, { claims: r6.claims.concat(c.claims), compare: c.compare }), []), {}); };
+ok(/## what moved\n\nThis is your first reading here: nothing to compare yet/.test(rWith(null)), 'first reading says there is nothing to compare yet');
+ok(/## what moved\n\nYour last reading \(a-work\.md\) was made before readings carried their numbers/.test(rWith({ file: '/x/a-work.md', problem: 'was made before readings carried their numbers (before step 7)' })), 'an unusable last reading is stated, not skipped silently');
+const mdCh = rWith(mkPrev(n => { n['meet-load'].hw = cur6('meet-load').hw - 6; }));
+ok(/## what moved\n\nCompared with your last reading \(2026-11-20-work\.md/.test(mdCh) && /5\+ points/.test(mdCh) && /15\+ points/.test(mdCh) && /  - compared: 2026-11-20-work\.md \(2026-11-20\) → this reading/.test(mdCh), 'what moved states its thresholds and cites both readings');
+ok(mdCh.indexOf('## what moved') > mdCh.indexOf('## love') && /\*\*Interpretation:\*\* Between 2026-11-20 and/.test(mdCh), 'what moved comes after the facets; its interpretation is labelled');
+ok(!new RegExp(CHAT_SECRETS.join('|'), 'i').test(mdCh.replace(/@…/g, '')), 'a reading with what moved still holds nobody else');
+// previousReading: newest reading file in the folder, or --since; old or broken files are named, never guessed
+const pTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-prev-'));
+ok(M.previousReading(path.join(pTmp, 'none'), null) === null && M.previousReading(pTmp, null) === null, 'no readings folder or no reading → first reading');
+fs.writeFileSync(path.join(pTmp, '2026-11-01-work.md'), md6.split(r6.generated).join('2026-11-01T00:00:00.000Z'));
+fs.writeFileSync(path.join(pTmp, '2026-11-20-work.md'), md6);
+fs.writeFileSync(path.join(pTmp, 'notes.md'), 'not a reading');
+const pr = M.previousReading(pTmp, null);
+ok(pr && /2026-11-20-work\.md$/.test(pr.file) && pr.generated === r6.generated && !pr.problem, 'previous = the newest reading file in the folder');
+ok(M.previousReading(pTmp, path.join(pTmp, '2026-11-01-work.md')).generated === '2026-11-01T00:00:00.000Z', '--since picks the earlier reading named');
+ok(throws(() => M.previousReading(pTmp, path.join(pTmp, 'missing.md'))), '--since a missing file fails loudly');
+fs.writeFileSync(path.join(pTmp, '2026-11-21-work.md'), md6.replace(numLine, '{"v":1,"generated":"2026-11-21T00:00:00Z","numbers":{"peak":{"share":"Alice"}}}'));
+ok(/something other than a number/.test(M.previousReading(pTmp, null).problem || ''), 'a tampered last reading is named as a problem, not read');
+fs.rmSync(pTmp, { recursive: true, force: true });
 ok(M.learn(r6, []).claims.map(c => c.key).join() === M.learn(M.read(M.ownRecords(recs.concat(parsed.records, rawNotes, M.readChats(cDir, { tz: 'Asia/Hong_Kong' })), [ME, OWNER]).own, { tz: 'Asia/Hong_Kong', now: NOW }), []).claims.map(c => c.key).join(), 'message claim keys stable across readings');
 // end to end
 const cOut = path.join(cTmp, 'out');
@@ -500,6 +565,29 @@ let ansRefused = false;
 try { execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), 'answer', firstFile, '--answers', path.join(repo, 'a')], { stdio: 'pipe' }); }
 catch (e) { ansRefused = /refusing/.test(String(e.stderr)); }
 ok(ansRefused && !fs.existsSync(path.join(repo, 'a')), 'CLI `answer` refuses to store answers inside a git repo');
+// end-to-end change over time: read, add work, read again in the same folder → the second reading says what moved
+const o7 = path.join(tmp, 'r7');
+const run7 = extra => execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'Asia/Hong_Kong', '--out', o7, '--answers', path.join(tmp, 'a7'), '--ics', icsFile].concat(extra || [], [repo]), { encoding: 'utf8', stdio: 'pipe' });
+const out7a = run7();
+const f7 = () => fs.readFileSync(path.join(o7, fs.readdirSync(o7).filter(f => /-work\.md$/.test(f))[0]), 'utf8');
+const b7a = f7();
+ok(/nothing to compare yet/.test(out7a) && /## what moved\n\nThis is your first reading here/.test(b7a) && /<!-- om:numbers \{/.test(b7a), 'CLI first reading: says nothing to compare yet, stores its numbers');
+for (let i = 0; i < 3; i++) g(['commit', '-q', '--allow-empty', '-m', 'fix: more ' + i], { GIT_AUTHOR_NAME: 'Me', GIT_AUTHOR_EMAIL: ME, GIT_COMMITTER_NAME: 'Me', GIT_COMMITTER_EMAIL: ME });
+const out7b = run7();
+const b7b = f7();
+ok(/since \d{4}-\d\d-\d\d-work\.md: [1-9]\d* moved, \d+ held/.test(out7b) && /## what moved\n\nCompared with your last reading/.test(b7b) && /\*\*Observation:\*\* Moved since your reading of [^\n]*arc \(arc\): commits read 1 → 4 \(\+3\)/.test(b7b), 'CLI second reading compares with the first: ' + out7b.trim());
+ok(/\*\*Observation:\*\* Held since your reading of/.test(b7b), 'CLI second reading states what held too');
+ok((fs.statSync(path.join(o7, fs.readdirSync(o7)[0])).mode & 0o077) === 0 && fs.readdirSync(o7).length === 1, 'no second store: the comparison lives in the reading file itself (owner-only)');
+ok(!/theirs|stranger|boss|SECRET-TITLE/i.test(b7b), 'the compared reading still holds nobody else');
+fs.writeFileSync(path.join(o7, fs.readdirSync(o7)[0]), b7b.replace(/<!-- om:numbers \{[^\n]*\} -->/, '<!-- om:numbers {"v":1,"generated":"2026-11-01T00:00:00Z","numbers":{"peak":{"share":"Alice"}}} -->'));
+let err7 = '';
+const sp7 = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'Asia/Hong_Kong', '--out', o7, '--answers', path.join(tmp, 'a7'), repo], { encoding: 'utf8' });
+const run7c = sp7.stdout;
+ok(sp7.status === 0 && /last reading \S+-work\.md has a numbers line carrying something other than a number[^\n]*: nothing compared/.test(sp7.stderr), 'CLI says on stderr that the last reading could not be compared: ' + sp7.stderr.trim());
+try { execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--out', path.join(tmp, 'r7x'), '--since', path.join(tmp, 'nope.md'), repo], { stdio: 'pipe' }); } catch (e) { err7 = String(e.stderr); }
+const b7c = f7();
+ok(/nothing to compare yet/.test(run7c) && /carrying something other than a number[^\n]*, so nothing was compared/.test(b7c) && !/Alice/.test(b7c), 'CLI: a tampered last reading is said out loud in the new reading, never read');
+ok(/--since: cannot read/.test(err7) && !fs.existsSync(path.join(tmp, 'r7x')), 'CLI --since a missing file fails loudly and writes nothing');
 fs.rmSync(tmp, { recursive: true, force: true });
 
 // --- repo hygiene: no reading is tracked ---------------------------------------
@@ -523,8 +611,11 @@ ok(/<li data-en="Second source[^"]*Shipped/.test(page), 'ROADMAP marks step 2 (c
 ok(/<li data-en="Your answer back[^"]*Shipped/.test(page), 'ROADMAP marks step 3 (owner feedback) shipped');
 ok(/<li data-en="Journals and notes[^"]*Shipped/.test(page), 'ROADMAP marks step 4 (notes: learn, love) shipped');
 ok(/<li data-en="Open to everyone[^"]*Shipped/.test(page) && /Open to everyone/.test(status) && /notes/i.test(status), 'ROADMAP and STATUS mark step 5 (open to everyone) shipped: ' + status);
-ok(/<li data-en="Fourth source: the messages you sent[^"]*Shipped/.test(page) && /Step 6 shipped/.test(status) && /messages you sent/.test(status), 'ROADMAP and STATUS mark step 6 (messages you sent) shipped: ' + status);
-ok(/Next: /.test(status) && /<li data-en="Change over time/.test(page), 'STATUS and ROADMAP name the next step (change over time)');
+ok(/<li data-en="Fourth source: the messages you sent[^"]*Shipped/.test(page) && /Step [6-9] shipped/.test(status) && /messages you sent/.test(status), 'ROADMAP and STATUS mark step 6 (messages you sent) shipped: ' + status);
+ok(/<li data-en="Change over time[^"]*Shipped/.test(page) && /Step 7 shipped/.test(status) && /what moved and what held/.test(status), 'ROADMAP and STATUS mark step 7 (change over time) shipped: ' + status);
+ok(/Next: more of your own words/.test(status) && /<li data-en="More of your own words[^"]*Telegram/.test(page), 'STATUS and ROADMAP name the next step (more of your own words: Telegram, sent mail)');
+ok(/<li data-en="Compare: each reading ends with what moved/.test(page) && /--since/.test(page), 'page method states the comparison and --since');
+ok(!/## what moved|om:numbers|Moved since your reading|Held since your reading/.test(page), 'page carries no what-moved lines or stored numbers');
 ok(/A message counts only if you sent it/.test(page) && /--chat/.test(page) && /WhatsApp/.test(page), 'page states the messages consent rule and the --chat source');
 ok(!/chat:[^\s"<]+:\d+/.test(page) && !/\d{1,2}\/\d{1,2}\/\d{2,4},? \d{1,2}:\d\d (-|\[)/.test(page), 'page carries no chat citations or chat lines');
 ok(/id="bridges" data-en="(?=[^"]*OpenAcademy)(?=[^"]*OpenLove)(?=[^"]*never a copy of your notes on a server)/.test(page) && /href="https:\/\/openacademy\.dawnstudio\.app\/"/.test(page) && /href="https:\/\/openlove\.dawnstudio\.app\/"/.test(page), 'page names the bridges (OpenAcademy, OpenLove) as a hand-off, never a copy');
@@ -544,6 +635,7 @@ ok(/Calendar consent rule/.test(brief) && /ACCEPTED/.test(brief), 'BRIEF.md stat
 ok(/Notes consent rule/.test(brief) && /opaque id/.test(brief) && /--notes/.test(brief), 'BRIEF.md states the notes consent rule');
 ok(/OpenAcademy \(how you learn/.test(brief) && /OpenLove \(how you love/.test(brief) && /never copied to a server/.test(brief), 'BRIEF.md names the bridges as a hand-off, never a copy');
 ok(/4\. Journals and notes[^\n]*Shipped/.test(brief), 'BRIEF.md roadmap marks step 4 shipped');
+ok(/Change over time \(step 7\)/.test(brief) && /numbers behind the claims, keyed by claim id/.test(brief) && /No second store/.test(brief) && /15\+ points/.test(brief) && /7\. Change over time[^\n]*Shipped/.test(brief) && /^8\. More of your own words/m.test(brief), 'BRIEF.md says why numbers (not claims) are compared, the thresholds, and marks step 7 shipped');
 ok(/Messages consent rule/.test(brief) && /--chat/.test(brief) && /WhatsApp/.test(brief) && /opaque/.test(brief) && /6\. Fourth source[^\n]*Shipped/.test(brief), 'BRIEF.md states the messages consent rule, why WhatsApp first, and marks step 6 shipped');
 
 // --- step 5: open to everyone (one file, its checksum, first-run guide) ---------------
@@ -566,7 +658,7 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'om-home-'));
 const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home });
 let guide = '';
 try { guide = execFileSync(process.execPath, [path.join(__dirname, 'mirror.js')], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { guide = 'EXIT ' + e.status + ': ' + e.stderr; }
-ok(guide === M.GUIDE + '\n' && ['--me', '--ics', '--notes', '--chat', '--tz', '--out', '~/.openmirror/readings', 'mode 600', 'node mirror.js answer'].every(w => guide.includes(w)), 'first run with no arguments prints the guide (sources, flags, where output goes, how to answer)');
+ok(guide === M.GUIDE + '\n' && ['--me', '--ics', '--notes', '--chat', '--tz', '--out', '--since', 'what moved', '~/.openmirror/readings', 'mode 600', 'node mirror.js answer'].every(w => guide.includes(w)), 'first run with no arguments prints the guide (sources, flags, where output goes, how to answer)');
 ok(fs.readdirSync(home).length === 0, 'first run writes nothing');
 let helpOut = '';
 try { helpOut = execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--help'], { encoding: 'utf8', env, stdio: 'pipe' }); } catch (e) { helpOut = 'EXIT ' + e.status; }

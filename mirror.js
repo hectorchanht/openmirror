@@ -39,11 +39,16 @@
  * conversation (and how fast). The love facet reads: when you write, how fast you answer, whom you start with vs only
  * answer, half against half. Each line cites chat file (names masked) + line + date.
  *
+ * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
+ * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
+ * or held. Interpretations only past a higher threshold, as questions. A reading stores its own numbers in one
+ * `<!-- om:numbers -->` line: numbers only, so the comparison keeps no names, tags, projects or sentences.
+ *
  * Open to everyone (step 5): one file, no dependencies, no install, no network code. Download it with its
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|folder> ...] [--answers <dir>] [<repo> ...]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|folder> ...] [--answers <dir>] [--since <reading>] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`
  */
 'use strict';
@@ -54,7 +59,7 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const KINDS = ['observation', 'interpretation'];
-const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time', 'learn', 'love'];
+const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time', 'learn', 'love', 'change'];  // change = '## what moved' (step 7): a comparison with your last reading, not a facet of you
 const SEP = '\x1f';
 const ANSWERS = ['true', 'not-me'];
 const HOLD_AFTER = 2; // a claim kind marked not-me this many times (and more often than true) is held back
@@ -480,6 +485,7 @@ function cite(r, line) {
   return r.source === 'calendar' ? { cal: r.cal, uid: r.uid, date: r.date } : { repo: r.repo, sha: r.sha.slice(0, 12), date: r.date }; }
 function sample(rs, n) { // spread samples across the range, not just the newest
   if (rs.length <= n) return rs.map(r => cite(r));
+  if (n === 1) return [cite(rs[rs.length - 1])]; // n - 1 = 0 below: one sample is the newest record
   const out = [];
   for (let i = 0; i < n; i++) out.push(cite(rs[Math.floor(i * (rs.length - 1) / (n - 1))]));
   return out;
@@ -519,15 +525,15 @@ function gitClaims(rs, tz, now, claims) {
   const pad = h => String(h).padStart(2, '0') + ':00';
   claims.push({ id: 'peak', facet: 'rhythm', kind: 'observation',
     text: pct(best, L.length) + '% of your commits land between ' + pad(bestStart) + ' and ' + pad((bestStart + 4) % 24) + ' (' + tz + ').',
-    evidence: sample(L.filter(inPeak), 3) });
+    evidence: sample(L.filter(inPeak), 3), n: { share: pct(best, L.length) } });
   const late = L.filter(r => r.at.hour < 5);
   if (late.length) claims.push({ id: 'late', facet: 'rhythm', kind: 'observation',
     text: pct(late.length, L.length) + '% of your commits (' + late.length + ') are made between 00:00 and 05:00.',
-    evidence: sample(late, 3) });
+    evidence: sample(late, 3), n: { share: pct(late.length, L.length) } });
   const wkend = L.filter(r => r.at.weekday === 'Sat' || r.at.weekday === 'Sun');
   claims.push({ id: 'weekend', facet: 'rhythm', kind: 'observation',
     text: pct(wkend.length, L.length) + '% of your commits fall on a Saturday or Sunday.',
-    evidence: wkend.length ? sample(wkend, 3) : sample(L, 1) });
+    evidence: wkend.length ? sample(wkend, 3) : sample(L, 1), n: { share: pct(wkend.length, L.length) } });
 
   // focus: breadth and concentration
   const byRepo = {};
@@ -536,26 +542,26 @@ function gitClaims(rs, tz, now, claims) {
   const top = repos[0];
   claims.push({ id: 'breadth', facet: 'focus', kind: 'observation',
     text: 'You committed to ' + repos.length + ' project' + (repos.length === 1 ? '' : 's') + '; ' + top + ' holds ' + pct(byRepo[top].length, L.length) + '% of the work.',
-    evidence: repos.slice(0, 3).map(n => cite(byRepo[n][byRepo[n].length - 1])) });
+    evidence: repos.slice(0, 3).map(n => cite(byRepo[n][byRepo[n].length - 1])), n: { projects: repos.length, top: pct(byRepo[top].length, L.length) } });
   const days = {};
   L.forEach(r => (days[r.at.day] = days[r.at.day] || new Set()).add(r.repo));
   const dayList = Object.keys(days);
   const multi = dayList.filter(d => days[d].size >= 3);
   if (multi.length) claims.push({ id: 'switching', facet: 'focus', kind: 'observation',
     text: 'On ' + multi.length + ' of ' + dayList.length + ' active days you touched three or more projects.',
-    evidence: multi.slice(-3).map(d => cite(L.filter(r => r.at.day === d)[0])) });
+    evidence: multi.slice(-3).map(d => cite(L.filter(r => r.at.day === d)[0])), n: { share: pct(multi.length, dayList.length) } });
 
   // arc: first half vs second half of the active span
   const t0 = Date.parse(rs[0].date), t1 = Date.parse(rs[rs.length - 1].date), mid = (t0 + t1) / 2;
   const first = L.filter(r => Date.parse(r.date) <= mid), second = L.filter(r => Date.parse(r.date) > mid);
   claims.push({ id: 'arc', facet: 'arc', kind: 'observation',
     text: 'Across ' + rs[0].date.slice(0, 10) + ' → ' + rs[rs.length - 1].date.slice(0, 10) + ', the first half of the span holds ' + first.length + ' commits and the second half ' + second.length + '.',
-    evidence: [cite(rs[0]), cite(rs[rs.length - 1])] });
+    evidence: [cite(rs[0]), cite(rs[rs.length - 1])], n: { commits: rs.length } });
   const fixes = L.filter(r => /^(fix|hotfix|revert)\b/i.test(r.subject));
   const feats = L.filter(r => /^feat\b/i.test(r.subject));
   if (fixes.length || feats.length) claims.push({ id: 'mix', facet: 'arc', kind: 'observation',
     text: feats.length + ' commits are labelled feature and ' + fixes.length + ' are labelled fix or revert.',
-    evidence: sample(fixes.concat(feats).sort((a, b) => Date.parse(a.date) - Date.parse(b.date)), 3) });
+    evidence: sample(fixes.concat(feats).sort((a, b) => Date.parse(a.date) - Date.parse(b.date)), 3), n: { fix: pct(fixes.length, fixes.length + feats.length) } });
 
   // blind spot: projects started and then left quiet for 14+ days
   const quiet = repos.filter(n => {
@@ -564,7 +570,7 @@ function gitClaims(rs, tz, now, claims) {
   });
   if (quiet.length) claims.push({ id: 'quiet', facet: 'blind-spot', kind: 'observation',
     text: quiet.length + ' project' + (quiet.length === 1 ? '' : 's') + ' got five or fewer commits and none in the last 14 days: ' + quiet.slice(0, 5).join(', ') + (quiet.length > 5 ? ', …' : '') + '.',
-    evidence: quiet.slice(0, 5).map(n => cite(byRepo[n][byRepo[n].length - 1])) });
+    evidence: quiet.slice(0, 5).map(n => cite(byRepo[n][byRepo[n].length - 1])), n: { projects: quiet.length } });
 
   // interpretation — always labelled, always resting on named observations
   const has = id => claims.some(c => c.id === id);
@@ -596,7 +602,7 @@ function timeClaims(es, tz, claims) {
     weekly = Math.round(10 * hrs / weeks) / 10;
     claims.push({ id: 'meet-load', facet: 'time', kind: 'observation',
       text: 'Across ' + weeks + ' week' + (weeks === 1 ? '' : 's') + ' (' + L[0].date.slice(0, 10) + ' → ' + L[L.length - 1].date.slice(0, 10) + '), meetings with other people took ' + weekly + ' h a week on average (' + meetings.length + ' meetings).',
-      evidence: sample(meetings, 3) });
+      evidence: sample(meetings, 3), n: { hw: weekly } });
     const byHour = new Array(24).fill(0);
     meetings.forEach(r => byHour[r.at.hour]++);
     let best = 0, bestStart = 0;
@@ -606,23 +612,23 @@ function timeClaims(es, tz, claims) {
     }
     claims.push({ id: 'meet-hours', facet: 'time', kind: 'observation',
       text: pct(best, meetings.length) + '% of your meetings start between ' + pad(bestStart) + ' and ' + pad((bestStart + 3) % 24) + ' (' + tz + ').',
-      evidence: sample(meetings.filter(r => ((r.at.hour - bestStart + 24) % 24) < 3), 3) });
+      evidence: sample(meetings.filter(r => ((r.at.hour - bestStart + 24) % 24) < 3), 3), n: { share: pct(best, meetings.length) } });
     const perDay = {};
     meetings.forEach(r => (perDay[r.at.day] = perDay[r.at.day] || []).push(r));
     const mDays = Object.keys(perDay), heavy = mDays.filter(d => perDay[d].length >= 4);
     heavyShare = heavy.length / mDays.length;
     if (heavy.length) claims.push({ id: 'heavy-days', facet: 'time', kind: 'observation',
       text: 'On ' + heavy.length + ' of ' + mDays.length + ' days with meetings you had four or more.',
-      evidence: heavy.slice(-3).map(d => cite(perDay[d][0])) });
+      evidence: heavy.slice(-3).map(d => cite(perDay[d][0])), n: { share: pct(heavy.length, mDays.length) } });
     const mine = meetings.filter(r => r.organised);
     claims.push({ id: 'organised', facet: 'time', kind: 'observation',
       text: 'You organised ' + mine.length + ' of ' + meetings.length + ' meetings; the rest were invitations you accepted.',
-      evidence: sample(mine.length ? mine : meetings, 3) });
+      evidence: sample(mine.length ? mine : meetings, 3), n: { share: pct(mine.length, meetings.length) } });
   }
   const blocks = solo.filter(r => r.mins >= 90);
   if (blocks.length) claims.push({ id: 'focus-blocks', facet: 'time', kind: 'observation',
     text: 'You booked ' + blocks.length + ' solo block' + (blocks.length === 1 ? '' : 's') + ' of 90+ minutes (' + Math.round(blocks.reduce((a, r) => a + r.mins, 0) / 60) + ' h in total).',
-    evidence: sample(blocks, 3) });
+    evidence: sample(blocks, 3), n: { blocks: blocks.length } });
 
   if (meetings.length && weekly >= 15) claims.push({ id: 'i-meet', facet: 'time', kind: 'interpretation',
     text: 'Meetings take a working-week-sized share of your time. Worth asking which of them need you, and which only need your answer.',
@@ -646,7 +652,7 @@ function crossClaims(commits, events, claims) {
   const picked = pairs.length <= 3 ? pairs : [0, 1, 2].map(i => pairs[Math.floor(i * (pairs.length - 1) / 2)]);
   claims.push({ id: 'during', facet: 'time', kind: 'observation',
     text: pairs.length + ' of your ' + commits.length + ' commits (' + pct(pairs.length, commits.length) + '%) were made while one of your meetings was running.',
-    evidence: [].concat(...picked.map(([c, m]) => [cite(c), cite(m)])) });
+    evidence: [].concat(...picked.map(([c, m]) => [cite(c), cite(m)])), n: { share: pct(pairs.length, commits.length) } });
   if (pct(pairs.length, commits.length) >= 10 && claims.some(c => c.id === 'meet-load')) claims.push({ id: 'i-split', facet: 'time', kind: 'interpretation',
     text: 'You often ship while a meeting runs. One of the two is getting partial attention; it may be worth knowing which.',
     restsOn: ['during', 'meet-load'], evidence: claims.find(c => c.id === 'during').evidence.slice(0, 2) });
@@ -664,19 +670,19 @@ function learnClaims(ns, claims) {
   if (tags.length) claims.push({ id: 'note-topics', facet: 'learn', kind: 'observation',
     text: 'Across ' + ns.length + ' note entries (' + span(ns) + ') you tagged ' + tags.length + ' topic' + (tags.length === 1 ? '' : 's') + '; most written: ' +
       tags.slice(0, 3).map(t => '#' + t + ' (' + byTag[t].length + ' entr' + (byTag[t].length === 1 ? 'y' : 'ies') + ')').join(', ') + '.',
-    evidence: uniqEv(tags.slice(0, 3).map(t => cite(byTag[t][byTag[t].length - 1]))) });
+    evidence: uniqEv(tags.slice(0, 3).map(t => cite(byTag[t][byTag[t].length - 1]))), n: { topics: tags.length } });
   const days = t => new Set(byTag[t].map(r => r.date.slice(0, 10)));
   const returned = tags.filter(t => days(t).size >= 3 && Date.parse(byTag[t][byTag[t].length - 1].date) - Date.parse(byTag[t][0].date) >= 14 * 864e5);
   const once = tags.filter(t => days(t).size === 1);
   if (tags.length >= 2) claims.push({ id: 'note-return', facet: 'learn', kind: 'observation',
     text: 'You came back to ' + returned.length + ' of ' + tags.length + ' topics on three or more separate days spread over two weeks or more' +
       (returned.length ? ' (' + returned.slice(0, 3).map(t => '#' + t + ': ' + days(t).size + ' days').join(', ') + ')' : '') + '; ' + once.length + (once.length === 1 ? ' appears' : ' appear') + ' on one day only.',
-    evidence: returned.length ? [cite(byTag[returned[0]][0]), cite(byTag[returned[0]][byTag[returned[0]].length - 1])] : tags.slice(0, 2).map(t => cite(byTag[t][0])) });
+    evidence: returned.length ? [cite(byTag[returned[0]][0]), cite(byTag[returned[0]][byTag[returned[0]].length - 1])] : tags.slice(0, 2).map(t => cite(byTag[t][0])), n: { returned: returned.length } });
   const qs = [].concat(...ns.map(r => r.questions.map(q => Object.assign(at(r, q.line), { answered: q.answered }))));
   const answered = qs.filter(q => q.answered);
   if (qs.length) claims.push({ id: 'note-questions', facet: 'learn', kind: 'observation',
     text: 'You asked yourself ' + qs.length + ' question' + (qs.length === 1 ? '' : 's') + ' in your notes and marked ' + answered.length + ' answered (' + pct(answered.length, qs.length) + '%).',
-    evidence: sample(qs, 3) });
+    evidence: sample(qs, 3), n: { answered: pct(answered.length, qs.length) } });
   if (returned.length >= 2 && returned.length / tags.length >= 0.3) claims.push({ id: 'i-return', facet: 'learn', kind: 'interpretation',
     text: 'You learn by returning: several topics come back across weeks rather than once. Worth asking which of them you want to take further, on purpose.',
     restsOn: ['note-return', 'note-topics'], evidence: claims.find(c => c.id === 'note-return').evidence.slice(0, 2) });
@@ -694,12 +700,12 @@ function loveClaims(ns, claims) {
   const ranked = Object.keys(per).sort((a, b) => per[b].length - per[a].length);
   if (ranked.length) claims.push({ id: 'people', facet: 'love', kind: 'observation',
     text: 'You wrote about ' + ranked.length + ' ' + (ranked.length === 1 ? 'person' : 'people') + ' across ' + withPeople.length + ' of ' + ns.length + ' entries; the one you write about most appears in ' + per[ranked[0]].length + '. (Names never pass the consent gate: counts only.)',
-    evidence: sample(withPeople, 3) });
+    evidence: sample(withPeople, 3), n: { people: ranked.length } });
   const cared = ns.filter(r => r.care.length);
   const caredPeople = cared.filter(r => r.people.length);
   if (cared.length) claims.push({ id: 'care', facet: 'love', kind: 'observation',
     text: cared.length + ' of ' + ns.length + ' entries carry words of care (love, miss, thanks, worry, pride); ' + caredPeople.length + ' of them are about a person.',
-    evidence: sample(cared.map(r => at(r, r.care[0])), 3) });
+    evidence: sample(cared.map(r => at(r, r.care[0])), 3), n: { share: pct(cared.length, ns.length) } });
   let a = 0, b = 0;
   if (cared.length >= 2 && ns.length >= 2) {
     const t0 = Date.parse(ns[0].date), mid = (t0 + Date.parse(ns[ns.length - 1].date)) / 2;
@@ -736,20 +742,20 @@ function messageClaims(ms, tz, claims) {
   const late = L.filter(r => r.at.hour < 5);
   claims.push({ id: 'msg-when', facet: 'love', kind: 'observation',
     text: 'Across ' + L.length + ' messages you sent (' + span(L) + '), ' + pct(best, L.length) + '% went out between ' + pad(bestStart) + ' and ' + pad((bestStart + 3) % 24) + ' (' + tz + '); ' + pct(late.length, L.length) + '% between 00:00 and 05:00.',
-    evidence: sample(L.filter(r => ((r.at.hour - bestStart + 24) % 24) < 3), 3) });
+    evidence: sample(L.filter(r => ((r.at.hour - bestStart + 24) % 24) < 3), 3), n: { late: pct(late.length, L.length) } });
   const answers = L.filter(r => r.turn === 'answer'), starts = L.filter(r => r.turn === 'start');
   if (answers.length) {
     const fast = answers.filter(r => r.replyMins < 60);
     claims.push({ id: 'msg-reply', facet: 'love', kind: 'observation',
       text: 'When someone wrote and you answered, you answered within an hour ' + fast.length + ' of ' + answers.length + ' times (' + pct(fast.length, answers.length) + '%); your median answer took ' + mins(median(answers.map(r => r.replyMins))) + '.',
-      evidence: sample(answers, 3) });
+      evidence: sample(answers, 3), n: { median: median(answers.map(r => r.replyMins)), fast: pct(fast.length, answers.length) } });
   }
   const chats = {};
   L.forEach(r => { const c = chats[r.chatId] = chats[r.chatId] || { start: 0, answer: 0 }; if (r.turn === 'start') c.start++; if (r.turn === 'answer') c.answer++; });
   const ids = Object.keys(chats), started = ids.filter(id => chats[id].start), onlyAnswered = ids.filter(id => !chats[id].start && chats[id].answer);
   claims.push({ id: 'msg-start', facet: 'love', kind: 'observation',
     text: 'You started ' + starts.length + ' conversation' + (starts.length === 1 ? '' : 's') + ' and answered ' + answers.length + ' times. Of ' + ids.length + ' chat' + (ids.length === 1 ? '' : 's') + ' (one person or one group each, never named), you started at least once in ' + started.length + ' and only ever answered in ' + onlyAnswered.length + '. (A conversation starts after 12 h of silence.)',
-    evidence: sample(starts.length ? starts : L, 3) });
+    evidence: sample(starts.length ? starts : L, 3), n: { started: pct(started.length, ids.length) } });
   let half = null;
   if (L.length >= 2) {
     const mid = (Date.parse(L[0].date) + Date.parse(L[L.length - 1].date)) / 2;
@@ -763,13 +769,140 @@ function messageClaims(ms, tz, claims) {
   const cared = L.filter(r => r.care);
   if (cared.length) claims.push({ id: 'msg-care', facet: 'love', kind: 'observation',
     text: cared.length + ' of your ' + L.length + ' messages carry words of care (love, miss, thanks, worry, pride); they went to ' + new Set(cared.map(r => r.chatId)).size + ' of ' + ids.length + ' chats.',
-    evidence: sample(cared, 3) });
+    evidence: sample(cared, 3), n: { share: pct(cared.length, L.length) } });
   if (half && half.a1.length >= 5 && half.a2.length >= 5 && half.m2 >= 30 && half.m2 >= 2 * half.m1) claims.push({ id: 'i-msg-slower', facet: 'love', kind: 'interpretation',
     text: 'You answer people more slowly than before (median ' + mins(half.m1) + ' → ' + mins(half.m2) + '). Worth asking whether answering got heavier, or whether you are choosing where your attention goes.',
     restsOn: ['msg-arc', 'msg-reply'], evidence: claims.find(c => c.id === 'msg-arc').evidence.slice(0, 2) });
   if (ids.length >= 3 && onlyAnswered.length / ids.length >= 0.5) claims.push({ id: 'i-msg-wait', facet: 'love', kind: 'interpretation',
     text: 'In most of your chats the other side starts and you answer. Worth asking whom you would write to first, if it were easy.',
     restsOn: ['msg-start'], evidence: claims.find(c => c.id === 'msg-start').evidence.slice(0, 2) });
+}
+
+// ---- change over time (step 7) ---------------------------------------------------
+// Each reading compares itself with the owner's previous reading. What is compared: the numbers behind each kind
+// of line (claim id = the same key the answers learn by), not the claims themselves. A claim's text is prose and its
+// stable key includes the exact records it cites, which change whenever a record is added; the number behind it
+// (a share, hours a week, a median) is what can move or hold. Each reading carries its own numbers in one comment
+// line (`<!-- om:numbers {...} -->`): numbers only, never a name, a tag, a project or a sentence, so the comparison
+// keeps no copy of anything and needs no second store. The previous reading is the newest reading file in the
+// readings folder (or the one named with --since).
+// unit → [moved at, interpretation at]. pct: points; hw: hours a week; min: answer time (ratio, plus a floor); count: any change.
+const MEASURES = {
+  peak: { share: ['share of commits in your busiest 4 hours', 'pct'] },
+  late: { share: ['share of commits made 00:00–05:00', 'pct'] },
+  weekend: { share: ['share of commits on a weekend', 'pct'] },
+  breadth: { projects: ['projects you committed to', 'count'], top: ['share of the work in your main project', 'pct'] },
+  switching: { share: ['active days touching 3+ projects', 'pct'] },
+  arc: { commits: ['commits read', 'count'] },
+  mix: { fix: ['fix or revert, of commits labelled fix or feature', 'pct'] },
+  quiet: { projects: ['projects left quiet 14+ days', 'count'] },
+  'meet-load': { hw: ['meeting hours a week', 'hw'] },
+  'meet-hours': { share: ['meetings starting in your busiest 3 hours', 'pct'] },
+  'heavy-days': { share: ['meeting days with 4+ meetings', 'pct'] },
+  organised: { share: ['meetings you organised', 'pct'] },
+  'focus-blocks': { blocks: ['solo blocks of 90+ min', 'count'] },
+  during: { share: ['commits made while a meeting ran', 'pct'] },
+  'note-topics': { topics: ['topics tagged in your notes', 'count'] },
+  'note-return': { returned: ['topics returned to over 2+ weeks', 'count'] },
+  'note-questions': { answered: ['your questions marked answered', 'pct'] },
+  people: { people: ['people you write about', 'count'] },
+  care: { share: ['note entries written with care', 'pct'] },
+  'msg-when': { late: ['messages sent 00:00–05:00', 'pct'] },
+  'msg-reply': { median: ['median answer time', 'min'], fast: ['answers within an hour', 'pct'] },
+  'msg-start': { started: ['chats where you started at least once', 'pct'] },
+  'msg-care': { share: ['messages written with care', 'pct'] },
+};
+const MOVE = { pct: 5, hw: 1, min: 1.25, minFloor: 5, count: 1 };   // past these, a number moved; below, it held
+const ASK = { pct: 15, hw: 5, min: 2, minFloor: 30 };               // past these, an interpretation (a question) is added
+const NUM_RE = /<!-- om:numbers (\{[^\n]*?\}) -->/;
+function fmtNum(v, unit) { return v === null ? 'n/a' : unit === 'pct' ? v + '%' : unit === 'hw' ? v + ' h' : unit === 'min' ? mins(v) : String(v); }
+function fmtDelta(a, b, unit) { if (unit === 'min') return ''; const d = Math.round(10 * (b - a)) / 10; return ' (' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' points' : unit === 'hw' ? ' h' : '') + ')'; }
+function moved(a, b, unit) {
+  if (a === null || b === null) return a !== b;
+  if (unit === 'min') { const lo = Math.min(a, b), hi = Math.max(a, b); return hi - lo >= MOVE.minFloor && hi >= MOVE.min * Math.max(lo, 1); }
+  return Math.abs(b - a) >= MOVE[unit];
+}
+function asks(a, b, unit) {
+  if (a === null || b === null || unit === 'count') return false;
+  if (unit === 'min') { const lo = Math.min(a, b), hi = Math.max(a, b); return hi >= ASK.minFloor && hi >= ASK.min * Math.max(lo, 1); }
+  return Math.abs(b - a) >= ASK[unit];
+}
+// The numbers a reading stores about itself: claim id → { metric: number }. Numbers only (test-enforced).
+function numbersOf(reading) {
+  const out = {};
+  reading.claims.forEach(c => {
+    if (c.facet === 'change' || !c.n || !MEASURES[c.id]) return;
+    const m = {};
+    Object.keys(MEASURES[c.id]).forEach(k => { const v = c.n[k]; if (v === null || (typeof v === 'number' && isFinite(v))) m[k] = v; });
+    if (Object.keys(m).length) out[c.id] = m;
+  });
+  return { v: 1, generated: reading.generated, numbers: out };
+}
+// Reads the numbers line of an earlier reading. Anything but known ids and plain numbers is refused, never guessed.
+function readingNumbers(md) {
+  const m = NUM_RE.exec(String(md));
+  if (!m) return { none: true };
+  let o;
+  try { o = JSON.parse(m[1]); } catch (e) { throw new Error('has a numbers line that is not valid JSON'); }
+  if (!o || o.v !== 1 || isNaN(Date.parse(o.generated)) || !o.numbers || typeof o.numbers !== 'object' || Array.isArray(o.numbers)) throw new Error('has a malformed numbers line');
+  for (const id of Object.keys(o.numbers)) {
+    const x = o.numbers[id];
+    if (!MEASURES[id] || !x || typeof x !== 'object' || Array.isArray(x)) throw new Error('has a numbers line naming an unknown kind of line: ' + id);
+    for (const k of Object.keys(x)) if (!MEASURES[id][k] || !(x[k] === null || (typeof x[k] === 'number' && isFinite(x[k])))) throw new Error('has a numbers line carrying something other than a number: ' + id + '.' + k);
+  }
+  return { generated: o.generated, numbers: o.numbers };
+}
+const READING_FILE = /^\d{4}-\d\d-\d\d-work\.md$/;
+// The previous reading: --since <file>, else the newest reading file in the readings folder. Returns
+// { file, generated, numbers } | { file, problem } | null (first reading). Never throws on an old file: the reading says why.
+function previousReading(dir, since) {
+  let file = since ? path.resolve(since) : null;
+  if (!file) {
+    if (!fs.existsSync(dir)) return null;
+    const fs_ = fs.readdirSync(dir).filter(f => READING_FILE.test(f)).sort();
+    if (!fs_.length) return null;
+    file = path.join(dir, fs_[fs_.length - 1]);
+  }
+  let md;
+  try { md = fs.readFileSync(file, 'utf8'); } catch (e) { if (since) throw new Error('--since: cannot read ' + since); return { file, problem: 'could not be read' }; }
+  try {
+    const r = readingNumbers(md);
+    if (r.none) return { file, problem: 'was made before readings carried their numbers (before step 7)' };
+    return Object.assign({ file }, r);
+  } catch (e) { return { file, problem: e.message }; }
+}
+function when(iso) { return iso.slice(0, 16).replace('T', ' ') + ' UTC'; }
+// One line per kind of line in both readings: moved (past MOVE) or held, citing both readings and the new evidence.
+function changeClaims(reading, prev) {
+  const out = [], cmp = { prev: prev ? { file: path.basename(prev.file), generated: prev.generated || null, problem: prev.problem || null } : null, gone: [], added: [] };
+  if (!prev || prev.problem) return { claims: out, compare: cmp };
+  const now = numbersOf(reading).numbers, since = { file: path.basename(prev.file), date: prev.generated };
+  const was = 'your reading of ' + when(prev.generated), is = 'this one (' + when(reading.generated) + ')';
+  cmp.gone = Object.keys(prev.numbers).filter(id => !now[id]).sort();
+  cmp.added = Object.keys(now).filter(id => !prev.numbers[id]).sort();
+  for (const c of reading.claims) {
+    if (!now[c.id] || !prev.numbers[c.id] || out.some(x => x.of === c.id)) continue;
+    const parts = [], movedParts = [], askParts = [];
+    for (const k of Object.keys(MEASURES[c.id])) {
+      if (!(k in now[c.id]) || !(k in prev.numbers[c.id])) continue;
+      const [label, unit] = MEASURES[c.id][k], a = prev.numbers[c.id][k], b = now[c.id][k];
+      const s = label + ' ' + fmtNum(a, unit) + ' → ' + fmtNum(b, unit) + (a === null || b === null ? '' : fmtDelta(a, b, unit));
+      parts.push(s);
+      if (moved(a, b, unit)) movedParts.push(s);
+      if (asks(a, b, unit)) askParts.push(label + ' went from ' + fmtNum(a, unit) + ' to ' + fmtNum(b, unit));
+    }
+    if (!parts.length) continue;
+    const isMoved = movedParts.length > 0;
+    const o = { id: (isMoved ? 'moved-' : 'held-') + c.id, of: c.id, facet: 'change', kind: 'observation', since,
+      text: (isMoved ? 'Moved' : 'Held') + ' since ' + was + ' → ' + is + ', ' + c.id + ' (' + c.facet + '): ' + parts.join('; ') + '.' +
+        (isMoved ? '' : ' Within the threshold, so it held.'),
+      evidence: c.evidence.slice(0, 3) };
+    out.push(o);
+    if (askParts.length) out.push({ id: 'i-moved-' + c.id, of: c.id, facet: 'change', kind: 'interpretation', since,
+      text: 'Between ' + prev.generated.slice(0, 10) + ' and ' + reading.generated.slice(0, 10) + ' your ' + askParts.join(', and ') + '. Worth asking what changed in that time, and whether you chose it.',
+      restsOn: [o.id], evidence: o.evidence.slice(0, 2) });
+  }
+  return { claims: out, compare: cmp };
 }
 
 // Problems with one claim; empty list = claim may be shown.
@@ -788,6 +921,7 @@ function claimProblems(c, all) {
     const chat = e && typeof e.chat === 'string' && e.chat && Number.isInteger(e.line) && e.line >= 1;
     if (!(git || cal || note || chat) || isNaN(Date.parse(e && e.date))) p.push('evidence ' + i + ' needs repo+sha, cal+uid, note+line or chat+line, and a date');
   });
+  if (c.facet === 'change' && !(c.since && typeof c.since.file === 'string' && c.since.file && !isNaN(Date.parse(c.since.date)))) p.push('a what-moved line must cite the earlier reading (file and date)');
   if (c.kind === 'interpretation') {
     if (!Array.isArray(c.restsOn) || !c.restsOn.length) p.push('interpretation must name the observations it rests on');
     else c.restsOn.forEach(id => {
@@ -814,7 +948,7 @@ function render(reading, meta) {
     (nd ? '; at the consent gate ' + nd.passages + ' quoted or pasted passages and ' + nd.emails + ' email addresses were dropped, and ' + nd.people + ' people were counted, never named' : '') + ')');
   const lines = ['# OpenMirror reading — how you work, spend time, learn and love', '',
     'Private. This file exists only on your machine. Sources: ' + src.join(' and ') + '.',
-    'Timezone: ' + reading.tz + '. Generated ' + reading.generated + '.', '',
+    'Timezone: ' + reading.tz + '. Generated ' + reading.generated + '.' + (reading.compare && reading.compare.prev && !reading.compare.prev.problem ? ' Compared with your last reading, ' + reading.compare.prev.file + ': see "what moved".' : ''), '',
     'Every line cites the records it rests on (commit id, calendar event uid, note file and line, or chat file and line, with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
   const fb = reading.feedback;
   lines.push('Answer back: under any line tick `[x] true` or `[x] not-me` (leave both blank to skip), then run `node mirror.js answer <this file>`. Answers stay on this machine in ~/.openmirror/answers; they are never sent anywhere.');
@@ -824,6 +958,7 @@ function render(reading, meta) {
     const out = ['- **' + (c.kind === 'interpretation' ? 'Interpretation' : 'Observation') + ':** ' + (c.confirmed ? '**You confirmed this kind of reading before.** ' : '') + c.text +
       (c.restsOn ? ' _(rests on: ' + c.restsOn.join(', ') + ')_' : ''),
       '  - evidence: ' + c.evidence.map(e => (e.note ? 'note:' + e.note + ':' + e.line : e.chat ? 'chat:' + e.chat + ':' + e.line : e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
+    if (c.since) out.push('  - compared: ' + c.since.file + ' (' + c.since.date.slice(0, 10) + ') → this reading (' + reading.generated.slice(0, 10) + '); evidence above is from this reading');
     if (c.adjust) out.push('  - mirror: ' + c.adjust);
     if (c.judged) out.push('  - you answered ' + c.judged.answer + ' on ' + c.judged.date + ' (same line, same evidence)');
     const box = a => '[' + (c.judged && c.judged.answer === a ? 'x' : ' ') + '] ' + a;
@@ -833,6 +968,7 @@ function render(reading, meta) {
   };
   for (const f of FACETS) {
     const cs = reading.claims.filter(c => c.facet === f && !c.held);
+    if (f === 'change' && reading.compare) { lines.push(...movedIntro(reading.compare)); cs.forEach(c => lines.push(...line(c))); lines.push(''); continue; }
     if (!cs.length) continue;
     lines.push('## ' + f, '');
     cs.forEach(c => lines.push(...line(c)));
@@ -846,7 +982,21 @@ function render(reading, meta) {
   }
   if (reading.claims.some(c => c.facet === 'learn' || c.facet === 'love')) lines.push('## bridges', '',
     'OpenAcademy (how you learn) can start from your learn lines; OpenLove (how you love) from your love lines. A bridge is a hand-off you make yourself: copy a section across if you choose. The mirror sends nothing, and your notes and messages are never copied to any server.', '');
+  // The numbers behind this reading, for the next one to compare against. Numbers only: no name, tag, project or sentence.
+  lines.push('<!-- om:numbers ' + JSON.stringify(numbersOf(reading)) + ' -->', '');
   return lines.join('\n');
+}
+function movedIntro(cmp) {
+  const out = ['## what moved', ''];
+  if (!cmp.prev) return out.concat(['This is your first reading here: nothing to compare yet. The next reading will compare itself with this one and say what moved and what held.', '']);
+  if (cmp.prev.problem) return out.concat(['Your last reading (' + cmp.prev.file + ') ' + cmp.prev.problem + ', so nothing was compared. The next reading will compare itself with this one.', '']);
+  out.push('Compared with your last reading (' + cmp.prev.file + ', generated ' + when(cmp.prev.generated) + '), kind of line by kind of line (claim id). Both readings cover the records you gave each time. ' +
+    'A number **moved** when it changed by 5+ points (a share), 1+ h a week, any count, or an answer time 25%+ and 5+ min apart; otherwise it **held**. ' +
+    'An interpretation is added only at 15+ points, 5+ h a week, or an answer time doubled or halved (and 30+ min); it is a question, not a verdict.');
+  if (cmp.gone.length) out.push('', 'In your last reading but not in this one (a source not given this time, or too few records): ' + cmp.gone.join(', ') + '.');
+  if (cmp.added.length) out.push('', 'New in this reading: ' + cmp.added.join(', ') + '.');
+  out.push('');
+  return out;
 }
 
 // Output must stay on the owner's machine and outside any git working tree.
@@ -980,19 +1130,23 @@ const GUIDE = [
   "  --tz <zone>         your timezone, e.g. Asia/Hong_Kong (default: this machine's)",
   '  --out <dir>         where the reading goes (default: ~/.openmirror/readings, file mode 600)',
   '  --answers <dir>     where your answers live (default: ~/.openmirror/answers)',
+  '  --since <reading>   compare with this earlier reading (default: your newest one in the readings folder)',
   '',
   'Answer back: tick [x] true or [x] not-me under any line of the reading, then run',
   '  node mirror.js answer ~/.openmirror/readings/<date>-work.md',
   '',
+  'Change over time: each reading ends with "## what moved", comparing its numbers with your last',
+  'reading in the same folder: what moved past a stated threshold and what held.',
+  '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
-const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--out', '--tz', '--answers'];
+const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--out', '--tz', '--answers', '--since'];
 
 function main(argv) {
   if (!argv.length || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') { console.log(GUIDE); return null; }
   if (argv[0] === 'answer') return answerMain(argv.slice(1));
   const me = [], repos = [], cals = [], notes = [], chats = [];
-  let out = null, tz = null, adir = null;
+  let out = null, tz = null, adir = null, since = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (VALUE_FLAGS.includes(a) && (i + 1 >= argv.length || argv[i + 1].startsWith('--'))) throw new Error(a + ' needs a value. Run `node mirror.js` with no arguments for the guide.');
@@ -1003,6 +1157,7 @@ function main(argv) {
     else if (a === '--out') out = argv[++i];
     else if (a === '--tz') tz = argv[++i];
     else if (a === '--answers') adir = argv[++i];
+    else if (a === '--since') since = argv[++i];
     else if (a.startsWith('-')) throw new Error('unknown option ' + a + '. Run `node mirror.js` with no arguments for the guide.');
     else repos.push(a);
   }
@@ -1026,17 +1181,24 @@ function main(argv) {
     if (chatsDropped.chatsWithoutYou) console.error(chatsDropped.chatsWithoutYou + ' chat export(s) had no message from --me and gave nothing to the reading');
     if (chatsDropped.ambiguous) console.error(chatsDropped.ambiguous + ' chat export(s) had only dates like 03/04: read day-first (03 = day)');
   }
-  const reading = learn(read(own, { tz }), loadAnswers(safeAnswersDir(adir)));
+  const base = read(own, { tz });
+  // Change over time (step 7): read the last reading before this one replaces any file. Never silent: a problem is said.
+  const prev = previousReading(dir, since);
+  if (prev && prev.problem) console.error('last reading ' + prev.file + ' ' + prev.problem + ': nothing compared');
+  const ch = changeClaims(base, prev);
+  const reading = learn(Object.assign({}, base, { claims: base.claims.concat(ch.claims), compare: ch.compare }), loadAnswers(safeAnswersDir(adir)));
   const bad = reading.claims.map(c => claimProblems(c, reading.claims)).filter(p => p.length);
   if (bad.length) throw new Error('reading broke its own rules: ' + JSON.stringify(bad));
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, reading.generated.slice(0, 10) + '-work.md');
   fs.writeFileSync(file, render(reading, { othersDropped, eventsDropped, notesDropped, chatsDropped }), { mode: 0o600 });
-  console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records): ' + file);
+  const nm = ch.claims.filter(c => /^moved-/.test(c.id)).length, nh = ch.claims.filter(c => /^held-/.test(c.id)).length;
+  console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records; ' +
+    (prev && !prev.problem ? 'since ' + path.basename(prev.file) + ': ' + nm + ' moved, ' + nh + ' held' : 'nothing to compare yet') + '): ' + file);
   return file;
 }
 
-module.exports = { main, GUIDE, parseNotes, readNotes, noteFiles, ownNote, parseChat, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { main, GUIDE, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, parseNotes, readNotes, noteFiles, ownNote, parseChat, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }

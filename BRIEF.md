@@ -15,8 +15,8 @@ One person at a time: the owner of the records. There is no audience for a readi
 4. **Local-first, your own copy, never a cloud honeypot.** The reading is written to `~/.openmirror/readings/` (mode 600). `mirror.js` refuses to write inside any git working tree; `.gitignore` blocks reading files as a second fence.
 5. **The public page shows form and method, never a reading.** `test.js` fails if the page or any tracked file carries reading output.
 
-## The reading (v4)
-Seven facets: **rhythm** (when you work, your timezone), **focus** (breadth, days spread across 3+ projects), **arc** (how the span rises or falls; feature vs fix), **blind spot** (projects started then left quiet 14+ days), **time** (from the calendar: meeting hours a week, when meetings start, days with 4+ meetings, organised vs accepted, solo blocks of 90+ min; cross-source: commits made while one of your meetings ran). **learn** (from notes: your #topics, which you came back to on 3+ days over 2+ weeks, questions asked vs answered) and **love** (from notes: how many people you write about, never who; entries carrying words of care; how that changes half against half; which of your topics share a line with care; and from the messages you sent: when you write, how fast you answer, whom you start conversations with vs only answer, care in your own messages, half against half). Interpretations fire only past stated thresholds (15+ meeting h/week; 30%+ crowded days with no solo block; 10%+ commits during meetings; 2+ returned topics and 30%+ of topics; 5+ questions under 30% answered; 4+ care entries with the second half under half the first; one person in 50%+ of 5+ entries about people; median answer time doubled half against half, 30+ min and 5+ answers in each half; you only ever answered in 50%+ of 3+ chats) and are phrased as questions ("Worth asking …").
+## The reading (v5)
+Seven facets, then `## what moved` (step 7, below): **rhythm** (when you work, your timezone), **focus** (breadth, days spread across 3+ projects), **arc** (how the span rises or falls; feature vs fix), **blind spot** (projects started then left quiet 14+ days), **time** (from the calendar: meeting hours a week, when meetings start, days with 4+ meetings, organised vs accepted, solo blocks of 90+ min; cross-source: commits made while one of your meetings ran). **learn** (from notes: your #topics, which you came back to on 3+ days over 2+ weeks, questions asked vs answered) and **love** (from notes: how many people you write about, never who; entries carrying words of care; how that changes half against half; which of your topics share a line with care; and from the messages you sent: when you write, how fast you answer, whom you start conversations with vs only answer, care in your own messages, half against half). Interpretations fire only past stated thresholds (15+ meeting h/week; 30%+ crowded days with no solo block; 10%+ commits during meetings; 2+ returned topics and 30%+ of topics; 5+ questions under 30% answered; 4+ care entries with the second half under half the first; one person in 50%+ of 5+ entries about people; median answer time doubled half against half, 30+ min and 5+ answers in each half; you only ever answered in 50%+ of 3+ chats) and are phrased as questions ("Worth asking …").
 
 ## First source: git history
 Why first: it is the founder's own Dawn record, already on disk, timestamped, attributable to one author, and needs no new permission. Run:
@@ -77,6 +77,20 @@ node mirror.js --me <your email> --me "<your name as the export shows it>" --cha
 - A chat file is cited by its file name with every other sender's name and any phone number masked (`@…`), plus 4 hex of the real file name's hash so two masked chats never share a label: `chat:WhatsApp Chat with @….txt~3fa1:120`.
 - If chats are named but no line is the owner's (e.g. `--me` gave only an email), the run fails loudly and writes nothing.
 
+## Change over time (step 7)
+Each reading ends with `## what moved`: a comparison with the owner's previous reading. Decided 2026-12-07, from base facts:
+- **Compare the numbers behind the claims, keyed by claim id (the same kind-of-line key the answers learn by), not the claims themselves.** A claim's text is prose for a person, and its stable key (step 3) includes the exact records it cites, so it changes whenever one record is added: comparing keys would say "everything changed", comparing text would mean parsing prose. The number behind a line (a share, hours a week, a median answer time, a count) is what can move or hold, and it can be checked.
+- **No second store.** Each reading carries its own numbers in one comment line (`<!-- om:numbers {...} -->`): numbers only, under known claim ids. The previous reading is the newest `*-work.md` in the readings folder (or the file named with `--since`); it already sits there, mode 600, refused inside git trees. One owner per fact: the reading file; nothing is copied into an index.
+- **Readings hold nobody else, and the comparison keeps it so.** The numbers line holds no name, tag, project, sentence, timezone or file name; `readingNumbers()` refuses any value that is not a number and any id it does not know (`test.js` fails if a string, a name or a tag gets in).
+
+Rules (`test.js` fails if any breaks):
+- One line per kind of line present in both readings, citing both readings' dates (and the earlier file) and the evidence of the new one. **Moved** past a stated threshold: 5+ points for a share, 1+ h a week, any change in a count, an answer time 25%+ and 5+ min apart. Otherwise **held**, and said so.
+- **Interpretations** only past a higher threshold: 15+ points, 5+ h a week, an answer time doubled or halved (and 30+ min). Counts never raise one (they grow with what you give). Phrased as a question ("Worth asking what changed in that time, and whether you chose it."), labelled, resting on the moved line.
+- Kinds in the last reading but not in this one (a source not given this time) and kinds new in this one are named, never silently dropped.
+- First reading: says there is nothing to compare yet. A last reading from before step 7, or one whose numbers line is broken or tampered with, is named in the new reading and on stderr; nothing is compared, nothing is guessed. `--since` naming a missing file fails loudly and writes nothing.
+- What-moved lines carry answer boxes and learn like any other line (step 3).
+- Both readings cover the records given each time: if the sources differ, the numbers differ for that reason, and the section says so.
+
 ## Open to everyone (step 5)
 Decided 2026-12-07: **one downloadable file with a published SHA-256**, not an npm package. Base facts:
 - The page already serves `mirror.js` (static Pages deploy from `main`), and `mirror.js` has no dependencies, so the file *is* the program: nothing to install.
@@ -90,7 +104,7 @@ curl -fsSLO https://openmirror.dawnstudio.app/mirror.js
 curl -fsSLO https://openmirror.dawnstudio.app/mirror.js.sha256
 shasum -a 256 -c mirror.js.sha256        # Linux: sha256sum -c mirror.js.sha256
 node mirror.js                           # first run: prints the guide, reads nothing
-node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt>] [<repo> ...]
+node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt>] [--since <reading>] [<repo> ...]
 ```
 
 - **First run:** with no arguments (or `--help`) the mirror prints a short guide (sources, flags, where output goes, how to answer back) and reads nothing.
@@ -119,11 +133,13 @@ node mirror.js answer ~/.openmirror/readings/<date>-work.md
 4. Journals and notes → how you learn, how you love. Bridges: OpenAcademy (learning), OpenLove (love). **Shipped 2026-12-07.**
 5. Open to everyone: one command, own machine, own copy. No account, no server holding records. **Shipped 2026-12-07** (one file + checksum).
 6. Fourth source: the messages you sent (your own chat export). Only your own words pass; other people's messages, names and numbers are dropped and only counted. **Shipped 2026-12-07** (WhatsApp export → love facet).
-7. Change over time: each reading compared with your last one (kept on your machine), saying what moved and what held.
+7. Change over time: each reading compared with your last one (kept on your machine), saying what moved and what held. **Shipped 2026-12-07** (numbers behind each kind of line, compared against stated thresholds).
+8. More of your own words: a Telegram desktop export (JSON) and your sent mail (mbox), plus chat exports with 上午/下午 times. Same messages consent rule.
 
 ## Dawn platform sync
 - Shared layer: Dawn page design language and the shared Dawn Analytics module (anonymous pageviews only; nothing from a reading is ever sent).
 - One owner per fact: the reading's only copy is the owner's file; the page STATUS is the only public status (README points to it).
 - Bridges: OpenAcademy (how you learn: https://openacademy.dawnstudio.app/), OpenLove (how you love, now from notes and from the messages you sent: https://openlove.dawnstudio.app/), Dawn Studio shelf (dawnstudio.app). A bridge is a named hand-off of the owner's own reading, which the owner makes: every reading with learn or love lines ends with a `## bridges` section naming where each section can go. The mirror sends nothing; notes and messages are never copied to a server, Dawn's or anyone's.
 - Rebuildable: no dependencies, one file (`mirror.js`), rules in `test.js`. Anyone runs it from the page with one download and a checksum (step 5); no Dawn account or server is involved.
+- Change over time (step 7) keeps no second copy: each reading carries its own numbers, and the next reading reads the last one where it already lies.
 - Answers (step 3) have one owner too: `~/.openmirror/answers/answers.json` on the owner's machine; each reading reads it, nothing copies it.
