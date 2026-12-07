@@ -114,12 +114,78 @@ ok(occ('review-2').length === 1 && occ('review-2')[0].mins === 90 && occ('review
 ok(occ('busy-1')[0].mins === 60, 'DURATION gives the event length');
 ok(!occ('allday-8').length && parsed.stats.allDay === 1, 'all-day events are skipped (a day marker, not time spent)');
 ok(!occ('future-9').length && parsed.stats.future >= 1, 'future events are not behaviour yet: skipped');
-ok(occ('monthly-11').length === 1 && parsed.stats.unexpanded === 1, 'unsupported repeat rule counted once and reported, never silently');
+ok(occ('monthly-11').length === 1 && parsed.stats.unexpanded === 0, 'a monthly rule expands (step 13): one past instance by NOW, the next is future');
 ok(!JSON.stringify(parsed.records).includes('alarm text'), 'VALARM content does not leak into the event');
 // DST: a weekly 09:00 New York meeting keeps its wall time across the 2026-11-01 change
 const dst = M.parseICS(['BEGIN:VEVENT', 'UID:ny', 'DTSTART;TZID=America/New_York:20261026T090000', 'DTEND;TZID=America/New_York:20261026T093000',
   'RRULE:FREQ=WEEKLY;COUNT=2', 'END:VEVENT'].join('\n'), 'ny.ics', { now: NOW });
 ok(dst.records.map(r => r.date).join() === '2026-10-26T13:00:00.000Z,2026-11-02T14:00:00.000Z', 'DST-safe: 09:00 New York before and after the change: ' + dst.records.map(r => r.date).join());
+
+// --- step 13: your whole calendar (monthly / yearly repeats expand; RFC 5545 examples, New York 09:00) ---------
+const rr13 = (rule, dtstart, extra, now) => M.parseICS(['BEGIN:VEVENT', 'UID:r13', 'DTSTART;TZID=America/New_York:' + dtstart + 'T090000', 'DURATION:PT1H',
+  ...(rule ? ['RRULE:' + rule] : []), ...(extra || []), 'END:VEVENT'].join('\n'), 'r.ics', { now: now || NOW, tz: 'UTC' });
+const days13 = p => p.records.map(r => r.date.slice(0, 10)).join(' ');
+const rfc = (rule, dtstart, want, name) => { const p = rr13(rule, dtstart); ok(days13(p) === want && p.stats.unexpanded === 0, 'RFC 5545 ' + name + ': ' + days13(p)); };
+rfc('FREQ=MONTHLY;COUNT=10;BYDAY=1FR', '19970905', '1997-09-05 1997-10-03 1997-11-07 1997-12-05 1998-01-02 1998-02-06 1998-03-06 1998-04-03 1998-05-01 1998-06-05', 'first Friday monthly');
+rfc('FREQ=MONTHLY;COUNT=6;BYDAY=-2MO', '19970922', '1997-09-22 1997-10-20 1997-11-17 1997-12-22 1998-01-19 1998-02-16', 'second-to-last Monday');
+rfc('FREQ=MONTHLY;BYMONTHDAY=-3;COUNT=6', '19970928', '1997-09-28 1997-10-29 1997-11-28 1997-12-29 1998-01-29 1998-02-26', 'third-to-last day (negative BYMONTHDAY)');
+rfc('FREQ=MONTHLY;COUNT=10;BYMONTHDAY=15,30', '19970915', '1997-09-15 1997-09-30 1997-10-15 1997-10-30 1997-11-15 1997-11-30 1997-12-15 1997-12-30 1998-01-15 1998-01-30', '15th and 30th');
+rfc('FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-2;COUNT=7', '19970929', '1997-09-29 1997-10-30 1997-11-27 1997-12-30 1998-01-29 1998-02-26 1998-03-30', 'second-to-last weekday (BYSETPOS, as Outlook writes)');
+rfc('FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13;COUNT=5', '19980213', '1998-02-13 1998-03-13 1998-11-13 1999-08-13 2000-10-13', 'Friday the 13th (BYDAY ∩ BYMONTHDAY)');
+rfc('FREQ=YEARLY;INTERVAL=2;COUNT=10;BYMONTH=1,2,3', '19970310', '1997-03-10 1999-01-10 1999-02-10 1999-03-10 2001-01-10 2001-02-10 2001-03-10 2003-01-10 2003-02-10 2003-03-10', 'every other year in Jan–Mar');
+rfc('FREQ=YEARLY;BYDAY=TH;BYMONTH=3;COUNT=11', '19970313', '1997-03-13 1997-03-20 1997-03-27 1998-03-05 1998-03-12 1998-03-19 1998-03-26 1999-03-04 1999-03-11 1999-03-18 1999-03-25', 'every Thursday in March');
+rfc('FREQ=YEARLY;BYMONTH=3;BYDAY=2TU;COUNT=3', '20240312', '2024-03-12 2025-03-11 2026-03-10', 'second Tuesday of March (ordinal within BYMONTH)');
+rfc('FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=MO', '19970805', '1997-08-05 1997-08-10 1997-08-19 1997-08-24', 'WKST=MO');
+rfc('FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=SU', '19970805', '1997-08-05 1997-08-17 1997-08-19 1997-08-31', 'WKST=SU changes which weeks count');
+rfc('FREQ=YEARLY', '20200615', '2020-06-15 2021-06-15 2022-06-15 2023-06-15 2024-06-15 2025-06-15 2026-06-15', 'plain yearly up to today');
+rfc('FREQ=YEARLY;BYMONTHDAY=1;COUNT=3', '20260101', '2026-01-01 2026-02-01 2026-03-01', 'yearly BYMONTHDAY with no BYMONTH: that day of every month');
+rfc('FREQ=MONTHLY;BYDAY=-1FR;UNTIL=20260601T000000Z', '20260130', '2026-01-30 2026-02-27 2026-03-27 2026-04-24 2026-05-29', 'last Friday until UNTIL');
+// invalid dates are skipped (RFC 5545), never moved
+rfc('FREQ=MONTHLY', '20260131', '2026-01-31 2026-03-31 2026-05-31 2026-07-31 2026-08-31 2026-10-31', 'the 31st skips 30-day months and February');
+{ const p = rr13('FREQ=YEARLY', '20240229', null, '2033-01-01T00:00:00Z'); ok(days13(p) === '2024-02-29 2028-02-29 2032-02-29', 'Feb 29 only in leap years: ' + days13(p)); }
+{ const p = rr13('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30', '20260215'); ok(days13(p) === '2026-02-15' && p.stats.unexpanded === 0, 'Feb 30 never happens: only DTSTART (always the first instance), and the run ends at today: ' + days13(p)); }
+{ const p = rr13('FREQ=MONTHLY;BYDAY=5FR;COUNT=3', '20260130'); ok(days13(p) === '2026-01-30 2026-05-29 2026-07-31', 'a month with no 5th Friday gives none: ' + days13(p)); }
+// DST: monthly 09:00 New York keeps its wall time
+{ const p = rr13('FREQ=MONTHLY;BYMONTHDAY=5', '20261005'); ok(p.records.map(r => r.date).join() === '2026-10-05T13:00:00.000Z,2026-11-05T14:00:00.000Z,2026-12-05T14:00:00.000Z', 'DST-safe monthly: ' + p.records.map(r => r.date).join()); }
+// quarterly in Hong Kong with EXDATE and a moved instance (RECURRENCE-ID), as for weekly
+{
+  const q = M.parseICS(['BEGIN:VEVENT', 'UID:q', 'DTSTART;TZID=Asia/Hong_Kong:20260115T100000', 'DURATION:PT1H', 'RRULE:FREQ=MONTHLY;INTERVAL=3',
+    'EXDATE;TZID=Asia/Hong_Kong:20260415T100000', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:q', 'RECURRENCE-ID;TZID=Asia/Hong_Kong:20260715T100000', 'DTSTART;TZID=Asia/Hong_Kong:20260716T150000', 'DURATION:PT1H', 'END:VEVENT'].join('\n'), 'q.ics', { now: NOW });
+  ok(q.records.map(r => r.date).join() === '2026-01-15T02:00:00.000Z,2026-10-15T02:00:00.000Z,2026-07-16T07:00:00.000Z', 'quarterly: INTERVAL=3, EXDATE drops April, July moved to the 16th: ' + q.records.map(r => r.date).join());
+}
+{ const p = rr13('FREQ=MONTHLY;COUNT=3', '20260110', ['EXDATE;TZID=America/New_York:20260210T090000']); ok(days13(p) === '2026-01-10 2026-03-10', 'an EXDATE instance still counts toward COUNT: ' + days13(p)); }
+// a date-only UNTIL ends the rule on that day (before step 13 it was ignored and the rule ran to today)
+{ const p = rr13('FREQ=WEEKLY;UNTIL=20261109', '20261026'); ok(days13(p) === '2026-10-26 2026-11-02 2026-11-09', 'date-only UNTIL is honoured: ' + days13(p)); }
+// RDATE adds dates as written; a period is named, not guessed
+{ const p = rr13(null, '20261001', ['RDATE;TZID=America/New_York:20261015T090000,20261101T090000']); ok(days13(p) === '2026-10-01 2026-10-15 2026-11-01' && !p.stats.unexpanded, 'RDATE adds its date-times: ' + days13(p)); }
+{ const p = rr13(null, '20261001', ['RDATE;VALUE=PERIOD:20261015T130000Z/PT1H']); ok(days13(p) === '2026-10-01' && p.stats.gaps['RDATE period'] === 1, 'an RDATE period is named, not guessed'); }
+// anything not expanded counts once and is named: never guessed, never silently dropped
+for (const [rule, part] of [['FREQ=YEARLY;BYWEEKNO=20', 'BYWEEKNO in YEARLY'], ['FREQ=HOURLY;INTERVAL=4', 'FREQ=HOURLY'], ['FREQ=YEARLY;BYDAY=MO', 'BYDAY without BYMONTH in YEARLY'],
+  ['FREQ=WEEKLY;BYDAY=1MO', 'BYDAY=1MO in WEEKLY'], ['FREQ=DAILY;BYHOUR=9,17', 'BYHOUR in DAILY'], ['FREQ=MONTHLY;BYYEARDAY=100', 'BYYEARDAY in MONTHLY'], ['FREQ=MONTHLY;BYMONTHDAY=0', 'BYMONTHDAY=0']]) {
+  const p = rr13(rule, '20260105');
+  ok(p.records.length === 1 && p.stats.unexpanded === 1 && p.stats.gaps[part] === 1, 'not expanded, counted once and named: ' + rule + ' → ' + JSON.stringify(p.stats.gaps));
+}
+{ const p = rr13('FREQ=MONTHLY', '20260105', ['EXRULE:FREQ=MONTHLY;BYMONTH=3']); ok(p.records.length === 1 && p.stats.gaps.EXRULE === 1, 'EXRULE (deprecated): counted once and named'); }
+// consent gate unchanged on expanded instances; each instance cites cal:<file>#<uid> + its own date
+{
+  const inv = ps => M.parseICS(['BEGIN:VEVENT', 'UID:monthly-1on1', 'DTSTART;TZID=Asia/Hong_Kong:20260302T150000', 'DURATION:PT1H', 'RRULE:FREQ=MONTHLY;BYDAY=1MO',
+    'ORGANIZER;CN=Boss:mailto:' + BOSS, 'ATTENDEE;PARTSTAT=' + ps + ':mailto:' + ME, 'SUMMARY:SECRET-TITLE 1:1', 'END:VEVENT'].join('\n'), 'work.ics', { now: NOW });
+  const yes = M.ownRecords(inv('ACCEPTED').records, [ME]), no = M.ownRecords(inv('DECLINED').records, [ME]);
+  ok(yes.own.length === 9 && new Set(yes.own.map(r => r.date)).size === 9, 'accepted monthly 1:1 (first Monday, Mar–Nov) passes the gate 9 times: ' + yes.own.length);
+  ok(!no.own.length && no.eventsDropped === 9, 'declined monthly 1:1: every instance dropped and counted (' + no.eventsDropped + ')');
+  ok(!JSON.stringify(yes.own).match(/boss|SECRET-TITLE/i), 'expanded instances carry no other person\'s email or title');
+  const r = M.read(yes.own, { tz: 'Asia/Hong_Kong', now: NOW }), ml = r.claims.find(c => c.id === 'meet-load');
+  ok(ml && ml.evidence.length && ml.evidence.every(e => e.cal === 'work.ics' && e.uid === 'monthly-1on1' && /^2026-/.test(e.date)), 'an expanded instance cites cal:<file>#<uid> + its date');
+  ok(/9 meetings/.test(ml.text), 'meet-load counts a monthly 1:1 each time it happened (9), not once: ' + ml.text);
+  r.claims.forEach(c => { const pr = M.claimProblems(c, r.claims); ok(pr.length === 0, 'step 13 claim ' + c.id + ' valid: ' + pr.join('; ')); });
+  // a reading made before step 13 (same om:numbers shape, the 1:1 counted once) still compares: the move is named, not refused
+  const old12 = '# reading\n<!-- om:numbers {"v":1,"generated":"2026-11-30T00:00:00.000Z","numbers":{"meet-load":{"hw":0.1}}} -->\n';
+  const prev12 = Object.assign({ file: '/x/2026-11-30-120000-work.md' }, M.readingNumbers(old12));
+  const ch13 = M.changeClaims(r, prev12);
+  ok(!ch13.compare.prev.problem && ch13.claims.some(c => /meet-load/.test(c.id)), 'a pre-step-13 reading still compares with a step-13 one: ' + ch13.claims.map(c => c.id).join(','));
+  ok(M.readingNumbers(M.render(r, {})).numbers['meet-load'].hw === ml.n.hw, 'om:numbers shape unchanged by step 13 (reads back)');
+}
 
 // consent rule (the decision): organiser-not-declined, personal entry, or ACCEPTED invitation
 const gate = M.ownRecords(parsed.records, [ME]);
@@ -801,8 +867,10 @@ ok(/<li data-en="Care in your own words[^"]*Shipped/.test(page) && /Step 10 ship
   'ROADMAP and STATUS mark step 10 (care in your own words) shipped: ' + status);
 ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.test(page) && /Step 11 shipped: your reading in your own language/.test(status) && /--lang zh/.test(status) && /pre-ticked/.test(status) && /compares across languages/.test(status),
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Your window and your dates: choose/.test(page) && /<li data-en="Your window and your dates: choose[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 12');
+ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
+  'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Your whole calendar: monthly/.test(page) && /<li data-en="Your whole calendar: monthly[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 13');
 ok(/<li data-en="Your window and your dates: choose[^"]*Shipped[^"]*--date-order fails loudly/.test(page) && /Step 12 shipped: your window and your dates/.test(status) && /--window 7/.test(status) && /--date-order mdy/.test(status) && /contradict/.test(status) &&
   /第十二步已上線：你的時段與日期格式/.test(page), 'ROADMAP and STATUS mark step 12 (your window and your dates) shipped, in both languages: ' + status);
 ok(/<li data-en="Your window and your dates: add --window 7[^"]*--date-order mdy[^"]*" data-zh="你的時段與日期格式：/.test(page) && /Choose another length with --window \(7 to 365 days\)[^"]*at any length/.test(page),

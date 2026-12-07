@@ -37,7 +37,7 @@ node mirror.js --me <your email> --ics ~/Downloads/calendar.ics ~/repos/project-
 - it has no organiser and no attendees (a personal entry in the owner's own file), or
 - the owner is listed as attendee with `PARTSTAT=ACCEPTED`.
 
-Tentative, needs-action, declined, uninvited, cancelled and future events are not behaviour: dropped and only counted. Other people's names, emails and event titles never pass the gate; a kept event carries only a head-count of other people (rooms excluded). All-day events are day markers, not time, and are skipped. Daily and weekly repeats (INTERVAL, COUNT, UNTIL, BYDAY, EXDATE, moved instances) expand up to today in the event's own timezone (DST-safe); any other repeat rule counts once and the CLI says so.
+Tentative, needs-action, declined, uninvited, cancelled and future events are not behaviour: dropped and only counted. Other people's names, emails and event titles never pass the gate; a kept event carries only a head-count of other people (rooms excluded). All-day events are day markers, not time, and are skipped. Daily, weekly, monthly and yearly repeats (INTERVAL, COUNT, UNTIL, BYDAY, BYMONTHDAY, BYMONTH, BYSETPOS, WKST, EXDATE, RDATE, moved instances) expand up to today in the event's own timezone (DST-safe), step 13 below; a rule part not expanded counts the event once and the CLI names the part.
 
 ## Third source: notes and journals (step 4)
 Why third: notes are where a person writes what they study and who they care about, in their own words, already on their own disk; a folder of Markdown or text needs no new permission or account. Run:
@@ -172,6 +172,15 @@ node mirror.js --window 7 --me <your email> --notes ~/notes ~/repos/project-a
 node mirror.js --date-order mdy --me "<your name>" --chat ~/Downloads/chats
 ```
 
+## Your whole calendar (step 13)
+Until step 13 only daily and weekly repeats expanded; any other rule counted once. A monthly 1:1, a quarterly review or a yearly offsite is time given each time it happened, so `meet-load`, `meet-hours`, `heavy-days`, `organised`, `focus-blocks` and `during` undercounted for anyone with such repeats. Decided 2026-12-07, from base facts:
+- **Which rule parts, from how calendars really export them.** Google writes `FREQ=MONTHLY;BYDAY=2TU` or `BYMONTHDAY=15`, and `FREQ=YEARLY` with nothing else; Outlook writes `BYDAY=TU;BYSETPOS=2`, `BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1` (last weekday) and `FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=15`; Apple writes `BYDAY=-1FR` and `BYMONTH=3;BYDAY=2TU`; all three add `INTERVAL`, `COUNT`, `UNTIL` and sometimes `WKST`. So these expand: MONTHLY with BYMONTHDAY (negative too), BYDAY (plain or with an ordinal), BYSETPOS and BYMONTH; YEARLY with BYMONTH, BYMONTHDAY (no BYMONTH: that day of every month), BYDAY within BYMONTH and BYSETPOS; DAILY / WEEKLY as before, now with WKST (it decides which weeks an `INTERVAL=2` counts) and BYMONTH / BYMONTHDAY as filters. Each costs a few lines and is checked against the RFC 5545 examples in `test.js`.
+- **Not expanded, and named:** BYWEEKNO, BYYEARDAY, BYHOUR / BYMINUTE / BYSECOND, HOURLY and finer, YEARLY BYDAY without BYMONTH ("the 20th Monday of the year"), RSCALE, EXRULE (deprecated), a malformed part, and an RDATE given as a date or a period on a timed event. None appears in what these calendars write for a person's own repeats; each would cost more than it counts. Such an event counts once (an RDATE: its readable dates are added) and stderr names the part and how many events used it: never guessed, never silently dropped. A rule part that used to be silently ignored on a daily / weekly rule (BYHOUR, BYSETPOS) is now named the same way.
+- **Invalid dates are skipped, as RFC 5545 says.** The 31st in a 30-day month, Feb 30, Feb 29 in a common year, a 5th Friday in a month with four: that period has no instance; nothing moves to another day.
+- **DTSTART is always the first instance** (RFC 5545), even when the rule would not pick its day; before step 13 a weekly rule whose BYDAY skipped DTSTART's day dropped it. Instances come at DTSTART's wall time in its own timezone (DST-safe), up to today; future instances are not behaviour. EXDATE and moved instances (RECURRENCE-ID) work as for weekly, and an EXDATE'd instance still counts toward COUNT.
+- **A date-only UNTIL now ends the rule on that day.** Before step 13 it was ignored and the rule ran to today.
+- **Unchanged:** the calendar consent rule (each instance passes or fails the gate as its event does; others' names, emails and titles never pass), claim ids, `om:numbers`, evidence, claim keys and answer markers. An expanded instance cites `cal:<file>#<uid>` and its own date, as weekly repeats do. A reading made before step 13 compares as before: its `meet-load` and other time numbers were the undercount, so `## what moved` may name a move there the first time; that is the old count being corrected, not a change in you.
+
 ## Open to everyone (step 5)
 Decided 2026-12-07: **one downloadable file with a published SHA-256**, not an npm package. Base facts:
 - The page already serves `mirror.js` (static Pages deploy from `main`), and `mirror.js` has no dependencies, so the file *is* the program: nothing to install.
@@ -232,4 +241,5 @@ node mirror.js answer ~/.openmirror/readings/<date>-<time>-work.md
 - The care list (step 10) has one owner: `~/.openmirror/care-words.txt` on the owner's machine; readings keep only its fingerprint, never a copy of its words.
 - Language (step 11) keeps no state: a flag per run; both texts come from the same numbers in the same claim, so nothing is copied between languages.
 - Window length and date order (step 12) keep no state either: flags per run. The window's numbers are never stored, and each reading names its own window length.
+- Your whole calendar (step 13) keeps no state: repeats are expanded from the owner's own export each run; nothing new is stored.
 - Answers (step 3) have one owner too: `~/.openmirror/answers/answers.json` on the owner's machine; each reading reads it, nothing copies it.

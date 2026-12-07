@@ -154,26 +154,125 @@ function parseDuration(v) {
   return m[1] === '-' ? -ms : ms;
 }
 const DOW = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-// Expands DAILY / WEEKLY (INTERVAL, COUNT, UNTIL, BYDAY) up to `untilMs`. Other rules → first instance only.
+// Which RRULE parts are expanded (step 13). Chosen from how calendars export repeats: Google, Outlook and Apple write
+// DAILY / WEEKLY with BYDAY, MONTHLY with BYMONTHDAY (incl. -1), BYDAY with an ordinal (2TU, -1FR) or BYDAY + BYSETPOS,
+// YEARLY with BYMONTH + BYMONTHDAY / BYDAY, and INTERVAL, COUNT, UNTIL, WKST anywhere. Anything else (BYWEEKNO,
+// BYYEARDAY, BYHOUR, BYMINUTE, BYSECOND, HOURLY and finer, YEARLY BYDAY without BYMONTH, RSCALE) is rare in those
+// exports: the event counts once and the part is named, never guessed.
+const RR_PARTS = {
+  DAILY: ['BYDAY', 'BYMONTH', 'BYMONTHDAY'],
+  WEEKLY: ['BYDAY', 'BYMONTH'],
+  MONTHLY: ['BYDAY', 'BYMONTHDAY', 'BYSETPOS', 'BYMONTH'],
+  YEARLY: ['BYDAY', 'BYMONTHDAY', 'BYSETPOS', 'BYMONTH'],
+};
+const RR_COMMON = ['FREQ', 'INTERVAL', 'COUNT', 'UNTIL', 'WKST'];
+function intList(v, hi) { // "1,-1,15" → [1, -1, 15]; null if any item is 0, out of ±hi, or not a number
+  const xs = String(v).split(',').map(s => s.trim());
+  if (!xs.every(s => /^[+-]?\d{1,3}$/.test(s))) return null;
+  const n = xs.map(Number);
+  return n.every(x => x !== 0 && Math.abs(x) <= hi) ? n : null;
+}
+// Reads an RRULE into what occurrences() expands; `gap` names the first part it does not expand.
+function parseRule(rr) {
+  const freq = rr.FREQ;
+  if (!RR_PARTS[freq]) return { gap: 'FREQ=' + (freq || '(none)') };
+  for (const k of Object.keys(rr)) if (RR_COMMON.indexOf(k) === -1 && RR_PARTS[freq].indexOf(k) === -1) return { gap: k + ' in ' + freq };
+  const r = { freq, interval: 1, count: Infinity, wkst: 1 };
+  if (rr.INTERVAL !== undefined) { if (!/^\d+$/.test(rr.INTERVAL) || +rr.INTERVAL < 1) return { gap: 'INTERVAL=' + rr.INTERVAL }; r.interval = +rr.INTERVAL; }
+  if (rr.COUNT !== undefined) { if (!/^\d+$/.test(rr.COUNT)) return { gap: 'COUNT=' + rr.COUNT }; r.count = +rr.COUNT; }
+  if (rr.WKST !== undefined && (r.wkst = DOW.indexOf(String(rr.WKST).toUpperCase())) < 0) return { gap: 'WKST=' + rr.WKST };
+  if (rr.BYDAY !== undefined) {
+    r.byday = [];
+    for (const x of String(rr.BYDAY).split(',')) {
+      const m = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/i.exec(x.trim());
+      if (!m || (m[1] && (+m[1] === 0 || Math.abs(+m[1]) > 5))) return { gap: 'BYDAY=' + rr.BYDAY };
+      if (m[1] && freq !== 'MONTHLY' && freq !== 'YEARLY') return { gap: 'BYDAY=' + rr.BYDAY + ' in ' + freq };
+      r.byday.push({ ord: m[1] ? +m[1] : 0, dow: DOW.indexOf(m[2].toUpperCase()) });
+    }
+    if (freq === 'YEARLY' && rr.BYMONTH === undefined) return { gap: 'BYDAY without BYMONTH in YEARLY' };
+  }
+  if (rr.BYMONTHDAY !== undefined && !(r.bymonthday = intList(rr.BYMONTHDAY, 31))) return { gap: 'BYMONTHDAY=' + rr.BYMONTHDAY };
+  if (rr.BYMONTH !== undefined && (!(r.bymonth = intList(rr.BYMONTH, 12)) || r.bymonth.some(x => x < 0))) return { gap: 'BYMONTH=' + rr.BYMONTH };
+  if (rr.BYSETPOS !== undefined && !(r.bysetpos = intList(rr.BYSETPOS, 366))) return { gap: 'BYSETPOS=' + rr.BYSETPOS };
+  r.until = rr.UNTIL;
+  return { rule: r };
+}
+const daysIn = (y, mo) => new Date(Date.UTC(y, mo, 0)).getUTCDate(); // mo 1-12
+// The days of one month a MONTHLY / YEARLY rule picks (RFC 5545: BYMONTHDAY and BYDAY each expand; both → only the
+// days in both; neither → DTSTART's day). An invalid date (the 31st in a 30-day month, Feb 30, Feb 29 in a common
+// year) is skipped, as RFC 5545 says: never moved to another day.
+function monthDays(y, mo, r, startDay) {
+  const n = daysIn(y, mo);
+  let md = null, bd = null;
+  if (r.bymonthday) md = r.bymonthday.map(x => x > 0 ? x : n + 1 + x).filter(d => d >= 1 && d <= n);
+  if (r.byday) {
+    bd = [];
+    const first = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay();
+    for (const { ord, dow } of r.byday) {
+      const all = [];
+      for (let d = 1 + (dow - first + 7) % 7; d <= n; d += 7) all.push(d);
+      if (!ord) bd.push(...all);
+      else { const d = ord > 0 ? all[ord - 1] : all[all.length + ord]; if (d) bd.push(d); } // no 5th Friday → none
+    }
+  }
+  return (md && bd ? md.filter(d => bd.indexOf(d) !== -1) : md || bd || (startDay <= n ? [startDay] : [])).sort((a, b) => a - b);
+}
+// Expands a repeat up to `untilMs`, each instance at DTSTART's wall time in DTSTART's own timezone (DST-safe).
+// DTSTART is the first instance and none comes before it; EXDATE'd and moved instances (`skip`) still count toward
+// COUNT (RFC 5545).
+// A rule with a part this does not expand → its first instance only, and `gap` names the part.
 function occurrences(start, rr, untilMs, skip) {
   if (!rr) return { list: skip.has(start.ms) ? [] : [start.ms], expanded: true };
-  if (rr.FREQ !== 'DAILY' && rr.FREQ !== 'WEEKLY') return { list: [start.ms], expanded: false };
-  const interval = Math.max(1, +rr.INTERVAL || 1), count = rr.COUNT ? +rr.COUNT : Infinity;
-  const ruleEnd = rr.UNTIL ? ((parseDT(rr.UNTIL, {}, start.tz) || {}).ms || Infinity) : Infinity;
-  const days = rr.BYDAY ? rr.BYDAY.split(',').map(x => DOW.indexOf(x.slice(-2))).filter(x => x >= 0) : null;
-  const base = Date.UTC(start.w.y, start.w.mo - 1, start.w.d), startDow = new Date(base).getUTCDay();
-  const list = [];
-  let n = 0;
-  for (let i = 0; n < count && i < 20000; i++) {
-    const day = new Date(base + i * 864e5), dow = day.getUTCDay();
-    let hit;
-    if (rr.FREQ === 'DAILY') hit = i % interval === 0 && (!days || days.indexOf(dow) !== -1);
-    else hit = Math.floor((i + (startDow + 6) % 7) / 7) % interval === 0 && (days ? days.indexOf(dow) !== -1 : dow === startDow);
-    if (!hit) continue;
-    const ms = wallToUtc({ y: day.getUTCFullYear(), mo: day.getUTCMonth() + 1, d: day.getUTCDate(), h: start.w.h, mi: start.w.mi, s: start.w.s }, start.tz);
-    if (ms > ruleEnd || ms > untilMs) break;
+  const { rule: r, gap } = parseRule(rr);
+  if (!r) return { list: [start.ms], expanded: false, gap };
+  let ruleEnd = Infinity;
+  if (r.until !== undefined) {
+    const u = parseDT(r.until, {}, start.tz), m = /^(\d{4})(\d\d)(\d\d)$/.exec(String(r.until).trim());
+    if (u && u.ms !== undefined) ruleEnd = u.ms;
+    else if (m) ruleEnd = wallToUtc({ y: +m[1], mo: +m[2], d: +m[3], h: 23, mi: 59, s: 59 }, start.tz); // a date UNTIL: through that day
+    else return { list: [start.ms], expanded: false, gap: 'UNTIL=' + r.until };
+  }
+  // RFC 5545: DTSTART always counts as the first instance, even when the rule would not pick its day.
+  const list = skip.has(start.ms) ? [] : [start.ms];
+  let n = 1, done = false;
+  const emit = (y, mo, d) => { // one candidate day, in order; marks done once the rule, its COUNT or today is past
+    const ms = wallToUtc({ y, mo, d, h: start.w.h, mi: start.w.mi, s: start.w.s }, start.tz);
+    if (ms <= start.ms) return;
+    if (ms > ruleEnd || ms > untilMs || n >= r.count) { done = true; return; }
     n++;
     if (!skip.has(ms)) list.push(ms);
+  };
+  const base = Date.UTC(start.w.y, start.w.mo - 1, start.w.d), startDow = new Date(base).getUTCDay();
+  if (r.freq === 'DAILY' || r.freq === 'WEEKLY') {
+    const days = r.byday ? r.byday.map(x => x.dow) : null;
+    for (let i = 0; !done && i < 40000; i++) {
+      const day = new Date(base + i * 864e5), dow = day.getUTCDay(), y = day.getUTCFullYear(), mo = day.getUTCMonth() + 1, d = day.getUTCDate();
+      let hit;
+      if (r.freq === 'DAILY') hit = i % r.interval === 0 && (!days || days.indexOf(dow) !== -1);
+      else hit = Math.floor((i + (startDow - r.wkst + 7) % 7) / 7) % r.interval === 0 && (days ? days.indexOf(dow) !== -1 : dow === startDow);
+      if (hit && r.bymonth) hit = r.bymonth.indexOf(mo) !== -1;
+      if (hit && r.bymonthday) hit = r.bymonthday.some(x => (x > 0 ? x : daysIn(y, mo) + 1 + x) === d);
+      if (hit) emit(y, mo, d);
+    }
+    return { list, expanded: true };
+  }
+  for (let p = 0; !done && p < 2400; p += r.interval) { // p: months (MONTHLY) or years (YEARLY) after DTSTART's
+    const set = [];
+    let y;
+    if (r.freq === 'MONTHLY') {
+      const t = start.w.mo - 1 + p, mo = t % 12 + 1;
+      y = start.w.y + Math.floor(t / 12);
+      if (!r.bymonth || r.bymonth.indexOf(mo) !== -1) monthDays(y, mo, r, start.w.d).forEach(d => set.push({ y, mo, d }));
+    } else {
+      y = start.w.y + p;
+      const months = r.bymonth ? r.bymonth.slice().sort((a, b) => a - b) : r.bymonthday ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [start.w.mo];
+      months.forEach(mo => monthDays(y, mo, r, start.w.d).forEach(d => set.push({ y, mo, d })));
+    }
+    const uniq = set.filter((x, i) => !i || x.mo !== set[i - 1].mo || x.d !== set[i - 1].d);
+    const picked = r.bysetpos ? [...new Set(r.bysetpos.map(q => uniq[q > 0 ? q - 1 : uniq.length + q]).filter(Boolean))]
+      .sort((a, b) => a.mo * 100 + a.d - (b.mo * 100 + b.d)) : uniq;
+    for (const x of picked) { emit(x.y, x.mo, x.d); if (done) break; }
+    if (Date.UTC(y, 0, 1) > untilMs) break; // a rule that picks no day at all (Feb 30) stops at today, not at the cap
   }
   return { list, expanded: true };
 }
@@ -193,7 +292,7 @@ function parseICS(text, name, opts) {
     if (/^END:/i.test(line)) { depth--; continue; }
     if (depth === 0) cur.push(parseProp(line));
   }
-  const stats = { allDay: 0, future: 0, unexpanded: 0, unreadable: 0 };
+  const stats = { allDay: 0, future: 0, unexpanded: 0, unreadable: 0, gaps: {} };
   const overrides = new Set();
   const evs = vevents.map(props => {
     const one = n => props.find(p => p.name === n);
@@ -218,12 +317,25 @@ function parseICS(text, name, opts) {
       cutype: (p.params.CUTYPE || 'INDIVIDUAL').toUpperCase() }));
     const status = ((e.one('STATUS') || {}).value || '').toUpperCase();
     const rrP = e.isOverride ? null : e.one('RRULE');
-    const rr = rrP ? Object.fromEntries(rrP.value.split(';').map(kv => kv.split('=')).map(([k, v]) => [String(k).toUpperCase(), v])) : null;
+    const rr = rrP ? Object.fromEntries(rrP.value.split(';').filter(Boolean).map(kv => kv.split('=')).map(([k, v]) => [String(k).toUpperCase(), v])) : null;
+    const rdates = e.isOverride ? [] : e.props.filter(p => p.name === 'RDATE');
     const skip = new Set();
     e.props.filter(p => p.name === 'EXDATE').forEach(p => p.value.split(',').forEach(v => { const x = parseDT(v, p.params, start.tz); if (x && x.ms !== undefined) skip.add(x.ms); }));
-    if (rr) for (const k of overrides) if (k.startsWith(e.uid + '|')) skip.add(+k.split('|')[1]);
-    const occ = occurrences(start, rr, nowMs, skip);
-    if (!occ.expanded) stats.unexpanded++;
+    if (rr || rdates.length) for (const k of overrides) if (k.startsWith(e.uid + '|')) skip.add(+k.split('|')[1]);
+    const gap = g => { stats.unexpanded++; stats.gaps[g] = (stats.gaps[g] || 0) + 1; };
+    const exrule = !e.isOverride && e.one('EXRULE'); // deprecated in RFC 5545: removing dates by a rule is not guessed
+    const occ = exrule ? { list: [start.ms], expanded: false, gap: 'EXRULE' } : occurrences(start, rr, nowMs, skip);
+    if (!occ.expanded) gap(occ.gap);
+    else { // RDATE: extra dates, added as written (date-times only; a date or a period on a timed event is named, not guessed)
+      let bad = null;
+      rdates.forEach(p => p.value.split(',').forEach(v => {
+        const x = /\//.test(v) ? null : parseDT(v, p.params, start.tz);
+        if (x && x.ms !== undefined) { if (!skip.has(x.ms) && occ.list.indexOf(x.ms) === -1) occ.list.push(x.ms); }
+        else bad = 'RDATE ' + (/\//.test(v) || p.params.VALUE === 'PERIOD' ? 'period' : 'date');
+      }));
+      if (bad) gap(bad);
+      occ.list.sort((a, b) => a - b);
+    }
     for (const ms of occ.list) {
       if (ms > nowMs) { stats.future++; continue; } // not behaviour yet
       records.push({ source: 'calendar', cal: name, uid: e.uid, date: new Date(ms).toISOString(),
@@ -1689,7 +1801,8 @@ const GUIDE = [
   '',
   'Sources (name at least one; only records that are yours pass the consent gate):',
   '  <repo> ...          a git repository: your own commits (author email = --me)',
-  '  --ics <file.ics>    a calendar export: events you organised, accepted, or wrote for yourself',
+  '  --ics <file.ics>    a calendar export: events you organised, accepted, or wrote for yourself;',
+  '                      daily, weekly, monthly and yearly repeats count each time they happened',
   '  --notes <folder>    your notes or journals (.md .markdown .txt): counts, #tags, file + line only',
   '  --chat <file|dir>   messages you sent, only yours: a WhatsApp "Export chat" .txt, a Telegram Desktop',
   '                      result.json, or your sent mail as .mbox (or a folder of them). Add --me with your',
@@ -1782,7 +1895,8 @@ function main(argv) {
   for (const f of cals) {
     const { records, stats } = icsEvents(f, { tz }); // throws if the file cannot be read: never a silent empty source
     all.push(...records);
-    if (stats.unexpanded) console.error(f + ': ' + stats.unexpanded + ' repeating event(s) with a rule other than daily/weekly counted once');
+    if (stats.unexpanded) console.error(f + ': ' + stats.unexpanded + ' repeating event(s) not fully expanded (counted once, or only the dates that could be read), because of: ' +
+      Object.keys(stats.gaps).sort().map(g => g + ' (' + stats.gaps[g] + ')').join(', '));
   }
   for (const d of notes) all.push(...readNotes(d, { tz })); // throws on a missing or empty folder
   for (const c of chats) all.push(...readChats(c, { tz, dateOrder })); // throws on a missing file, an empty folder, or a file that is not a chat export
