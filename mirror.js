@@ -50,6 +50,12 @@
  * or held. Interpretations only past a higher threshold, as questions. A reading stores its own numbers in one
  * `<!-- om:numbers -->` line: numbers only, so the comparison keeps no names, tags, projects or sentences.
  *
+ * Over a window (step 9): each reading also has `## over 30 days`: the same numbers (MEASURES) computed on the
+ * records of the last 30 days and of the 30 before, inside this one reading, from the same sources, with the same
+ * thresholds. It needs no earlier reading, and two windows of one run never differ because the sources differ. A kind
+ * is compared only when each window holds 5+ of its source's records; the rest are named. Readings are written as
+ * `<date>-<HHMMSS>-work.md` (UTC), never over an earlier one; the newest is the one the next reading compares with.
+ *
  * Open to everyone (step 5): one file, no dependencies, no install, no network code. Download it with its
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
@@ -65,7 +71,7 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const KINDS = ['observation', 'interpretation'];
-const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time', 'learn', 'love', 'change'];  // change = '## what moved' (step 7): a comparison with your last reading, not a facet of you
+const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time', 'learn', 'love', 'window', 'change'];  // window = '## over 30 days' (step 9): last 30 days vs the 30 before; change = '## what moved' (step 7): a comparison with your last reading, not a facet of you
 const SEP = '\x1f';
 const ANSWERS = ['true', 'not-me'];
 const HOLD_AFTER = 2; // a claim kind marked not-me this many times (and more often than true) is held back
@@ -666,7 +672,7 @@ function read(own, opts) {
   const sent = own.filter(r => r.source === 'chat').sort(byDate);
   const claims = [];
   if (commits.length) gitClaims(commits, tz, now, claims);
-  if (events.length) timeClaims(events, tz, claims);
+  if (events.length) timeClaims(events, tz, claims, opts.weeks);
   if (commits.length && events.length) crossClaims(commits, events, claims);
   if (notes.length) { learnClaims(notes, claims); loveClaims(notes, claims); }
   if (sent.length) messageClaims(sent, tz, claims);
@@ -752,13 +758,13 @@ function gitClaims(rs, tz, now, claims) {
 }
 
 // time: how you spend time, from the owner's own calendar events
-function timeClaims(es, tz, claims) {
+function timeClaims(es, tz, claims, spanWeeks) { // spanWeeks: a window's own length (step 9), else the events' span
   const L = es.map(r => Object.assign({ at: localParts(r.date, tz) }, r));
   const pad = h => String(h).padStart(2, '0') + ':00';
   const meetings = L.filter(r => r.others > 0 && r.mins > 0);
   const solo = L.filter(r => r.others === 0 && r.mins > 0);
   const span0 = Date.parse(L[0].date), span1 = Date.parse(L[L.length - 1].date);
-  const weeks = Math.max(1, Math.ceil((span1 - span0 + 864e5) / (7 * 864e5)));
+  const weeks = spanWeeks || Math.max(1, Math.ceil((span1 - span0 + 864e5) / (7 * 864e5)));
   let weekly = 0, heavyShare = 0;
   if (meetings.length) {
     const hrs = meetings.reduce((a, r) => a + r.mins, 0) / 60;
@@ -1019,14 +1025,29 @@ function readingNumbers(md) {
   }
   return { generated: o.generated, numbers: o.numbers };
 }
-const READING_FILE = /^\d{4}-\d\d-\d\d-work\.md$/;
+// `<date>-work.md` (before step 9) or `<date>-<HHMMSS>[-<n>]-work.md` (UTC). Sorted by date, then time, then n; a
+// file without a time (an older version's) sorts before any timed file of the same day.
+const READING_FILE = /^(\d{4}-\d\d-\d\d)(?:-(\d{6})(?:-(\d+))?)?-work\.md$/;
+function readingOrder(a, b) {
+  const k = f => { const m = READING_FILE.exec(f); return [m[1], m[2] || '', Number(m[3] || 1)]; };
+  const p = k(a), q = k(b);
+  return p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : p[1] < q[1] ? -1 : p[1] > q[1] ? 1 : p[2] - q[2];
+}
+// Writes a new reading file, never over an earlier one (two runs in one second get -2, -3 …). Returns its path.
+function writeReading(dir, generated, body) {
+  const stem = generated.slice(0, 10) + '-' + generated.slice(11, 19).replace(/:/g, '');
+  for (let i = 1; ; i++) {
+    const file = path.join(dir, stem + (i > 1 ? '-' + i : '') + '-work.md');
+    try { fs.writeFileSync(file, body, { mode: 0o600, flag: 'wx' }); return file; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
+}
 // The previous reading: --since <file>, else the newest reading file in the readings folder. Returns
 // { file, generated, numbers } | { file, problem } | null (first reading). Never throws on an old file: the reading says why.
 function previousReading(dir, since) {
   let file = since ? path.resolve(since) : null;
   if (!file) {
     if (!fs.existsSync(dir)) return null;
-    const fs_ = fs.readdirSync(dir).filter(f => READING_FILE.test(f)).sort();
+    const fs_ = fs.readdirSync(dir).filter(f => READING_FILE.test(f)).sort(readingOrder);
     if (!fs_.length) return null;
     file = path.join(dir, fs_[fs_.length - 1]);
   }
@@ -1072,6 +1093,81 @@ function changeClaims(reading, prev) {
   return { claims: out, compare: cmp };
 }
 
+// ---- over a window (step 9) -------------------------------------------------------
+// Whole history against whole history hides a slow drift inside the totals, and two runs over different sources
+// differ for that reason alone. So each reading also splits its own records into two equal windows ending now (the
+// last 30 days, and the 30 before), computes the same numbers (MEASURES) on each with the same code, and compares
+// them with the same thresholds (MOVE, ASK). Same sources on both sides, no earlier reading needed.
+const WINDOW_DAYS = 30;
+const WINDOW_MIN = 5; // each window must hold this many records of a kind's source, or that kind is named, not compared
+// Which source a kind of line is counted from (its records decide whether a window holds enough).
+function kindSource(id) {
+  if (/^msg-/.test(id)) return 'messages';
+  if (/^note-/.test(id) || id === 'people' || id === 'care') return 'notes';
+  if (['meet-load', 'meet-hours', 'heavy-days', 'organised', 'focus-blocks'].indexOf(id) !== -1) return 'events';
+  return 'commits'; // git kinds, and `during` (a share of commits)
+}
+// Kinds a reading leaves out when their count is zero (no late commit → no `late` line). Inside a window that has
+// enough records of the kind's source, absent means zero, so 0% → 52% late is a move, not "in one window only".
+// heavy-days and during speak of meetings, so they are zero only when that window has meetings at all.
+const ABSENT_IS_ZERO = { late: { share: 0 }, switching: { share: 0 }, quiet: { projects: 0 }, 'focus-blocks': { blocks: 0 },
+  care: { share: 0 }, 'msg-care': { share: 0 }, 'heavy-days': { share: 0, needs: 'meet-load' }, during: { share: 0, needs: 'meet-load' } };
+function zeroFor(id, nums) {
+  const z = ABSENT_IS_ZERO[id];
+  if (!z || (z.needs && !nums[z.needs])) return null;
+  const o = Object.assign({}, z); delete o.needs; return o;
+}
+function windowClaims(own, opts) {
+  opts = opts || {};
+  const now = opts.now ? Date.parse(new Date(opts.now).toISOString()) : Date.now(), day = 864e5;
+  const to = now, mid = now - WINDOW_DAYS * day, from = now - 2 * WINDOW_DAYS * day;
+  const iso = t => new Date(t).toISOString();
+  const win = { from: iso(from), mid: iso(mid), to: iso(to), days: WINDOW_DAYS, min: WINDOW_MIN };
+  const inW = (a, b) => own.filter(r => { const t = Date.parse(r.date); return t > a && t <= b; });
+  const recsB = inW(mid, to), recsA = inW(from, mid);
+  const recent = read(recsB, { tz: opts.tz, now: iso(to), weeks: WINDOW_DAYS / 7 });
+  const before = read(recsA, { tz: opts.tz, now: iso(mid), weeks: WINDOW_DAYS / 7 });
+  const size = r => ({ commits: r.commits, events: r.events, notes: r.notes, messages: r.messages });
+  win.recent = size(recent); win.before = size(before);
+  const nA = numbersOf(before).numbers, nB = numbersOf(recent).numbers;
+  const out = [], thin = [], only = [];
+  const ids = Array.from(new Set(Object.keys(nA).concat(Object.keys(nB)))).sort();
+  for (const id of ids) {
+    const src = kindSource(id);
+    if (win.recent[src] < WINDOW_MIN || win.before[src] < WINDOW_MIN) { thin.push(id); continue; }
+    const a0 = nA[id] || zeroFor(id, nA), b0 = nB[id] || zeroFor(id, nB);
+    if (!a0 || !b0) { only.push(id); continue; }
+    nA[id] = a0; nB[id] = b0;
+    // A zero side has no line of its own: it cites the newest record of the kind's source in that window.
+    const newest = (rs, r) => { const of = rs.filter(x => (x.source === 'calendar' ? 'events' : x.source === 'notes' ? 'notes' : x.source === 'chat' ? 'messages' : 'commits') === kindSource(id))
+      .sort((x, y) => Date.parse(x.date) - Date.parse(y.date)); return { evidence: [cite(of[of.length - 1])], facet: r.claims.length ? r.claims[0].facet : '' }; };
+    const cB = recent.claims.find(c => c.id === id) || newest(recsB, recent), cA = before.claims.find(c => c.id === id) || newest(recsA, before);
+    const facet = (recent.claims.find(c => c.id === id) || before.claims.find(c => c.id === id)).facet;
+    const parts = [], movedParts = [], askParts = [];
+    for (const k of Object.keys(MEASURES[id])) {
+      if (!(k in nA[id]) || !(k in nB[id])) continue;
+      const [label, unit] = MEASURES[id][k], a = nA[id][k], b = nB[id][k];
+      const s = label + ' ' + fmtNum(a, unit) + ' → ' + fmtNum(b, unit) + (a === null || b === null ? '' : fmtDelta(a, b, unit));
+      parts.push(s);
+      if (moved(a, b, unit)) movedParts.push(s);
+      if (asks(a, b, unit)) askParts.push(label + ' went from ' + fmtNum(a, unit) + ' to ' + fmtNum(b, unit));
+    }
+    if (!parts.length) continue;
+    const isMoved = movedParts.length > 0;
+    // Cites records from both windows: the last 30 days first, then the 30 before.
+    const o = { id: 'win-' + (isMoved ? 'moved-' : 'held-') + id, of: id, facet: 'window', kind: 'observation', window: { from: win.from, mid: win.mid, to: win.to },
+      text: (isMoved ? 'Moved' : 'Held') + ' over ' + WINDOW_DAYS + ' days, ' + id + ' (' + facet + '), the 30 days before → the last 30 days: ' + parts.join('; ') + '.' +
+        (isMoved ? '' : ' Within the threshold, so it held.'),
+      evidence: cB.evidence.slice(0, 2).concat(cA.evidence.slice(0, 1)) };
+    out.push(o);
+    if (askParts.length) out.push({ id: 'i-win-' + id, of: id, facet: 'window', kind: 'interpretation', window: o.window,
+      text: 'In the last ' + WINDOW_DAYS + ' days, against the ' + WINDOW_DAYS + ' before, your ' + askParts.join(', and ') + '. Worth asking what changed in that time, and whether you chose it.',
+      restsOn: [o.id], evidence: o.evidence.slice(0, 2) });
+  }
+  win.thin = thin; win.only = only;
+  return { claims: out, window: win };
+}
+
 // Problems with one claim; empty list = claim may be shown.
 function claimProblems(c, all) {
   const p = [];
@@ -1088,6 +1184,11 @@ function claimProblems(c, all) {
     const chat = e && typeof e.chat === 'string' && e.chat && Number.isInteger(e.line) && e.line >= 1;
     if (!(git || cal || note || chat) || isNaN(Date.parse(e && e.date))) p.push('evidence ' + i + ' needs repo+sha, cal+uid, note+line or chat+line, and a date');
   });
+  if (c.facet === 'window') {
+    const w = c.window || {}, f = Date.parse(w.from), m = Date.parse(w.mid), t = Date.parse(w.to);
+    if (!(f < m && m < t)) p.push('a window line must name its two windows (from, mid, to)');
+    else if (Array.isArray(c.evidence) && c.evidence.some(e => !(Date.parse(e && e.date) > f && Date.parse(e && e.date) <= t))) p.push('a window line must cite records inside its windows');
+  }
   if (c.facet === 'change' && !(c.since && typeof c.since.file === 'string' && c.since.file && !isNaN(Date.parse(c.since.date)))) p.push('a what-moved line must cite the earlier reading (file and date)');
   if (c.kind === 'interpretation') {
     if (!Array.isArray(c.restsOn) || !c.restsOn.length) p.push('interpretation must name the observations it rests on');
@@ -1125,6 +1226,7 @@ function render(reading, meta) {
     const out = ['- **' + (c.kind === 'interpretation' ? 'Interpretation' : 'Observation') + ':** ' + (c.confirmed ? '**You confirmed this kind of reading before.** ' : '') + c.text +
       (c.restsOn ? ' _(rests on: ' + c.restsOn.join(', ') + ')_' : ''),
       '  - evidence: ' + c.evidence.map(e => (e.note ? 'note:' + e.note + ':' + e.line : e.chat ? 'chat:' + e.chat + ':' + e.line : e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
+    if (c.window) out.push('  - windows: ' + c.window.from.slice(0, 10) + ' → ' + c.window.mid.slice(0, 10) + ' (the 30 days before) and ' + c.window.mid.slice(0, 10) + ' → ' + c.window.to.slice(0, 10) + ' (the last 30 days); evidence above is from the last 30 days first, then the 30 before');
     if (c.since) out.push('  - compared: ' + c.since.file + ' (' + c.since.date.slice(0, 10) + ') → this reading (' + reading.generated.slice(0, 10) + '); evidence above is from this reading');
     if (c.adjust) out.push('  - mirror: ' + c.adjust);
     if (c.judged) out.push('  - you answered ' + c.judged.answer + ' on ' + c.judged.date + ' (same line, same evidence)');
@@ -1135,6 +1237,7 @@ function render(reading, meta) {
   };
   for (const f of FACETS) {
     const cs = reading.claims.filter(c => c.facet === f && !c.held);
+    if (f === 'window' && reading.window) { lines.push(...windowIntro(reading.window)); cs.forEach(c => lines.push(...line(c))); lines.push(''); continue; }
     if (f === 'change' && reading.compare) { lines.push(...movedIntro(reading.compare)); cs.forEach(c => lines.push(...line(c))); lines.push(''); continue; }
     if (!cs.length) continue;
     lines.push('## ' + f, '');
@@ -1152,6 +1255,19 @@ function render(reading, meta) {
   // The numbers behind this reading, for the next one to compare against. Numbers only: no name, tag, project or sentence.
   lines.push('<!-- om:numbers ' + JSON.stringify(numbersOf(reading)) + ' -->', '');
   return lines.join('\n');
+}
+function windowIntro(w) {
+  const out = ['## over 30 days', ''];
+  const n = s => s.commits + ' commits, ' + s.events + ' events, ' + s.notes + ' note entries, ' + s.messages + ' messages';
+  out.push('Within this reading: the last ' + w.days + ' days (' + w.mid.slice(0, 10) + ' → ' + w.to.slice(0, 10) + ': ' + n(w.recent) + ') against the ' + w.days + ' before (' +
+    w.from.slice(0, 10) + ' → ' + w.mid.slice(0, 10) + ': ' + n(w.before) + '), the same numbers from the same sources, kind of line by kind of line. ' +
+    'A kind is compared only when each window holds ' + w.min + '+ records of its source. ' +
+    'A number **moved** when it changed by 5+ points (a share), 1+ h a week, any count, or an answer time 25%+ and 5+ min apart; otherwise it **held**. ' +
+    'An interpretation is added only at 15+ points, 5+ h a week, or an answer time doubled or halved (and 30+ min); it is a question, not a verdict.');
+  if (w.thin.length) out.push('', 'Not compared, fewer than ' + w.min + ' records of their source in one window: ' + w.thin.join(', ') + '.');
+  if (w.only.length) out.push('', 'In one window only (too few of the right records on the other side): ' + w.only.join(', ') + '.');
+  out.push('');
+  return out;
 }
 function movedIntro(cmp) {
   const out = ['## what moved', ''];
@@ -1301,10 +1417,11 @@ const GUIDE = [
   '  --since <reading>   compare with this earlier reading (default: your newest one in the readings folder)',
   '',
   'Answer back: tick [x] true or [x] not-me under any line of the reading, then run',
-  '  node mirror.js answer ~/.openmirror/readings/<date>-work.md',
+  '  node mirror.js answer ~/.openmirror/readings/<date>-<time>-work.md',
   '',
   'Change over time: each reading ends with "## what moved", comparing its numbers with your last',
-  'reading in the same folder: what moved past a stated threshold and what held.',
+  'reading in the same folder: what moved past a stated threshold and what held. "## over 30 days"',
+  'compares your last 30 days with the 30 before, inside the one reading. Every run is kept.',
   '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
@@ -1354,19 +1471,20 @@ function main(argv) {
   const prev = previousReading(dir, since);
   if (prev && prev.problem) console.error('last reading ' + prev.file + ' ' + prev.problem + ': nothing compared');
   const ch = changeClaims(base, prev);
-  const reading = learn(Object.assign({}, base, { claims: base.claims.concat(ch.claims), compare: ch.compare }), loadAnswers(safeAnswersDir(adir)));
+  const win = windowClaims(own, { tz, now: base.generated }); // step 9: last 30 days vs the 30 before, inside this reading
+  const reading = learn(Object.assign({}, base, { claims: base.claims.concat(win.claims, ch.claims), compare: ch.compare, window: win.window }), loadAnswers(safeAnswersDir(adir)));
   const bad = reading.claims.map(c => claimProblems(c, reading.claims)).filter(p => p.length);
   if (bad.length) throw new Error('reading broke its own rules: ' + JSON.stringify(bad));
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = path.join(dir, reading.generated.slice(0, 10) + '-work.md');
-  fs.writeFileSync(file, render(reading, { othersDropped, eventsDropped, notesDropped, chatsDropped }), { mode: 0o600 });
+  const file = writeReading(dir, reading.generated, render(reading, { othersDropped, eventsDropped, notesDropped, chatsDropped }));
   const nm = ch.claims.filter(c => /^moved-/.test(c.id)).length, nh = ch.claims.filter(c => /^held-/.test(c.id)).length;
-  console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records; ' +
+  const wm = win.claims.filter(c => /^win-moved-/.test(c.id)).length, wh = win.claims.filter(c => /^win-held-/.test(c.id)).length;
+  console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records; over 30 days: ' + wm + ' moved, ' + wh + ' held; ' +
     (prev && !prev.problem ? 'since ' + path.basename(prev.file) + ': ' + nm + ' moved, ' + nh + ' held' : 'nothing to compare yet') + '): ' + file);
   return file;
 }
 
-module.exports = { main, GUIDE, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { main, GUIDE, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }

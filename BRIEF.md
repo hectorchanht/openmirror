@@ -16,7 +16,7 @@ One person at a time: the owner of the records. There is no audience for a readi
 5. **The public page shows form and method, never a reading.** `test.js` fails if the page or any tracked file carries reading output.
 
 ## The reading (v5)
-Seven facets, then `## what moved` (step 7, below): **rhythm** (when you work, your timezone), **focus** (breadth, days spread across 3+ projects), **arc** (how the span rises or falls; feature vs fix), **blind spot** (projects started then left quiet 14+ days), **time** (from the calendar: meeting hours a week, when meetings start, days with 4+ meetings, organised vs accepted, solo blocks of 90+ min; cross-source: commits made while one of your meetings ran). **learn** (from notes: your #topics, which you came back to on 3+ days over 2+ weeks, questions asked vs answered) and **love** (from notes: how many people you write about, never who; entries carrying words of care; how that changes half against half; which of your topics share a line with care; and from the messages you sent: when you write, how fast you answer, whom you start conversations with vs only answer, care in your own messages, half against half). Interpretations fire only past stated thresholds (15+ meeting h/week; 30%+ crowded days with no solo block; 10%+ commits during meetings; 2+ returned topics and 30%+ of topics; 5+ questions under 30% answered; 4+ care entries with the second half under half the first; one person in 50%+ of 5+ entries about people; median answer time doubled half against half, 30+ min and 5+ answers in each half; you only ever answered in 50%+ of 3+ chats) and are phrased as questions ("Worth asking …").
+Seven facets, then `## over 30 days` (step 9, below) and `## what moved` (step 7, below): **rhythm** (when you work, your timezone), **focus** (breadth, days spread across 3+ projects), **arc** (how the span rises or falls; feature vs fix), **blind spot** (projects started then left quiet 14+ days), **time** (from the calendar: meeting hours a week, when meetings start, days with 4+ meetings, organised vs accepted, solo blocks of 90+ min; cross-source: commits made while one of your meetings ran). **learn** (from notes: your #topics, which you came back to on 3+ days over 2+ weeks, questions asked vs answered) and **love** (from notes: how many people you write about, never who; entries carrying words of care; how that changes half against half; which of your topics share a line with care; and from the messages you sent: when you write, how fast you answer, whom you start conversations with vs only answer, care in your own messages, half against half). Interpretations fire only past stated thresholds (15+ meeting h/week; 30%+ crowded days with no solo block; 10%+ commits during meetings; 2+ returned topics and 30%+ of topics; 5+ questions under 30% answered; 4+ care entries with the second half under half the first; one person in 50%+ of 5+ entries about people; median answer time doubled half against half, 30+ min and 5+ answers in each half; you only ever answered in 50%+ of 3+ chats) and are phrased as questions ("Worth asking …").
 
 ## First source: git history
 Why first: it is the founder's own Dawn record, already on disk, timestamped, attributable to one author, and needs no new permission. Run:
@@ -109,6 +109,21 @@ Rules (`test.js` fails if any breaks):
 - What-moved lines carry answer boxes and learn like any other line (step 3).
 - Both readings cover the records given each time: if the sources differ, the numbers differ for that reason, and the section says so.
 
+## Over a window (step 9)
+Each reading also has `## over 30 days`: the last 30 days against the 30 days before, inside the one reading. Decided 2026-12-07, from base facts:
+- **Whole history against whole history hides a drift.** A reading covers every record given, so a month of late nights moves a five-year share by a point or two; and two readings over different sources differ for that reason alone. Two equal windows of the same run share their sources, their code and their length: a difference between them is a difference in you.
+- **The same numbers, the same code, the same thresholds.** Each window is read by the same `read()` (its time-based lines end at the window's own end; meeting hours a week divide by the window's 30 days, not by the span of its events) and compared under the same `MEASURES`, moved / held and question thresholds as step 7. No second rule set to drift apart.
+- **Beside, not instead.** The window needs no earlier reading (a first run already shows it) and never mixes sources; the reading-to-reading comparison still says what changed since you last looked, over history older than 60 days and across the sources you gave then. They answer two questions, so both stay; neither copies the other's numbers.
+- **No new store.** Window numbers are computed from the records each run; `om:numbers` stays the whole-history numbers only, so step 7 readings compare exactly as before.
+
+Rules (`test.js` fails if any breaks):
+- Windows end at the reading's time: the last 30 days are (now − 30 d, now], the 30 before are (now − 60 d, now − 30 d]. A record exactly 30 days old is in the earlier window; older records are in neither.
+- A kind of line is compared only when each window holds **5+ records of its source** (commits, events, note entries or messages). The rest are named in the section, never silently dropped; so is a kind found in one window only.
+- A kind a reading leaves out at zero (late commits, days on 3+ projects, quiet projects, solo blocks, care, crowded meeting days, commits during meetings) counts as **zero** in a window that has enough of its records, so 0% → 52% is a move. Its zero side cites that window's newest record of the source.
+- Each line cites records from both windows (the last 30 days first, then the 30 before) and names both windows; a line citing a record outside them is refused. Moved / held, thresholds and questions exactly as in step 7.
+
+**Two readings on one day are both kept.** A reading is written as `<date>-<HHMMSS>-work.md` (UTC), with `-2`, `-3` … if a run lands in the same second, and never over an earlier file (exclusive create). Before step 9 the second run of a day replaced the first, losing it and any ticks not yet stored with `answer`. The next reading compares with the newest: files sort by date, then time, then run number; an older version's `<date>-work.md` sorts before any timed file of its day.
+
 ## Open to everyone (step 5)
 Decided 2026-12-07: **one downloadable file with a published SHA-256**, not an npm package. Base facts:
 - The page already serves `mirror.js` (static Pages deploy from `main`), and `mirror.js` has no dependencies, so the file *is* the program: nothing to install.
@@ -133,7 +148,7 @@ node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--ch
 The owner answers the reading itself. Every line of a reading ends with `[ ] true · [ ] not-me`; tick one (or none, to skip) in any editor, then:
 
 ```
-node mirror.js answer ~/.openmirror/readings/<date>-work.md
+node mirror.js answer ~/.openmirror/readings/<date>-<time>-work.md
 ```
 
 - **Stored locally only:** `~/.openmirror/answers/answers.json`, folder mode 700, file mode 600, refused inside any git tree (same fence as readings). `mirror.js` has no network code; `test.js` fails if any appears.
@@ -153,12 +168,14 @@ node mirror.js answer ~/.openmirror/readings/<date>-work.md
 6. Fourth source: the messages you sent (your own chat export). Only your own words pass; other people's messages, names and numbers are dropped and only counted. **Shipped 2026-12-07** (WhatsApp export → love facet).
 7. Change over time: each reading compared with your last one (kept on your machine), saying what moved and what held. **Shipped 2026-12-07** (numbers behind each kind of line, compared against stated thresholds).
 8. More of your own words: a Telegram desktop export (JSON) and your sent mail (mbox), plus chat exports with 上午/下午 times. Same messages consent rule. **Shipped 2026-12-07** (one gate, the same `msg-*` claims; mail answer times from the thread).
-9. Your reading over a window: what moved in the last 30 days against the 30 before, not only whole history against whole history; two readings on one day kept apart.
+9. Your reading over a window: what moved in the last 30 days against the 30 before, not only whole history against whole history; two readings on one day kept apart. **Shipped 2026-12-07** (the same numbers on two equal windows inside one reading; every run kept as its own file).
+10. Care in your own words: a list of care words you keep yourself (any language), so the love lines count what care sounds like when you write it, not a fixed English + 繁中 list.
 
 ## Dawn platform sync
 - Shared layer: Dawn page design language and the shared Dawn Analytics module (anonymous pageviews only; nothing from a reading is ever sent).
 - One owner per fact: the reading's only copy is the owner's file; the page STATUS is the only public status (README points to it).
 - Bridges: OpenAcademy (how you learn: https://openacademy.dawnstudio.app/), OpenLove (how you love, now from notes and from the messages you sent: https://openlove.dawnstudio.app/), Dawn Studio shelf (dawnstudio.app). A bridge is a named hand-off of the owner's own reading, which the owner makes: every reading with learn or love lines ends with a `## bridges` section naming where each section can go. The mirror sends nothing; notes and messages are never copied to a server, Dawn's or anyone's.
 - Rebuildable: no dependencies, one file (`mirror.js`), rules in `test.js`. Anyone runs it from the page with one download and a checksum (step 5); no Dawn account or server is involved.
+- Over a window (step 9) keeps no copy at all: both windows are computed from the records of each run, and `om:numbers` is unchanged.
 - Change over time (step 7) keeps no second copy: each reading carries its own numbers, and the next reading reads the last one where it already lies.
 - Answers (step 3) have one owner too: `~/.openmirror/answers/answers.json` on the owner's machine; each reading reads it, nothing copies it.

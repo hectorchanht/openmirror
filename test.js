@@ -616,7 +616,7 @@ const o8 = path.join(t8, 'out'), a8 = path.join(t8, 'ans');
 const cli8 = args => require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', 'UTC', '--out', o8, '--answers', a8].concat(args), { encoding: 'utf8' });
 const run8a = cli8(['--me', OWNER, '--chat', path.join(d8, 'WhatsApp Chat with 陳大文.txt')]);
 const run8b = cli8(['--me', OWNER, '--me', 'user999', '--me', 'me@example.com', '--chat', d8]);
-const f8 = fs.readdirSync(o8), body8 = f8.length === 1 ? fs.readFileSync(path.join(o8, f8[0]), 'utf8') : '';
+const f8 = fs.readdirSync(o8).filter(f => /-work\.md$/.test(f)).sort(M.readingOrder), body8 = f8.length === 2 ? fs.readFileSync(path.join(o8, f8[1]), 'utf8') : '';
 ok(run8a.status === 0 && run8b.status === 0 && /since \S+-work\.md: \d+ moved, \d+ held/.test(run8b.stdout), 'end-to-end: a reading from Telegram + mail + 上午/下午 chats compares with the last one (step 7): ' + run8b.stdout.trim() + run8b.stderr);
 ok(/## what moved/.test(body8) && /chats where you started at least once/.test(body8) && /messages sent 00:00–05:00/.test(body8), 'end-to-end: the new formats feed the same msg-* kinds, so "what moved" compares them with no new code');
 ok(/chat:Sent\.mbox~[0-9a-f]{4}:\d+ /.test(body8) && /chat:result\.json~[0-9a-f]{4}:\d+ /.test(body8) && /chat:WhatsApp Chat with @…\.txt~[0-9a-f]{4}:\d+ /.test(body8), 'end-to-end: lines cite the mbox, the Telegram export and the masked chat file');
@@ -626,6 +626,68 @@ const run8c = cli8(['--me', 'nobody@example.com', '--chat', d8]);
 ok(run8c.status !== 0 && /none of the messages in the chat export\(s\) is yours/.test(run8c.stderr) && /Telegram user id/.test(run8c.stderr), 'CLI: --me matching no sender in any format fails loudly and says what --me can be');
 fs.rmSync(t8, { recursive: true, force: true });
 fs.rmSync(cTmp, { recursive: true, force: true });
+
+// --- step 9: what moved over a window (last 30 days vs the 30 before, inside one reading) ----------------------
+const NOW9 = '2026-12-06T00:00:00.000Z', D9 = 864e5, T9 = Date.parse(NOW9);
+const at9 = (daysAgo, hourUtc) => new Date(T9 - daysAgo * D9 + (hourUtc || 0) * 36e5 - (T9 % D9)).toISOString();
+let n9 = 0x9000;
+const c9 = (daysAgo, hourUtc, subject) => rec('solo', n9++, at9(daysAgo, hourUtc), ME, subject || 'feat: w');
+const own9 = [];
+for (let d = 31; d <= 58; d += 1) if (d % 2) own9.push(c9(d, 6));                       // the 30 before: 14 commits, all daytime (14:00 HK)
+for (let d = 1; d <= 29; d += 1) own9.push(c9(d, d % 2 ? 18 : 6));                       // last 30: 29 commits, odd days at 02:00 HK (late)
+own9.push(rec('solo', n9++, new Date(T9 - 30 * D9).toISOString(), ME, 'feat: edge'));   // exactly at the boundary → the 30 before
+own9.push(rec('solo', n9++, new Date(T9 - 60 * D9).toISOString(), ME, 'feat: edge'));   // exactly 60 days ago → outside both windows
+for (let d = 61; d <= 90; d++) own9.push(c9(d, 18));                                      // older history, all late: must not count
+const ev9 = (daysAgo, mins, i) => ({ source: 'calendar', cal: 'w.ics', uid: 'w9-' + i, date: at9(daysAgo, 2), end: new Date(Date.parse(at9(daysAgo, 2)) + mins * 6e4).toISOString(), mins, others: 2, organised: true });
+for (let i = 0; i < 5; i++) own9.push(ev9(35 + i * 4, 60, 'a' + i));                     // the 30 before: 5 h of meetings
+for (let i = 0; i < 20; i++) own9.push(ev9(1 + i, 120, 'b' + i));                        // last 30: 40 h of meetings
+own9.push({ source: 'notes', note: 'j.md', line: 1, date: at9(3), words: 9, tags: ['x'], people: [], care: [1], careTags: [], questions: [] }); // 1 note: too few to compare
+const w9 = M.windowClaims(own9, { tz: 'Asia/Hong_Kong', now: NOW9 });
+const wid = id => w9.claims.find(c => c.id === id);
+ok(w9.window.to === NOW9 && w9.window.mid === new Date(T9 - 30 * D9).toISOString() && w9.window.from === new Date(T9 - 60 * D9).toISOString(), 'window: the last 30 days and the 30 before, ending at the reading\'s time');
+ok(w9.window.before.commits === 15 && w9.window.recent.commits === 29, 'window: a record exactly 30 days ago falls in the 30 before; one exactly 60 days ago and older history fall in neither (' + JSON.stringify(w9.window.before) + ' / ' + JSON.stringify(w9.window.recent) + ')');
+ok(wid('win-moved-late') && wid('i-win-late') && wid('i-win-late').kind === 'interpretation' && wid('i-win-late').restsOn[0] === 'win-moved-late' && /Worth asking/.test(wid('i-win-late').text),
+  'window: late-night commits 0% → 52% moved and raise a question (past 15 points); older all-late history does not hide it');
+ok(wid('win-held-breadth') && /held/.test(wid('win-held-breadth').text) && !w9.claims.some(c => c.id === 'win-moved-breadth'), 'window: one project in both windows held, and says so');
+ok(wid('win-moved-arc') && !wid('i-win-arc') && /commits read 15 → 29 \(\+14\)/.test(wid('win-moved-arc').text), 'window: counts compare across equal windows (commits 15 → 29) and never raise a question');
+ok(wid('win-moved-meet-load') && wid('i-win-meet-load') && /meeting hours a week 1\.2 h → 9\.3 h/.test(wid('win-moved-meet-load').text), 'window: meeting hours a week use the window\'s own length (5 h / 30 days → 40 h / 30 days), and 8 h more raises a question: ' + (wid('win-moved-meet-load') || {}).text);
+ok(['care', 'note-topics'].every(id => w9.window.thin.indexOf(id) !== -1) && !w9.claims.some(c => c.of === 'care' || c.of === 'note-topics'), 'window: a kind with fewer than 5 records of its source in a window is named, not compared');
+const all9 = w9.claims.concat([]);
+ok(w9.claims.length && w9.claims.every(c => M.claimProblems(c, all9).length === 0), 'every window line obeys the claim rules: ' + JSON.stringify(w9.claims.map(c => M.claimProblems(c, all9)).filter(p => p.length)));
+ok(w9.claims.filter(c => c.kind === 'observation').every(c => Date.parse(c.evidence[0].date) > Date.parse(w9.window.mid) && Date.parse(c.evidence[c.evidence.length - 1].date) <= Date.parse(w9.window.mid) && Date.parse(c.evidence[c.evidence.length - 1].date) > Date.parse(w9.window.from)),
+  'each window line cites a record from the last 30 days first and one from the 30 before last');
+ok(M.claimProblems(Object.assign({}, wid('win-held-breadth'), { window: null }), all9).length > 0, 'a window line without its windows is refused');
+ok(M.claimProblems(Object.assign({}, wid('win-held-breadth'), { evidence: [cite9(own9[own9.length - 30])] }), all9).some(p => /inside its windows/.test(p)), 'a window line citing a record outside its windows is refused');
+function cite9(r) { return { repo: r.repo, sha: r.sha.slice(0, 12), date: r.date }; }
+ok(M.windowClaims([], { now: NOW9 }).claims.length === 0 && M.windowClaims(own9.filter(r => Date.parse(r.date) > T9 - 30 * D9), { now: NOW9 }).claims.length === 0, 'no records, or nothing in the 30 before → no window lines invented');
+const base9 = M.read(own9, { tz: 'Asia/Hong_Kong', now: NOW9 });
+const r9 = M.learn(Object.assign({}, base9, { claims: base9.claims.concat(w9.claims), window: w9.window, compare: M.changeClaims(base9, null).compare }), []);
+const md9 = M.render(r9, {});
+ok(/## over 30 days\n\nWithin this reading: the last 30 days \(2026-11-06 → 2026-12-06: 29 commits, 20 events, 1 note entries, 0 messages\) against the 30 before \(2026-10-07 → 2026-11-06: 15 commits/.test(md9) && /5\+ records of its source/.test(md9) && /5\+ points/.test(md9) && /15\+ points/.test(md9),
+  'the window section states both windows, their record counts, the minimum and the thresholds');
+ok(/Not compared, fewer than 5 records of their source in one window: [^\n]*care/.test(md9), 'the window section names what it could not compare');
+ok(md9.indexOf('## over 30 days') > md9.indexOf('## time') && md9.indexOf('## over 30 days') < md9.indexOf('## what moved') && /This is your first reading here/.test(md9) && /\*\*Interpretation:\*\* In the last 30 days/.test(md9),
+  'the window comes after the facets and before what moved; it needs no earlier reading; its interpretation is labelled');
+ok(/  - windows: 2026-10-07 → 2026-11-06 \(the 30 days before\) and 2026-11-06 → 2026-12-06 \(the last 30 days\)/.test(md9), 'each window line names both windows');
+ok(JSON.stringify(M.numbersOf(r9)) === JSON.stringify(M.numbersOf(base9)), 'om:numbers stays the whole-history numbers only: window lines add nothing to it');
+const mixOnly = [];
+for (let d = 1; d <= 6; d++) { mixOnly.push(c9(d, 6, 'feat: new')); mixOnly.push(c9(30 + d, 6, 'chore: old')); }
+const wMix = M.windowClaims(mixOnly, { tz: 'UTC', now: NOW9 });
+const rMix = M.read(mixOnly, { tz: 'UTC', now: NOW9 });
+ok(wMix.window.only.join() === 'mix' && !wMix.claims.some(c => c.of === 'mix') && /In one window only[^\n]*: mix\./.test(M.render(Object.assign({}, rMix, { claims: rMix.claims.concat(wMix.claims), window: wMix.window }), {})), 'window: a kind in one window only is named, never silently dropped');
+ok(wid('win-moved-late').evidence.slice(-1)[0].sha === own9.filter(r => !r.source && Date.parse(r.date) <= T9 - 30 * D9 && Date.parse(r.date) > T9 - 60 * D9).sort((x, y) => Date.parse(x.date) - Date.parse(y.date)).pop().sha.slice(0, 12), 'window: a zero side (no late commit in the 30 before) cites the newest commit of that window');
+// two readings on one day are both kept; the next reading compares with the newest
+const order9 = ['2026-12-07-093000-10-work.md', '2026-12-07-work.md', '2026-12-07-101500-work.md', '2026-12-07-093000-2-work.md', '2026-12-06-235959-work.md', '2026-12-07-093000-work.md', '2026-12-07-093000-9-work.md'];
+ok(order9.slice().sort(M.readingOrder).join() === ['2026-12-06-235959-work.md', '2026-12-07-work.md', '2026-12-07-093000-work.md', '2026-12-07-093000-2-work.md', '2026-12-07-093000-9-work.md', '2026-12-07-093000-10-work.md', '2026-12-07-101500-work.md'].join(),
+  'reading files sort by date, then time, then run number (an older version\'s file without a time comes first that day)');
+const wTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step9-'));
+const fA = M.writeReading(wTmp, '2026-12-07T09:30:00.123Z', md6.split(r6.generated).join('2026-12-07T09:30:00.123Z'));
+const fB = M.writeReading(wTmp, '2026-12-07T09:30:00.456Z', md6.split(r6.generated).join('2026-12-07T09:30:00.456Z'));
+ok(path.basename(fA) === '2026-12-07-093000-work.md' && path.basename(fB) === '2026-12-07-093000-2-work.md' && /09:30:00\.123Z/.test(fs.readFileSync(fA, 'utf8')) && [fA, fB].every(f => (fs.statSync(f).mode & 0o077) === 0),
+  'two readings in the same second: both kept (-2), the first untouched, both owner-only');
+fs.writeFileSync(path.join(wTmp, '2026-12-07-work.md'), md6.split(r6.generated).join('2026-12-07T23:00:00.000Z'));
+ok(M.previousReading(wTmp, null).generated === '2026-12-07T09:30:00.456Z', 'previousReading picks the newest of several readings on one day');
+fs.rmSync(wTmp, { recursive: true, force: true });
 
 // --- privacy: reading never lands in a repo ------------------------------------
 ok(throws(() => M.safeOutDir(path.join(__dirname, 'readings'))), 'refuses to write a reading inside this repo');
@@ -682,17 +744,22 @@ ok(ansRefused && !fs.existsSync(path.join(repo, 'a')), 'CLI `answer` refuses to 
 const o7 = path.join(tmp, 'r7');
 const run7 = extra => execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'Asia/Hong_Kong', '--out', o7, '--answers', path.join(tmp, 'a7'), '--ics', icsFile].concat(extra || [], [repo]), { encoding: 'utf8', stdio: 'pipe' });
 const out7a = run7();
-const f7 = () => fs.readFileSync(path.join(o7, fs.readdirSync(o7).filter(f => /-work\.md$/.test(f))[0]), 'utf8');
+const newest7 = () => fs.readdirSync(o7).filter(f => /-work\.md$/.test(f)).sort(M.readingOrder).pop();
+const f7 = () => fs.readFileSync(path.join(o7, newest7()), 'utf8');
 const b7a = f7();
 ok(/nothing to compare yet/.test(out7a) && /## what moved\n\nThis is your first reading here/.test(b7a) && /<!-- om:numbers \{/.test(b7a), 'CLI first reading: says nothing to compare yet, stores its numbers');
 for (let i = 0; i < 3; i++) g(['commit', '-q', '--allow-empty', '-m', 'fix: more ' + i], { GIT_AUTHOR_NAME: 'Me', GIT_AUTHOR_EMAIL: ME, GIT_COMMITTER_NAME: 'Me', GIT_COMMITTER_EMAIL: ME });
 const out7b = run7();
 const b7b = f7();
-ok(/since \d{4}-\d\d-\d\d-work\.md: [1-9]\d* moved, \d+ held/.test(out7b) && /## what moved\n\nCompared with your last reading/.test(b7b) && /\*\*Observation:\*\* Moved since your reading of [^\n]*arc \(arc\): commits read 1 → 4 \(\+3\)/.test(b7b), 'CLI second reading compares with the first: ' + out7b.trim());
+ok(/since \d{4}-\d\d-\d\d-\d{6}(-\d+)?-work\.md: [1-9]\d* moved, \d+ held/.test(out7b) && /## what moved\n\nCompared with your last reading/.test(b7b) && /\*\*Observation:\*\* Moved since your reading of [^\n]*arc \(arc\): commits read 1 → 4 \(\+3\)/.test(b7b), 'CLI second reading compares with the first: ' + out7b.trim());
 ok(/\*\*Observation:\*\* Held since your reading of/.test(b7b), 'CLI second reading states what held too');
-ok((fs.statSync(path.join(o7, fs.readdirSync(o7)[0])).mode & 0o077) === 0 && fs.readdirSync(o7).length === 1, 'no second store: the comparison lives in the reading file itself (owner-only)');
+const files7 = fs.readdirSync(o7).filter(f => /-work\.md$/.test(f)).sort(M.readingOrder);
+ok(files7.length === 2 && out7b.includes('since ' + files7[0] + ':') && out7b.includes(files7[1]), 'CLI: two runs on one day write two files; the second compares with the first (step 9)');
+ok(/over 30 days: \d+ moved, \d+ held/.test(out7b) && /## over 30 days\n\nWithin this reading: the last 30 days/.test(b7b) && b7b.indexOf('## over 30 days') < b7b.indexOf('## what moved'), 'CLI: every reading carries the window section, before what moved');
+
+ok(fs.readdirSync(o7).every(f => (fs.statSync(path.join(o7, f)).mode & 0o077) === 0) && fs.readdirSync(o7).length === 2 && fs.readdirSync(o7).every(f => /-work\.md$/.test(f)), 'no second store: two runs, two owner-only reading files, nothing else (step 9: the earlier one is kept, not replaced)');
 ok(!/theirs|stranger|boss|SECRET-TITLE/i.test(b7b), 'the compared reading still holds nobody else');
-fs.writeFileSync(path.join(o7, fs.readdirSync(o7)[0]), b7b.replace(/<!-- om:numbers \{[^\n]*\} -->/, '<!-- om:numbers {"v":1,"generated":"2026-11-01T00:00:00Z","numbers":{"peak":{"share":"Alice"}}} -->'));
+fs.writeFileSync(path.join(o7, newest7()), b7b.replace(/<!-- om:numbers \{[^\n]*\} -->/, '<!-- om:numbers {"v":1,"generated":"2026-11-01T00:00:00Z","numbers":{"peak":{"share":"Alice"}}} -->'));
 let err7 = '';
 const sp7 = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'Asia/Hong_Kong', '--out', o7, '--answers', path.join(tmp, 'a7'), repo], { encoding: 'utf8' });
 const run7c = sp7.stdout;
@@ -726,9 +793,14 @@ ok(/<li data-en="Journals and notes[^"]*Shipped/.test(page), 'ROADMAP marks step
 ok(/<li data-en="Open to everyone[^"]*Shipped/.test(page) && /Open to everyone/.test(status) && /notes/i.test(status), 'ROADMAP and STATUS mark step 5 (open to everyone) shipped: ' + status);
 ok(/<li data-en="Fourth source: the messages you sent[^"]*Shipped/.test(page) && /Step [6-9] shipped/.test(status) && /messages you sent/.test(status), 'ROADMAP and STATUS mark step 6 (messages you sent) shipped: ' + status);
 ok(/<li data-en="Change over time[^"]*Shipped/.test(page) && /Step [7-9] shipped/.test(status) && /what moved and what held/.test(status), 'ROADMAP and STATUS mark step 7 (change over time) shipped: ' + status);
-ok(/<li data-en="More of your own words[^"]*Telegram[^"]*Shipped/.test(page) && /Step 8 shipped: more of your own words/.test(status) && /Telegram/.test(status) && /sent mail/.test(status) && /上午\/下午/.test(status),
+ok(/<li data-en="More of your own words[^"]*Telegram[^"]*Shipped/.test(page) && /Step [89] shipped/.test(status) && /Telegram/.test(status) && /sent mail/.test(status) && /上午\/下午/.test(status),
   'ROADMAP and STATUS mark step 8 (more of your own words: Telegram, sent mail, 上午/下午) shipped: ' + status);
-ok(/Next: what moved over a window/.test(status) && /<li data-en="What moved over a window[^"]*"/.test(page), 'STATUS and ROADMAP name the next step (what moved over a window)');
+ok(/<li data-en="What moved over a window[^"]*Shipped/.test(page) && /Step 9 shipped: what moved over a window/.test(status) && /last 30 days with the 30 before/.test(status) && /every run is kept/.test(status),
+  'ROADMAP and STATUS mark step 9 (what moved over a window; every run kept) shipped: ' + status);
+ok(/Next: care in your own words/.test(status) && /<li data-en="Care in your own words[^"]*"/.test(page) && !/<li data-en="Care in your own words[^"]*Shipped/.test(page), 'STATUS and ROADMAP name the next step (care in your own words), not yet shipped');
+ok(/<li data-en="Window: each reading also compares your last 30 days with the 30 days before[^"]*5 or more[^"]*" data-zh="時段：/.test(page) && /\(date\)-\(time\)-work\.md/.test(page) && !/\(date\)-work\.md/.test(page) && /Every run is kept as its own file/.test(page),
+  'page method states the window (30 days vs the 30 before, 5+ records) and the per-run file name');
+ok(!/## over 30 days|Moved over 30 days|Held over 30 days/.test(page), 'page carries no window lines');
 ok(/from a WhatsApp chat export or a Telegram export/.test(page) && /only mail from your own address/.test(page) && /subject and body never kept/.test(page) && /result\.json/.test(page) && /\.mbox/.test(page),
   'page states the consent rule for Telegram and sent mail, and that --chat reads result.json and .mbox');
 ok(!/From: [^"<]*@|Subject: |"date_unixtime"|"from_id"/.test(page), 'page carries no mail headers or Telegram message data');
@@ -747,6 +819,9 @@ const enCount = (page.match(/data-en="/g) || []).length, zhCount = (page.match(/
 ok(enCount === zhCount, 'every EN string has a 繁中 twin (' + enCount + '/' + zhCount + ')');
 ok(!/[们这说时对发经过问题视频默认数据库]/.test(page), 'no Simplified characters on the page');
 const brief = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+ok(/## Over a window \(step 9\)/.test(brief) && /Whole history against whole history hides a drift/.test(brief) && /Beside, not instead/.test(brief) && /5\+ records of its source/.test(brief) &&
+  /counts as \*\*zero\*\*/.test(brief) && /Two readings on one day are both kept/.test(brief) && /9\. Your reading over a window[^\n]*Shipped/.test(brief) && /^10\. /m.test(brief),
+  'BRIEF.md says why a window (and why beside the reading-to-reading comparison), its rules, the per-run files, marks step 9 shipped and names step 10');
 ok(/Iron rules/.test(brief) && /Roadmap/.test(brief), 'BRIEF.md has rules and roadmap');
 ok(/Owner feedback \(step 3\)/.test(brief) && /answers\.json/.test(brief) && /held back/.test(brief), 'BRIEF.md states the owner-feedback rules');
 ok(/Calendar consent rule/.test(brief) && /ACCEPTED/.test(brief), 'BRIEF.md states the calendar consent rule');
