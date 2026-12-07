@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-/* OpenMirror — a private reading of how you work and spend time, from the owner's own
- * records: git history (source 1) and calendar exports, ICS (source 2).
+/* OpenMirror — a private reading of how you work, spend time, learn and love, from the owner's own
+ * records: git history (source 1), calendar exports, ICS (source 2), notes and journals (source 3).
  *
  * Iron rules (from the founding page; test.js fails if any breaks):
  *  - Consent is the gate: only records authored by the owner are read. Anyone else's
@@ -23,7 +23,15 @@
  * (lists last, with the reason) any claim kind marked not-me twice, and raises the wording of
  * interpretations marked true. Every adjustment is printed on the line it changes.
  *
- * No dependencies. `node mirror.js --me <email> [--me <email>] [--ics <file.ics> ...] [--answers <dir>] [<repo> ...]`
+ * Notes and journals (step 4): `--notes <folder>` reads .md / .markdown / .txt files in the folder
+ * the owner names (hidden folders skipped). Notes consent rule (tested in test.js): a note is the
+ * owner's when it sits in that folder; inside it, quoted or pasted text (blockquotes, fenced blocks,
+ * "…" / “…” / 「…」 spans, mail headers), email addresses and every @name are dropped at the gate and
+ * only counted. A person is kept as an opaque id; no sentence of a note leaves the gate. The learn
+ * facet counts #topics, returns to a topic, questions asked vs answered; love counts people (never
+ * named) and words of care, and how they change. Each line cites note file + line + date.
+ *
+ * No dependencies. `node mirror.js --me <email> [--me <email>] [--ics <file.ics> ...] [--notes <folder> ...] [--answers <dir>] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`
  */
 'use strict';
@@ -34,7 +42,7 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const KINDS = ['observation', 'interpretation'];
-const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time'];
+const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time', 'learn', 'love'];
 const SEP = '\x1f';
 const ANSWERS = ['true', 'not-me'];
 const HOLD_AFTER = 2; // a claim kind marked not-me this many times (and more often than true) is held back
@@ -194,13 +202,128 @@ function ownsEvent(r, me) {
   return !!(mine && mine.partstat === 'ACCEPTED');
 }
 
+// ---- record source: notes and journals (step 4) --------------------------------
+// A note is the owner's when it sits in the folder they name (`--notes <dir>`). Raw entries still
+// carry the note text; ownRecords() is the only place that sees it, and only counts leave the gate.
+const NOTE_EXT = /\.(md|markdown|txt)$/i;
+const DATE_RE = /(\d{4})-(\d\d)-(\d\d)/;
+function noteFiles(dir) {
+  const out = [];
+  (function walk(d) {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) {
+      if (ent.name.startsWith('.') || ent.name === 'node_modules') continue;
+      const p = path.join(d, ent.name);
+      if (ent.isDirectory()) walk(p);
+      else if (ent.isFile() && NOTE_EXT.test(ent.name)) out.push(p);
+    }
+  })(dir);
+  return out;
+}
+function noonOf(ymd, tz) { // a note dated by day only sits at noon in the owner's timezone (never shifts a day)
+  const m = DATE_RE.exec(ymd);
+  if (!m || isNaN(Date.UTC(+m[1], +m[2] - 1, +m[3]))) return null;
+  return new Date(wallToUtc({ y: +m[1], mo: +m[2], d: +m[3], h: 12, mi: 0, s: 0 }, tz)).toISOString();
+}
+// Splits one note file into dated entries. Date order: a heading that starts with a date (`## 2026-11-03 …`) starts a
+// new entry; before any, the file's date = a date in its file name, else front matter `date:`, else mtime.
+function parseNotes(text, rel, opts) {
+  opts = opts || {};
+  const tz = opts.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const lines = String(text).split(/\r?\n/);
+  let i = 0, fmDate = null;
+  if (/^---\s*$/.test(lines[0] || '')) {
+    for (i = 1; i < lines.length && !/^---\s*$/.test(lines[i]); i++) { const m = /^date:\s*['"]?(\d{4}-\d\d-\d\d)/i.exec(lines[i]); if (m) fmDate = m[1]; }
+    i++;
+  }
+  const fileDate = noonOf(path.basename(rel), tz) || (fmDate && noonOf(fmDate, tz)) || opts.fallbackDate || null;
+  const entries = [];
+  let cur = { source: 'notes', note: rel, line: i + 1, date: fileDate, lines: [] }, fence = false;
+  for (; i < lines.length; i++) {
+    const t = lines[i];
+    if (/^\s*(```|~~~)/.test(t)) fence = !fence;
+    const hm = !fence && /^#{1,6}\s+(?:\[\[)?(\d{4}-\d\d-\d\d)/.exec(t); // a heading that starts with a date opens an entry
+    const h = hm && noonOf(hm[1], tz);
+    if (h) { if (cur.lines.some(l => l.text.trim())) entries.push(cur); cur = { source: 'notes', note: rel, line: i + 1, date: h, lines: [] }; }
+    cur.lines.push({ n: i + 1, text: t });
+  }
+  if (cur.lines.some(l => l.text.trim())) entries.push(cur);
+  return entries.filter(e => e.date);
+}
+function readNotes(dir, opts) {
+  opts = opts || {};
+  const st = fs.statSync(dir); // throws if missing: never a silent empty source
+  if (!st.isDirectory()) throw new Error('--notes needs a folder: ' + dir);
+  const files = noteFiles(dir);
+  if (!files.length) throw new Error('no notes (.md, .markdown, .txt) found in ' + dir);
+  const base = path.basename(path.resolve(dir)), out = [];
+  for (const f of files) {
+    const rel = path.join(base, path.relative(dir, f)).split(path.sep).join('/');
+    out.push(...parseNotes(fs.readFileSync(f, 'utf8'), rel, { tz: opts.tz, fallbackDate: fs.statSync(f).mtime.toISOString() }));
+  }
+  return out;
+}
+
+// Notes side of the consent gate. Dropped, only counted: quoted or pasted text (blockquotes, fenced
+// blocks, "…" / “…” / 「…」 spans, mail headers), email addresses, and every @name: a person is
+// kept as an opaque id, never a name. Tags (#topic) are the owner's own labels and pass, unless a
+// tag is also someone's @name. No sentence of the note leaves the gate.
+const CARE = /\b(lov(?:e|ed|es|ing)|miss(?:ed|es|ing)?|grateful|thank(?:s|ful|ed)?|proud|worr(?:y|ied|ies)|cherish(?:ed)?|hug(?:s|ged)?|tender)\b|愛|想念|掛念|感謝|感恩|擔心|心疼|珍惜|驕傲/i;
+const MENTION = /(^|[^\p{L}\p{N}_@.\/])@(\p{L}[\p{L}\p{N}_.-]*)/gu;
+const TAG = /(^|[^\p{L}\p{N}_&#/])#([\p{L}_][\p{L}\p{N}_/-]*)/gu;
+const ANSWERED_NEXT = /^\s*(?:[-*]\s+)?(?:A|Ans|Answer|答)\s*[:：]|^\s*(?:=>|→)/i;
+function mentionName(n) { return n.replace(/[.-]+$/, '').toLowerCase(); }
+function tagName(n) { const x = n.replace(/[-/]+$/, '').toLowerCase(); return x && !/^[0-9a-f]{3,8}$/.test(x) ? x : null; } // #fff is a colour, not a topic
+function personId(name) { return crypto.createHash('sha256').update('person|' + name).digest('hex').slice(0, 12); }
+function maskNames(rel, names) {
+  let out = rel;
+  for (const n of names) if (n.length >= 2) out = out.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '@…');
+  return out;
+}
+function ownNote(r, names, drop) {
+  let fence = false, inQuote = false, words = 0;
+  const tags = new Set(), people = new Set(), questions = [], care = [], careTags = new Set();
+  const L = r.lines;
+  for (let k = 0; k < L.length; k++) {
+    const raw = L[k].text;
+    if (/^\s*(```|~~~)/.test(raw)) { if (!fence) drop.passages++; fence = !fence; continue; }
+    if (fence) continue;
+    if (/^\s*>/.test(raw)) { if (!inQuote) drop.passages++; inQuote = true; continue; }
+    inQuote = false;
+    if (/^\s*(from|to|cc|bcc|sent|subject|寄件者|收件者|主旨)\s*[:：]/i.test(raw)) { drop.passages++; continue; }
+    let t = raw.replace(/`[^`]*`/g, ' ').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, () => { drop.emails++; return ' '; });
+    t = t.replace(/"[^"\n]*"|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』/g, () => { drop.passages++; return ' '; });
+    t = t.replace(MENTION, (m, a, n) => { people.add(personId(mentionName(n))); return a + ' '; });
+    const lineTags = [];
+    t.replace(TAG, (m, a, n) => { const x = tagName(n); if (!x) return m; if (names.has(x)) people.add(personId(x)); else { tags.add(x); lineTags.push(x); } return m; });
+    if (/[?？]\s*$/.test(t)) {
+      let next = '';
+      for (let j = k + 1; j < L.length; j++) if (L[j].text.trim()) { next = L[j].text; break; }
+      questions.push({ line: L[k].n, answered: /^\s*[-*]\s+\[[xX]\]/.test(raw) || ANSWERED_NEXT.test(next) });
+    }
+    if (CARE.test(t)) { care.push(L[k].n); lineTags.forEach(x => careTags.add(x)); }
+    words += (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).filter(w => !/\p{Script=Han}/u.test(w)).length + (t.match(/\p{Script=Han}/gu) || []).length;
+  }
+  return { source: 'notes', note: maskNames(r.note, names), line: r.line, date: r.date, words,
+    tags: Array.from(tags).sort(), careTags: Array.from(careTags).sort(), people: Array.from(people).sort(), questions, care };
+}
+
 // Consent gate. Returns only the owner's records; others are counted, never kept.
 function ownRecords(records, ownerEmails) {
   const me = new Set((ownerEmails || []).map(e => String(e).toLowerCase()));
   if (!me.size) throw new Error('consent gate: name yourself with --me <email>; the mirror reads only your own records');
   const own = [], seen = new Set();
   let others = 0, eventsDropped = 0;
+  const notesDropped = { passages: 0, emails: 0 };
+  const names = new Set(); // every @name in the owner's notes: used only inside the gate, never returned
+  records.forEach(r => { if (r.source === 'notes') r.lines.forEach(l => l.text.replace(MENTION, (m, a, n) => { names.add(mentionName(n)); return m; })); });
   for (const r of records) {
+    if (r.source === 'notes') {
+      const key = 'note|' + r.note + '|' + r.line;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      own.push(ownNote(r, names, notesDropped));
+      continue;
+    }
     if (r.source === 'calendar') {
       if (!ownsEvent(r, me)) { eventsDropped++; continue; }
       const key = 'cal|' + r.cal + '|' + r.uid + '|' + r.date;
@@ -219,7 +342,9 @@ function ownRecords(records, ownerEmails) {
     seen.add(r.sha);
     own.push(r);
   }
-  return { own, othersDropped: others, eventsDropped };
+  const people = new Set();
+  own.forEach(r => r.source === 'notes' && r.people.forEach(x => people.add(x)));
+  return { own, othersDropped: others, eventsDropped, notesDropped: Object.assign(notesDropped, { people: people.size }) };
 }
 
 // ---- reading ------------------------------------------------------------------
@@ -232,9 +357,11 @@ function localParts(iso, tz) {
   return { day: p.year + '-' + p.month + '-' + p.day, hour: Number(p.hour), weekday: p.weekday };
 }
 
-function cite(r) { return r.source === 'calendar' ? { cal: r.cal, uid: r.uid, date: r.date } : { repo: r.repo, sha: r.sha.slice(0, 12), date: r.date }; }
+function cite(r, line) {
+  if (r.source === 'notes') return { note: r.note, line: line || r.line, date: r.date };
+  return r.source === 'calendar' ? { cal: r.cal, uid: r.uid, date: r.date } : { repo: r.repo, sha: r.sha.slice(0, 12), date: r.date }; }
 function sample(rs, n) { // spread samples across the range, not just the newest
-  if (rs.length <= n) return rs.map(cite);
+  if (rs.length <= n) return rs.map(r => cite(r));
   const out = [];
   for (let i = 0; i < n; i++) out.push(cite(rs[Math.floor(i * (rs.length - 1) / (n - 1))]));
   return out;
@@ -246,13 +373,15 @@ function read(own, opts) {
   const tz = opts.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const now = opts.now ? new Date(opts.now) : new Date();
   const byDate = (a, b) => Date.parse(a.date) - Date.parse(b.date);
-  const commits = own.filter(r => r.source !== 'calendar').sort(byDate);
+  const commits = own.filter(r => !r.source).sort(byDate);
   const events = own.filter(r => r.source === 'calendar').sort(byDate);
+  const notes = own.filter(r => r.source === 'notes' && r.words > 0).sort(byDate);
   const claims = [];
   if (commits.length) gitClaims(commits, tz, now, claims);
   if (events.length) timeClaims(events, tz, claims);
   if (commits.length && events.length) crossClaims(commits, events, claims);
-  return { tz, records: own.length, commits: commits.length, events: events.length, claims, generated: now.toISOString() };
+  if (notes.length) { learnClaims(notes, claims); loveClaims(notes, claims); }
+  return { tz, records: own.length, commits: commits.length, events: events.length, notes: notes.length, claims, generated: now.toISOString() };
 }
 
 function gitClaims(rs, tz, now, claims) {
@@ -403,6 +532,75 @@ function crossClaims(commits, events, claims) {
     restsOn: ['during', 'meet-load'], evidence: claims.find(c => c.id === 'during').evidence.slice(0, 2) });
 }
 
+// learn: what you study (your #topics), how often you return to one, questions asked vs answered.
+// Only the owner's own labels (#topics) and counts are printed; a note's sentences never are.
+function span(rs) { return rs[0].date.slice(0, 10) + ' → ' + rs[rs.length - 1].date.slice(0, 10); }
+function uniqEv(ev) { const s = new Set(); return ev.filter(e => { const k = e.note + ':' + e.line; return s.has(k) ? false : (s.add(k), true); }); }
+function at(r, line) { return { source: 'notes', note: r.note, line: line, date: r.date }; }
+function learnClaims(ns, claims) {
+  const byTag = {};
+  ns.forEach(r => r.tags.forEach(t => (byTag[t] = byTag[t] || []).push(r)));
+  const tags = Object.keys(byTag).sort((a, b) => byTag[b].length - byTag[a].length || (a < b ? -1 : 1));
+  if (tags.length) claims.push({ id: 'note-topics', facet: 'learn', kind: 'observation',
+    text: 'Across ' + ns.length + ' note entries (' + span(ns) + ') you tagged ' + tags.length + ' topic' + (tags.length === 1 ? '' : 's') + '; most written: ' +
+      tags.slice(0, 3).map(t => '#' + t + ' (' + byTag[t].length + ' entr' + (byTag[t].length === 1 ? 'y' : 'ies') + ')').join(', ') + '.',
+    evidence: uniqEv(tags.slice(0, 3).map(t => cite(byTag[t][byTag[t].length - 1]))) });
+  const days = t => new Set(byTag[t].map(r => r.date.slice(0, 10)));
+  const returned = tags.filter(t => days(t).size >= 3 && Date.parse(byTag[t][byTag[t].length - 1].date) - Date.parse(byTag[t][0].date) >= 14 * 864e5);
+  const once = tags.filter(t => days(t).size === 1);
+  if (tags.length >= 2) claims.push({ id: 'note-return', facet: 'learn', kind: 'observation',
+    text: 'You came back to ' + returned.length + ' of ' + tags.length + ' topics on three or more separate days spread over two weeks or more' +
+      (returned.length ? ' (' + returned.slice(0, 3).map(t => '#' + t + ': ' + days(t).size + ' days').join(', ') + ')' : '') + '; ' + once.length + (once.length === 1 ? ' appears' : ' appear') + ' on one day only.',
+    evidence: returned.length ? [cite(byTag[returned[0]][0]), cite(byTag[returned[0]][byTag[returned[0]].length - 1])] : tags.slice(0, 2).map(t => cite(byTag[t][0])) });
+  const qs = [].concat(...ns.map(r => r.questions.map(q => Object.assign(at(r, q.line), { answered: q.answered }))));
+  const answered = qs.filter(q => q.answered);
+  if (qs.length) claims.push({ id: 'note-questions', facet: 'learn', kind: 'observation',
+    text: 'You asked yourself ' + qs.length + ' question' + (qs.length === 1 ? '' : 's') + ' in your notes and marked ' + answered.length + ' answered (' + pct(answered.length, qs.length) + '%).',
+    evidence: sample(qs, 3) });
+  if (returned.length >= 2 && returned.length / tags.length >= 0.3) claims.push({ id: 'i-return', facet: 'learn', kind: 'interpretation',
+    text: 'You learn by returning: several topics come back across weeks rather than once. Worth asking which of them you want to take further, on purpose.',
+    restsOn: ['note-return', 'note-topics'], evidence: claims.find(c => c.id === 'note-return').evidence.slice(0, 2) });
+  if (qs.length >= 5 && answered.length / qs.length < 0.3) claims.push({ id: 'i-open', facet: 'learn', kind: 'interpretation',
+    text: 'Most questions you ask yourself stay open in your notes. Worth asking which you still want answered, and which you have answered elsewhere without writing it down.',
+    restsOn: ['note-questions'], evidence: claims.find(c => c.id === 'note-questions').evidence.slice(0, 2) });
+}
+
+// love: who and what you write about with care, how often, and how that changes. People are opaque
+// ids from the consent gate: a reading prints how many, never who.
+function loveClaims(ns, claims) {
+  const withPeople = ns.filter(r => r.people.length);
+  const per = {};
+  withPeople.forEach(r => r.people.forEach(p => (per[p] = per[p] || []).push(r)));
+  const ranked = Object.keys(per).sort((a, b) => per[b].length - per[a].length);
+  if (ranked.length) claims.push({ id: 'people', facet: 'love', kind: 'observation',
+    text: 'You wrote about ' + ranked.length + ' ' + (ranked.length === 1 ? 'person' : 'people') + ' across ' + withPeople.length + ' of ' + ns.length + ' entries; the one you write about most appears in ' + per[ranked[0]].length + '. (Names never pass the consent gate: counts only.)',
+    evidence: sample(withPeople, 3) });
+  const cared = ns.filter(r => r.care.length);
+  const caredPeople = cared.filter(r => r.people.length);
+  if (cared.length) claims.push({ id: 'care', facet: 'love', kind: 'observation',
+    text: cared.length + ' of ' + ns.length + ' entries carry words of care (love, miss, thanks, worry, pride); ' + caredPeople.length + ' of them are about a person.',
+    evidence: sample(cared.map(r => at(r, r.care[0])), 3) });
+  let a = 0, b = 0;
+  if (cared.length >= 2 && ns.length >= 2) {
+    const t0 = Date.parse(ns[0].date), mid = (t0 + Date.parse(ns[ns.length - 1].date)) / 2;
+    a = cared.filter(r => Date.parse(r.date) <= mid).length; b = cared.length - a;
+    claims.push({ id: 'care-arc', facet: 'love', kind: 'observation',
+      text: 'Across ' + span(ns) + ', the first half of your notes holds ' + a + ' entries written with care and the second half ' + b + '.',
+      evidence: [cite(cared[0], cared[0].care[0]), cite(cared[cared.length - 1], cared[cared.length - 1].care[0])] });
+  }
+  const careTag = {};
+  cared.forEach(r => (r.careTags || []).forEach(t => (careTag[t] = careTag[t] || []).push(r)));
+  const ct = Object.keys(careTag).sort((x, y) => careTag[y].length - careTag[x].length || (x < y ? -1 : 1));
+  if (ct.length) claims.push({ id: 'care-what', facet: 'love', kind: 'observation',
+    text: 'Words of care sit most often on the same line as your topics ' + ct.slice(0, 3).map(t => '#' + t + ' (' + careTag[t].length + ')').join(', ') + '.',
+    evidence: uniqEv(ct.slice(0, 3).map(t => { const r = careTag[t][careTag[t].length - 1]; return cite(r, r.care[0]); })) });
+  if (cared.length >= 4 && b * 2 < a) claims.push({ id: 'i-care-fade', facet: 'love', kind: 'interpretation',
+    text: 'You write with care less often than before. Worth asking whether this is a quieter season, or distance growing somewhere.',
+    restsOn: ['care-arc', 'care'], evidence: claims.find(c => c.id === 'care-arc').evidence.slice(0, 2) });
+  if (withPeople.length >= 5 && per[ranked[0]].length / withPeople.length >= 0.5) claims.push({ id: 'i-care-one', facet: 'love', kind: 'interpretation',
+    text: 'Much of what you write about people centres on one person. Worth asking whether they know what you write here.',
+    restsOn: ['people'], evidence: claims.find(c => c.id === 'people').evidence.slice(0, 2) });
+}
 
 // Problems with one claim; empty list = claim may be shown.
 function claimProblems(c, all) {
@@ -416,7 +614,8 @@ function claimProblems(c, all) {
   else c.evidence.forEach((e, i) => {
     const git = e && /^[0-9a-f]{7,40}$/.test(e.sha || '') && e.repo;
     const cal = e && typeof e.uid === 'string' && e.uid && typeof e.cal === 'string' && e.cal;
-    if (!(git || cal) || isNaN(Date.parse(e && e.date))) p.push('evidence ' + i + ' needs repo+sha or cal+uid, and a date');
+    const note = e && typeof e.note === 'string' && e.note && Number.isInteger(e.line) && e.line >= 1;
+    if (!(git || cal || note) || isNaN(Date.parse(e && e.date))) p.push('evidence ' + i + ' needs repo+sha, cal+uid or note+line, and a date');
   });
   if (c.kind === 'interpretation') {
     if (!Array.isArray(c.restsOn) || !c.restsOn.length) p.push('interpretation must name the observations it rests on');
@@ -432,14 +631,17 @@ function render(reading, meta) {
   meta = meta || {};
   const commits = reading.commits === undefined ? reading.records : reading.commits, events = reading.events || 0;
   const src = [];
-  if (commits || !events) src.push('your own git commits (' + commits + ' records' +
+  const notes = reading.notes || 0, nd = meta.notesDropped;
+  if (commits || (!events && !notes)) src.push('your own git commits (' + commits + ' records' +
     (meta.othersDropped ? '; ' + meta.othersDropped + ' commits by other people were dropped at the consent gate' : '') + ')');
   if (events || meta.eventsDropped) src.push('your own calendar events (' + events + ' records' +
     (meta.eventsDropped ? '; ' + meta.eventsDropped + ' events you did not organise or accept were dropped at the consent gate' : '') + ')');
-  const lines = ['# OpenMirror reading — how you work and spend time', '',
+  if (notes) src.push('your own notes (' + notes + ' entries, read in the folder you named' +
+    (nd ? '; at the consent gate ' + nd.passages + ' quoted or pasted passages and ' + nd.emails + ' email addresses were dropped, and ' + nd.people + ' people were counted, never named' : '') + ')');
+  const lines = ['# OpenMirror reading — how you work, spend time, learn and love', '',
     'Private. This file exists only on your machine. Sources: ' + src.join(' and ') + '.',
     'Timezone: ' + reading.tz + '. Generated ' + reading.generated + '.', '',
-    'Every line cites the records it rests on (commit id, or calendar event uid, with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
+    'Every line cites the records it rests on (commit id, calendar event uid, or note file and line, with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
   const fb = reading.feedback;
   lines.push('Answer back: under any line tick `[x] true` or `[x] not-me` (leave both blank to skip), then run `node mirror.js answer <this file>`. Answers stay on this machine in ~/.openmirror/answers; they are never sent anywhere.');
   lines.push(fb && fb.stored ? 'Your earlier answers: ' + fb.stored + ' stored; ' + fb.judged + ' line' + (fb.judged === 1 ? '' : 's') + ' here already judged; ' +
@@ -447,7 +649,7 @@ function render(reading, meta) {
   const line = c => {
     const out = ['- **' + (c.kind === 'interpretation' ? 'Interpretation' : 'Observation') + ':** ' + (c.confirmed ? '**You confirmed this kind of reading before.** ' : '') + c.text +
       (c.restsOn ? ' _(rests on: ' + c.restsOn.join(', ') + ')_' : ''),
-      '  - evidence: ' + c.evidence.map(e => (e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
+      '  - evidence: ' + c.evidence.map(e => (e.note ? 'note:' + e.note + ':' + e.line : e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
     if (c.adjust) out.push('  - mirror: ' + c.adjust);
     if (c.judged) out.push('  - you answered ' + c.judged.answer + ' on ' + c.judged.date + ' (same line, same evidence)');
     const box = a => '[' + (c.judged && c.judged.answer === a ? 'x' : ' ') + '] ' + a;
@@ -468,6 +670,8 @@ function render(reading, meta) {
     held.forEach(c => lines.push(...line(c)));
     lines.push('');
   }
+  if (reading.claims.some(c => c.facet === 'learn' || c.facet === 'love')) lines.push('## bridges', '',
+    'OpenAcademy (how you learn) can start from your learn lines; OpenLove (how you love) from your love lines. A bridge is a hand-off you make yourself: copy a section across if you choose. The mirror sends nothing, and your notes are never copied to any server.', '');
   return lines.join('\n');
 }
 
@@ -493,7 +697,7 @@ function safeAnswersDir(dir) { return safeOutDir(dir || path.join(os.homedir(), 
 // ~/.openmirror/answers/answers.json (mode 600, refused inside git trees, never sent anywhere).
 // Stable identity of one claim: its id + facet + the exact evidence it cites.
 function claimKey(c) {
-  const ev = c.evidence.map(e => e.uid ? 'cal:' + e.cal + '#' + e.uid + '@' + e.date : e.repo + '@' + e.sha).sort().join(',');
+  const ev = c.evidence.map(e => e.note ? 'note:' + e.note + ':' + e.line + '@' + e.date : e.uid ? 'cal:' + e.cal + '#' + e.uid + '@' + e.date : e.repo + '@' + e.sha).sort().join(',');
   return crypto.createHash('sha256').update(c.id + '|' + c.facet + '|' + ev).digest('hex').slice(0, 16);
 }
 function answersFile(dir) { return path.join(dir, 'answers.json'); }
@@ -585,17 +789,18 @@ function answerMain(argv) {
 
 function main(argv) {
   if (argv[0] === 'answer') return answerMain(argv.slice(1));
-  const me = [], repos = [], cals = [];
+  const me = [], repos = [], cals = [], notes = [];
   let out = null, tz = null, adir = null;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--me') me.push(argv[++i]);
     else if (argv[i] === '--ics') cals.push(argv[++i]);
+    else if (argv[i] === '--notes') notes.push(argv[++i]);
     else if (argv[i] === '--out') out = argv[++i];
     else if (argv[i] === '--tz') tz = argv[++i];
     else if (argv[i] === '--answers') adir = argv[++i];
     else repos.push(argv[i]);
   }
-  if (!repos.length && !cals.length) throw new Error('usage: node mirror.js --me <email> [--ics <calendar.ics> ...] [<repo> ...]');
+  if (!repos.length && !cals.length && !notes.length) throw new Error('usage: node mirror.js --me <email> [--ics <calendar.ics> ...] [--notes <folder> ...] [<repo> ...]');
   const dir = safeOutDir(out);
   const all = [];
   for (const r of repos) { try { all.push(...gitLog(r)); } catch (e) { console.error('skip ' + r + ': not a git repo'); } }
@@ -604,18 +809,19 @@ function main(argv) {
     all.push(...records);
     if (stats.unexpanded) console.error(f + ': ' + stats.unexpanded + ' repeating event(s) with a rule other than daily/weekly counted once');
   }
-  const { own, othersDropped, eventsDropped } = ownRecords(all, me);
+  for (const d of notes) all.push(...readNotes(d, { tz })); // throws on a missing or empty folder
+  const { own, othersDropped, eventsDropped, notesDropped } = ownRecords(all, me);
   const reading = learn(read(own, { tz }), loadAnswers(safeAnswersDir(adir)));
   const bad = reading.claims.map(c => claimProblems(c, reading.claims)).filter(p => p.length);
   if (bad.length) throw new Error('reading broke its own rules: ' + JSON.stringify(bad));
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, reading.generated.slice(0, 10) + '-work.md');
-  fs.writeFileSync(file, render(reading, { othersDropped, eventsDropped }), { mode: 0o600 });
+  fs.writeFileSync(file, render(reading, { othersDropped, eventsDropped, notesDropped }), { mode: 0o600 });
   console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records): ' + file);
   return file;
 }
 
-module.exports = { ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { parseNotes, readNotes, noteFiles, ownNote, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }

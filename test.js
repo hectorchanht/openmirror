@@ -210,6 +210,119 @@ fs.writeFileSync(path.join(adir, 'answers.json'), '{broken');
 ok(throws(() => M.loadAnswers(adir)), 'a corrupt answers file fails loudly (never silently ignored)');
 fs.rmSync(atmp, { recursive: true, force: true });
 
+// --- notes and journals (step 4): consent gate, learn + love facets, citations, privacy ----------
+// Fixture: other people appear as @Mention, an email, a quoted line, a blockquote, a fenced paste and
+// a mail header. None of their names or words may pass the gate; only counts.
+const SECRET = ['Alice', 'Bob', 'Carol', 'alice@friends.example', 'QUOTED-SECRET', 'PASTED-SECRET', 'FENCE-SECRET', 'HEADER-SECRET', 'PRIVATE-SENTENCE'];
+const journal = [
+  '---', 'title: journal', 'author: someone', '---',
+  '## 2026-10-01', 'PRIVATE-SENTENCE learning #rust today. Why do lifetimes exist?', 'A: they track borrows.',
+  'Dinner with @Alice, I love how she listens. #family', '> QUOTED-SECRET she said this', '> second quoted line',
+  '## 2026-10-02', 'More #rust. What is Pin?', 'Called @Bob, worried about him. #family', 'He said "QUOTED-SECRET words" to me.',
+  '```', 'FENCE-SECRET pasted log', '```',
+  '## 2026-10-08', '#rust again, and #piano. How do traits differ from interfaces?', 'Grateful for @Alice. #family',
+  'Mail from alice@friends.example arrived.', 'From: HEADER-SECRET <x@y.z>',
+  '## 2026-10-20', '#rust: async. Is tokio needed?', 'Miss @Alice. #alice is my tag for her.',
+  '## 2026-11-15', '#piano scales. Why is my left hand slow?', 'Thought about @Carol and @Alice.',
+  '## 2026-11-25', 'Plain day, #gardening once. Should I move the tomatoes?', '- [x] Did I water them?', 'Met @Alice again.',
+  '## 2026-11-30', 'Quiet. #piano', 'Saw @Alice.',
+].join('\n');
+const nTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-notes-'));
+const nDir = path.join(nTmp, 'journal');
+fs.mkdirSync(path.join(nDir, 'people'), { recursive: true });
+fs.writeFileSync(path.join(nDir, 'journal.md'), journal);
+fs.writeFileSync(path.join(nDir, 'people', 'alice-birthday-2026-11-02.txt'), 'Bought a gift for @Alice. Love her. #family\n');
+fs.writeFileSync(path.join(nDir, 'skip.png'), 'not a note');
+fs.mkdirSync(path.join(nDir, '.obsidian'));
+fs.writeFileSync(path.join(nDir, '.obsidian', 'hidden.md'), '## 2026-10-01\n@Hidden secret #hidden\n');
+const rawNotes = M.readNotes(nDir, { tz: 'Asia/Hong_Kong' });
+ok(rawNotes.length === 8 && rawNotes.every(r => r.source === 'notes'), 'notes: dated headings split a journal into entries; .md and .txt read, hidden folders and other files skipped (' + rawNotes.length + ')');
+ok(rawNotes.find(r => /alice-birthday/.test(r.note)).date.slice(0, 10) === '2026-11-02', 'notes: a date in the file name dates the note');
+ok(rawNotes[0].date === '2026-10-01T04:00:00.000Z', 'notes: a day-only date sits at noon in the owner\'s timezone');
+ok(throws(() => M.readNotes(path.join(nTmp, 'missing'))) && throws(() => M.readNotes(path.join(nDir, 'people', 'alice-birthday-2026-11-02.txt'))), 'notes: a missing folder or a file instead of a folder fails loudly');
+const emptyDir = path.join(nTmp, 'empty'); fs.mkdirSync(emptyDir);
+ok(throws(() => M.readNotes(emptyDir)), 'notes: a folder with no notes fails loudly (no silent empty source)');
+// real-world shapes (found dogfooding): a date mid-heading, a heading inside a code fence, inline code, colours
+const odd = M.parseNotes(['# Plan for launch (2026-11-01)', 'Body #design- and color #fff, `#notatag @types/node`, see https://x.io/@user.', '```', '## 2026-11-02 not a heading', '```', '## 2026-11-03 Tue', 'Real entry #design?'].join('\n'), 'n/plan-2026-10-30.md', { tz: 'UTC' });
+ok(odd.length === 2 && odd[0].date.slice(0, 10) === '2026-10-30' && odd[1].date.slice(0, 10) === '2026-11-03', 'notes: only a heading that starts with a date opens an entry; none inside a code fence (' + odd.map(e => e.date.slice(0, 10)).join() + ')');
+const oddG = M.ownRecords(odd, [ME]).own;
+ok(oddG[0].tags.join() === 'design' && !oddG[0].people.length, 'notes: trailing dash trimmed; #fff colour, inline code and URL @paths are neither topics nor people: ' + oddG[0].tags.join());
+// consent gate for notes
+const ng = M.ownRecords(rawNotes, [ME]);
+const ngJson = JSON.stringify(ng);
+ok(SECRET.every(s => !ngJson.toLowerCase().includes(s.toLowerCase())), 'notes gate: no other person\'s name, email, quoted, pasted or private sentence passes (only counts)');
+ok(ng.own.every(r => r.text === undefined && r.lines === undefined), 'notes gate: no note text leaves the gate');
+ok(ng.notesDropped.people === 3, 'notes gate: people counted as opaque ids, names dropped (' + ng.notesDropped.people + ')');
+ok(ng.notesDropped.emails === 1 && ng.notesDropped.passages === 4, 'notes gate: quoted / pasted passages and emails dropped and counted (' + ng.notesDropped.passages + ' passages, ' + ng.notesDropped.emails + ' emails)');
+ok(!ng.own.some(r => r.tags.includes('alice')) && ng.own.some(r => r.tags.includes('rust')), 'notes gate: a #tag that is also someone\'s @name is treated as a person, other tags pass as the owner\'s labels');
+ok(ng.own.some(r => r.note === 'journal/people/@…-birthday-2026-11-02.txt'), 'notes gate: a file name carrying a person\'s name is cited with the name masked');
+ok(throws(() => M.ownRecords(rawNotes, [])), 'notes gate: still refuses without a named owner');
+ok(M.ownRecords(rawNotes.concat(rawNotes), [ME]).own.length === ng.own.length, 'notes: duplicate entries counted once');
+// reading: learn + love facets
+const nr = M.read(ng.own, { tz: 'Asia/Hong_Kong', now: NOW });
+nr.claims.forEach(c => { const p = M.claimProblems(c, nr.claims); ok(p.length === 0, 'notes claim ' + c.id + ' valid: ' + p.join('; ')); });
+ok(['note-topics', 'note-return', 'note-questions'].every(id => nr.claims.some(c => c.id === id && c.facet === 'learn')), 'learn facet: topics, returning, questions asked vs answered');
+ok(['people', 'care', 'care-arc', 'care-what'].every(id => nr.claims.some(c => c.id === id && c.facet === 'love')), 'love facet: people (counts), care, how care changes, what care sits beside');
+const qc = nr.claims.find(c => c.id === 'note-questions');
+ok(qc && /asked yourself 7 questions[^.]*marked 2 answered/.test(qc.text), 'questions: an `A:` next line or a ticked box marks a question answered: ' + (qc && qc.text));
+ok(/#rust/.test(nr.claims.find(c => c.id === 'note-topics').text) && /#rust: 4 days/.test(nr.claims.find(c => c.id === 'note-return').text), 'learn: names your own topics and how often you came back');
+ok(/3 people/.test(nr.claims.find(c => c.id === 'people').text), 'love: counts people, never names them');
+ok(nr.claims.some(c => c.id === 'i-care-one' && c.kind === 'interpretation' && c.restsOn.includes('people')), 'love interpretation fires past its threshold and names what it rests on');
+ok(nr.claims.filter(c => c.kind === 'interpretation').every(c => /Worth asking/.test(c.text)), 'interpretations are phrased as questions');
+const fileLines = {};
+for (const f of M.noteFiles(nDir)) fileLines[path.join('journal', path.relative(nDir, f)).split(path.sep).join('/')] = fs.readFileSync(f, 'utf8').split('\n');
+const unmask = n => n.replace('@…', 'alice');
+ok(nr.claims.every(c => c.evidence.every(e => !e.note || (fileLines[unmask(e.note)] && e.line >= 1 && e.line <= fileLines[unmask(e.note)].length && !isNaN(Date.parse(e.date))))), 'note citations are valid: file exists in the named folder, line inside it, date set');
+const careC = nr.claims.find(c => c.id === 'care');
+ok(careC.evidence.every(e => /love|worried|grateful|miss|love/i.test(fileLines[unmask(e.note)][e.line - 1])), 'care citations point at the very line carrying the word of care');
+ok(qc.evidence.length === 3 && qc.evidence.every(e => /\?\s*$/.test(fileLines[unmask(e.note)][e.line - 1])), 'question citations point at the very line asking the question');
+ok(nr.claims.find(c => c.id === 'people').evidence.every(e => /^## \d{4}-\d\d-\d\d|@/.test(fileLines[unmask(e.note)][e.line - 1])), 'entry citations point at the entry\'s dated heading (or the note\'s own line)');
+ok(!JSON.stringify(nr).match(/alice|bob|carol|SECRET|PRIVATE-SENTENCE/i), 'nothing of another person, and no note sentence, leaks into the reading');
+ok(M.claimProblems(Object.assign({}, obs, { evidence: [{ note: 'j/a.md', line: 3, date: '2026-01-01T00:00:00Z' }] }), []).length === 0, 'note evidence (file + line + date) accepted');
+ok(M.claimProblems(Object.assign({}, obs, { evidence: [{ note: 'j/a.md', date: '2026-01-01T00:00:00Z' }] }), []).length > 0 &&
+  M.claimProblems(Object.assign({}, obs, { evidence: [{ note: 'j/a.md', line: 0, date: '2026-01-01T00:00:00Z' }] }), []).length > 0, 'note evidence without a valid line rejected');
+// thresholds: open questions and fading care
+const many = [1, 2, 3, 4, 5, 6].map(i => ({ source: 'notes', note: 'j/q.md', line: i, date: '2026-0' + (i < 4 ? 1 : 9) + '-1' + i + 'T04:00:00.000Z', words: 5,
+  tags: [], people: [], questions: [{ line: i, answered: false }], care: i < 5 ? [i] : [] }));
+const mr2 = M.read(many, { tz: 'UTC', now: NOW });
+ok(mr2.claims.some(c => c.id === 'i-open' && c.restsOn[0] === 'note-questions'), 'open-questions interpretation fires at 5+ questions under 30% answered');
+ok(mr2.claims.some(c => c.id === 'i-care-fade') && /first half of your notes holds 3 entries written with care and the second half 1/.test(mr2.claims.find(c => c.id === 'care-arc').text), 'fading care is counted half against half, and the interpretation fires');
+ok(!M.read(many.slice(0, 2), { tz: 'UTC', now: NOW }).claims.some(c => c.kind === 'interpretation'), 'below thresholds: no interpretation (observations only)');
+const few = M.read(many.slice(1, 3), { tz: 'UTC', now: NOW }).claims.find(c => c.id === 'note-questions');
+ok(few && few.evidence.map(e => e.line).join() === '2,3', 'few records: each question cites its own line (' + (few && few.evidence.map(e => e.line).join()) + ')');
+// merged with git + calendar; feedback (step 3) works on the new lines
+const all3 = M.ownRecords(recs.concat(parsed.records, rawNotes), [ME]);
+const r4 = M.read(all3.own, { tz: 'Asia/Hong_Kong', now: NOW });
+ok(['rhythm', 'time', 'learn', 'love'].every(f => r4.claims.some(c => c.facet === f)) && r4.notes === nr.notes, 'one reading holds git, calendar and notes');
+const l4 = M.learn(r4, []);
+const md4 = M.render(l4, { othersDropped: all3.othersDropped, eventsDropped: all3.eventsDropped, notesDropped: all3.notesDropped });
+ok(/## learn/.test(md4) && /## love/.test(md4) && /note:journal\/journal\.md:\d+ 2026-10-\d\d/.test(md4), 'rendered reading has learn and love sections citing note file:line and date');
+ok(/your own notes \(8 entries[^)]*4 quoted or pasted passages and 1 email addresses were dropped, and 3 people were counted, never named/.test(md4), 'rendered reading states the notes consent gate with its counts');
+ok(/## bridges/.test(md4) && /OpenAcademy/.test(md4) && /OpenLove/.test(md4) && /never copied to any server/.test(md4), 'reading names the bridges as a hand-off, never a copy');
+ok(!/alice|bob|carol|SECRET|PRIVATE-SENTENCE/i.test(md4.replace(/@…/g, '')), 'rendered reading: no other person\'s name and no note sentence');
+const b4 = md4.split('\n').filter(l => /^- /.test(l));
+ok(b4.length === l4.claims.length && b4.every(l => /^- \*\*(Observation|Interpretation):\*\*/.test(l)), 'every learn/love line is labelled and rendered');
+ok((md4.match(/your answer: \[ \] true · \[ \] not-me <!-- om:claim /g) || []).length === l4.claims.length, 'step 3 kept: every new line has answer boxes');
+const tick4 = tick(tick(md4, 'people', 'not-me'), 'i-care-one', 'true');
+const st4 = M.mergeAnswers([], M.parseAnswers(tick4).answers, '2026-12-07T00:00:00Z').store;
+const l4b = M.learn(r4, st4.concat([{ key: 'abababababababab', id: 'people', facet: 'love', kind: 'observation', answer: 'not-me', date: '2026-12-08' }]));
+ok(l4b.claims.find(c => c.id === 'people').held && l4b.claims.find(c => c.id === 'i-care-one').confirmed, 'step 3 learns from true / not-me on love lines (held back, confirmed)');
+ok(M.learn(r4, []).claims.map(c => c.key).join() === M.learn(M.read(M.ownRecords(recs.concat(parsed.records, M.readNotes(nDir, { tz: 'Asia/Hong_Kong' })), [ME]).own, { tz: 'Asia/Hong_Kong', now: NOW }), []).claims.map(c => c.key).join(), 'note claim keys stable across readings');
+// end to end: --notes writes a private reading, no names, owner-only; refuses inside a git tree
+const nOut = path.join(nTmp, 'out');
+execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'Asia/Hong_Kong', '--out', nOut, '--answers', path.join(nTmp, 'ans'), '--notes', nDir], { stdio: 'pipe' });
+const nf = fs.readdirSync(nOut);
+const nBody = nf.length === 1 ? fs.readFileSync(path.join(nOut, nf[0]), 'utf8') : '';
+ok(/## learn/.test(nBody) && /## love/.test(nBody) && !/alice|bob|carol|SECRET|PRIVATE-SENTENCE/i.test(nBody.replace(/@…/g, '')), 'end-to-end: --notes reading has learn and love, nobody else in it');
+ok(nf.length === 1 && (fs.statSync(path.join(nOut, nf[0])).mode & 0o077) === 0, 'end-to-end: notes reading is owner-only');
+ok(throws(() => execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--out', nOut, '--notes', nDir], { stdio: 'pipe' })), 'CLI with only --notes and no --me refuses (consent gate)');
+ok(throws(() => execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--out', nOut, '--notes', emptyDir], { stdio: 'pipe' })), 'CLI fails loudly on an empty notes folder');
+let nRefused = false;
+try { execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--out', path.join(__dirname, 'readings'), '--notes', nDir], { stdio: 'pipe' }); }
+catch (e) { nRefused = /refusing/.test(String(e.stderr)); }
+ok(nRefused, 'CLI refuses to write a notes reading inside a git repo');
+fs.rmSync(nTmp, { recursive: true, force: true });
+
 // --- privacy: reading never lands in a repo ------------------------------------
 ok(throws(() => M.safeOutDir(path.join(__dirname, 'readings'))), 'refuses to write a reading inside this repo');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-'));
@@ -281,7 +394,12 @@ ok(!/OpenMirror reading — how you work/.test(page) && !/\b[a-z0-9-]+@[0-9a-f]{
 ok(!/cal:[^\s"#<]+#\S/.test(page) && !/BEGIN:VEVENT|ATTENDEE[;:]/.test(page), 'page carries no calendar citations or calendar data');
 ok(/calendar/i.test(status), 'STATUS names the calendar source: ' + status);
 ok(/<li data-en="Second source[^"]*Shipped/.test(page), 'ROADMAP marks step 2 (calendar) shipped');
-ok(/<li data-en="Your answer back[^"]*Shipped/.test(page) && /answer/i.test(status) && /Step 3 shipped/.test(status), 'ROADMAP and STATUS mark step 3 (owner feedback) shipped: ' + status);
+ok(/<li data-en="Your answer back[^"]*Shipped/.test(page), 'ROADMAP marks step 3 (owner feedback) shipped');
+ok(/<li data-en="Journals and notes[^"]*Shipped/.test(page) && /Step 4 shipped/.test(status) && /notes/i.test(status) && /learn/.test(status) && /love/.test(status), 'ROADMAP and STATUS mark step 4 (notes: learn, love) shipped: ' + status);
+ok(/Next: open to everyone/.test(status), 'STATUS names the next step (open to everyone)');
+ok(/id="bridges" data-en="(?=[^"]*OpenAcademy)(?=[^"]*OpenLove)(?=[^"]*never a copy of your notes on a server)/.test(page) && /href="https:\/\/openacademy\.dawnstudio\.app\/"/.test(page) && /href="https:\/\/openlove\.dawnstudio\.app\/"/.test(page), 'page names the bridges (OpenAcademy, OpenLove) as a hand-off, never a copy');
+ok(/seven facets \(rhythm, focus, arc, blind spots, time, learn, love\)/.test(page) && /A note counts when it sits in the folder you name/.test(page), 'page states the seven facets and the notes consent rule');
+ok(!/note:[^\s"<]+:\d+/.test(page) && !/## (learn|love)\b/.test(page), 'page carries no note citations or reading sections');
 ok(/<li data-en="Answer: [^"]*not-me[^"]*" data-zh="回應：/.test(page), 'page method explains the answer step');
 ok(!/om:claim|answers\.json"?\s*[:{[]/.test(page) && !/you answered (true|not-me) on/.test(page), 'page carries no answers or answer markers');
 ok(/property="og:image" content="https:\/\/openmirror\.dawnstudio\.app\/og\.png"/.test(page) && fs.existsSync(path.join(__dirname, 'og.png')), 'media card present');
@@ -293,6 +411,9 @@ const brief = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
 ok(/Iron rules/.test(brief) && /Roadmap/.test(brief), 'BRIEF.md has rules and roadmap');
 ok(/Owner feedback \(step 3\)/.test(brief) && /answers\.json/.test(brief) && /held back/.test(brief), 'BRIEF.md states the owner-feedback rules');
 ok(/Calendar consent rule/.test(brief) && /ACCEPTED/.test(brief), 'BRIEF.md states the calendar consent rule');
+ok(/Notes consent rule/.test(brief) && /opaque id/.test(brief) && /--notes/.test(brief), 'BRIEF.md states the notes consent rule');
+ok(/OpenAcademy \(how you learn/.test(brief) && /OpenLove \(how you love/.test(brief) && /never copied to a server/.test(brief), 'BRIEF.md names the bridges as a hand-off, never a copy');
+ok(/4\. Journals and notes[^\n]*Shipped/.test(brief), 'BRIEF.md roadmap marks step 4 shipped');
 
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
