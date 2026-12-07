@@ -55,6 +55,26 @@ A note file is split into dated entries: a heading carrying a date (`## 2026-11-
 - `#tags` are the owner's own labels and may be printed. No sentence of a note leaves the gate: only counts, tags, file + line + date.
 - A question is a line ending in `?`; it counts as answered when it is a ticked task (`- [x] …?`) or the next line starts `A:` / `Answer:` / `答：` / `→`.
 
+## Open to everyone (step 5)
+Decided 2026-12-07: **one downloadable file with a published SHA-256**, not an npm package. Base facts:
+- The page already serves `mirror.js` (static Pages deploy from `main`), and `mirror.js` has no dependencies, so the file *is* the program: nothing to install.
+- `npx openmirror` asks the npm registry on every run, executes code fetched at run time, and needs a published package (an outward-facing account action). A single file checked once against a hash does none of that.
+- A checksum from the same site proves only that the download was not damaged, so the page also links the GitHub copy to compare against; the file is short enough to read before running.
+
+Run:
+
+```
+curl -fsSLO https://openmirror.dawnstudio.app/mirror.js
+curl -fsSLO https://openmirror.dawnstudio.app/mirror.js.sha256
+shasum -a 256 -c mirror.js.sha256        # Linux: sha256sum -c mirror.js.sha256
+node mirror.js                           # first run: prints the guide, reads nothing
+node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [<repo> ...]
+```
+
+- **First run:** with no arguments (or `--help`) the mirror prints a short guide (sources, flags, where output goes, how to answer back) and reads nothing.
+- **Consent gate first:** without `--me` it refuses before opening any source; an unknown option or a flag missing its value is an error, never guessed.
+- **Shipped = tested:** `mirror.js.sha256` and the hash printed on the page must equal the SHA-256 of the `mirror.js` that `test.js` tests; `test.js` fails otherwise (after any change to `mirror.js`, update both).
+
 ## Owner feedback (step 3)
 The owner answers the reading itself. Every line of a reading ends with `[ ] true · [ ] not-me`; tick one (or none, to skip) in any editor, then:
 
@@ -75,11 +95,12 @@ node mirror.js answer ~/.openmirror/readings/<date>-work.md
 2. Second source: calendar export (ICS) → how you spend time. Same claim rules, readings merge. **Shipped 2026-12-07.**
 3. Owner feedback: mark each line true / not-me; the mirror learns that person; feedback stays local. **Shipped 2026-12-07.**
 4. Journals and notes → how you learn, how you love. Bridges: OpenAcademy (learning), OpenLove (love). **Shipped 2026-12-07.**
-5. Open to everyone: one command, own machine, own copy. No account, no server holding records.
+5. Open to everyone: one command, own machine, own copy. No account, no server holding records. **Shipped 2026-12-07** (one file + checksum).
+6. Fourth source: the messages you sent (your own chat export). Only your own words pass; other people's messages, names and numbers are dropped and only counted.
 
 ## Dawn platform sync
 - Shared layer: Dawn page design language and the shared Dawn Analytics module (anonymous pageviews only; nothing from a reading is ever sent).
 - One owner per fact: the reading's only copy is the owner's file; the page STATUS is the only public status (README points to it).
 - Bridges: OpenAcademy (how you learn: https://openacademy.dawnstudio.app/), OpenLove (how you love: https://openlove.dawnstudio.app/), Dawn Studio shelf (dawnstudio.app). A bridge is a named hand-off of the owner's own reading, which the owner makes: every reading with learn or love lines ends with a `## bridges` section naming where each section can go. The mirror sends nothing; notes are never copied to a server, Dawn's or anyone's.
-- Rebuildable: no dependencies, one file (`mirror.js`), rules in `test.js`.
+- Rebuildable: no dependencies, one file (`mirror.js`), rules in `test.js`. Anyone runs it from the page with one download and a checksum (step 5); no Dawn account or server is involved.
 - Answers (step 3) have one owner too: `~/.openmirror/answers/answers.json` on the owner's machine; each reading reads it, nothing copies it.

@@ -198,7 +198,7 @@ ok(injected.claims.length === mr.claims.length && !JSON.stringify(injected).matc
 ok(throws(() => M.ownRecords(merged.own, [])), 'consent gate unchanged: still refuses without a named owner');
 // answers stay private: local-only code path, never in a git tree, owner-only file
 const src = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
-ok(!/require\(['"](https?|net|tls|dgram|http2)['"]\)|\bfetch\(|XMLHttpRequest|WebSocket/.test(src), 'mirror.js has no network code: answers and readings are never sent anywhere');
+ok(!/require\(['"](node:)?(https?|net|tls|dgram|http2|dns|undici)['"]\)|\bimport\s*\(|\bfetch\(|XMLHttpRequest|WebSocket|EventSource/.test(src), 'mirror.js has no network code: answers and readings are never sent anywhere');
 ok(throws(() => M.safeAnswersDir(path.join(__dirname, 'answers'))), 'refuses to keep answers inside this repo');
 ok(/\.openmirror\/answers$/.test(M.safeAnswersDir()), 'default answers home is ~/.openmirror/answers');
 const atmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-ans-'));
@@ -395,8 +395,9 @@ ok(!/cal:[^\s"#<]+#\S/.test(page) && !/BEGIN:VEVENT|ATTENDEE[;:]/.test(page), 'p
 ok(/calendar/i.test(status), 'STATUS names the calendar source: ' + status);
 ok(/<li data-en="Second source[^"]*Shipped/.test(page), 'ROADMAP marks step 2 (calendar) shipped');
 ok(/<li data-en="Your answer back[^"]*Shipped/.test(page), 'ROADMAP marks step 3 (owner feedback) shipped');
-ok(/<li data-en="Journals and notes[^"]*Shipped/.test(page) && /Step 4 shipped/.test(status) && /notes/i.test(status) && /learn/.test(status) && /love/.test(status), 'ROADMAP and STATUS mark step 4 (notes: learn, love) shipped: ' + status);
-ok(/Next: open to everyone/.test(status), 'STATUS names the next step (open to everyone)');
+ok(/<li data-en="Journals and notes[^"]*Shipped/.test(page), 'ROADMAP marks step 4 (notes: learn, love) shipped');
+ok(/<li data-en="Open to everyone[^"]*Shipped/.test(page) && /Step 5 shipped/.test(status) && /notes/i.test(status), 'ROADMAP and STATUS mark step 5 (open to everyone) shipped: ' + status);
+ok(/Next: a fourth source/.test(status) && /<li data-en="Fourth source: the messages you sent/.test(page), 'STATUS and ROADMAP name the next step (messages you sent)');
 ok(/id="bridges" data-en="(?=[^"]*OpenAcademy)(?=[^"]*OpenLove)(?=[^"]*never a copy of your notes on a server)/.test(page) && /href="https:\/\/openacademy\.dawnstudio\.app\/"/.test(page) && /href="https:\/\/openlove\.dawnstudio\.app\/"/.test(page), 'page names the bridges (OpenAcademy, OpenLove) as a hand-off, never a copy');
 ok(/seven facets \(rhythm, focus, arc, blind spots, time, learn, love\)/.test(page) && /A note counts when it sits in the folder you name/.test(page), 'page states the seven facets and the notes consent rule');
 ok(!/note:[^\s"<]+:\d+/.test(page) && !/## (learn|love)\b/.test(page), 'page carries no note citations or reading sections');
@@ -414,6 +415,41 @@ ok(/Calendar consent rule/.test(brief) && /ACCEPTED/.test(brief), 'BRIEF.md stat
 ok(/Notes consent rule/.test(brief) && /opaque id/.test(brief) && /--notes/.test(brief), 'BRIEF.md states the notes consent rule');
 ok(/OpenAcademy \(how you learn/.test(brief) && /OpenLove \(how you love/.test(brief) && /never copied to a server/.test(brief), 'BRIEF.md names the bridges as a hand-off, never a copy');
 ok(/4\. Journals and notes[^\n]*Shipped/.test(brief), 'BRIEF.md roadmap marks step 4 shipped');
+
+// --- step 5: open to everyone (one file, its checksum, first-run guide) ---------------
+// Shipped == tested: the file a stranger downloads (served from this repo) must be the file these tests ran,
+// and the hash they check it against (mirror.js.sha256 and the page) must be that file's hash.
+const crypto = require('crypto');
+const shipped = fs.readFileSync(path.join(__dirname, 'mirror.js'));
+const sha = crypto.createHash('sha256').update(shipped).digest('hex');
+const shaFile = fs.existsSync(path.join(__dirname, 'mirror.js.sha256')) ? fs.readFileSync(path.join(__dirname, 'mirror.js.sha256'), 'utf8') : '';
+ok(shaFile === sha + '  mirror.js\n', 'mirror.js.sha256 is the SHA-256 of the tested mirror.js (expected "' + sha + '  mirror.js")');
+ok(new RegExp('<code id="sha256">' + sha + '</code>').test(page), 'page prints the SHA-256 of the tested mirror.js (' + sha + ')');
+ok(require.resolve('./mirror.js') === path.join(__dirname, 'mirror.js') && shipped.equals(fs.readFileSync(require.resolve('./mirror.js'))), 'the tested module is the shipped file');
+ok(!fs.existsSync(path.join(__dirname, 'package.json')) && !/\brequire\(['"](?!fs['"]|os['"]|path['"]|crypto['"]|child_process['"])/.test(src), 'mirror.js needs nothing but Node built-ins (no package, no install step)');
+const runCmd = (/<pre class="cmd" id="run-cmd"><code>([\s\S]*?)<\/code><\/pre>/.exec(page) || [])[1] || '';
+ok(/^curl -fsSLO https:\/\/openmirror\.dawnstudio\.app\/mirror\.js$/m.test(runCmd) && /^curl -fsSLO https:\/\/openmirror\.dawnstudio\.app\/mirror\.js\.sha256$/m.test(runCmd) &&
+   /^shasum -a 256 -c mirror\.js\.sha256$/m.test(runCmd) && /^node mirror\.js$/m.test(runCmd) && /^node mirror\.js --me \S+/m.test(runCmd), 'page "Run it yourself" carries the exact commands: download, checksum, first run, run');
+ok(/data-en="Run it yourself" data-zh="自己執行"/.test(page) && /~\/\.openmirror\/readings/.test(page) && /file mode 600/.test(page) && /node mirror\.js answer ~\/\.openmirror\/readings/.test(page), 'page says what it reads, where the reading lands (mode 600), how to answer back');
+// First run: no arguments → a guide on stdout, exit 0, nothing read or written (HOME is a fresh temp dir)
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'om-home-'));
+const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home });
+let guide = '';
+try { guide = execFileSync(process.execPath, [path.join(__dirname, 'mirror.js')], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { guide = 'EXIT ' + e.status + ': ' + e.stderr; }
+ok(guide === M.GUIDE + '\n' && ['--me', '--ics', '--notes', '--tz', '--out', '~/.openmirror/readings', 'mode 600', 'node mirror.js answer'].every(w => guide.includes(w)), 'first run with no arguments prints the guide (sources, flags, where output goes, how to answer)');
+ok(fs.readdirSync(home).length === 0, 'first run writes nothing');
+let helpOut = '';
+try { helpOut = execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--help'], { encoding: 'utf8', env, stdio: 'pipe' }); } catch (e) { helpOut = 'EXIT ' + e.status; }
+ok(helpOut === guide, '--help prints the same guide');
+function cliErr(args) { try { execFileSync(process.execPath, [path.join(__dirname, 'mirror.js')].concat(args), { stdio: 'pipe', env }); return null; } catch (e) { return String(e.stderr); } }
+// Consent gate still refuses, and refuses before opening anything: a missing source must not even be looked at.
+const gateErr = cliErr(['--notes', path.join(home, 'no-such-folder'), '--ics', path.join(home, 'no.ics'), path.join(home, 'no-repo')]);
+ok(gateErr !== null && /consent gate/.test(gateErr) && !/ENOENT|no such|not a git repo/i.test(gateErr), 'without --me the CLI refuses before opening any named source (consent gate first)');
+ok(fs.readdirSync(home).length === 0, 'a refused run writes nothing');
+const noSrc = cliErr(['--me', ME]);
+ok(noSrc !== null && /name at least one source/.test(noSrc) && noSrc.includes('--notes <folder>'), '--me with no source fails with the guide, never an empty reading');
+ok(/needs a value/.test(cliErr(['--me']) || '') && /needs a value/.test(cliErr(['--notes', '--me', ME]) || ''), 'a flag missing its value fails loudly (never swallows the next flag)');
+ok(/unknown option --bogus/.test(cliErr(['--me', ME, '--bogus', 'x']) || ''), 'an unknown option fails loudly (never read as a repo path)');
 
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

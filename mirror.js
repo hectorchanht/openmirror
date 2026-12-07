@@ -31,6 +31,10 @@
  * facet counts #topics, returns to a topic, questions asked vs answered; love counts people (never
  * named) and words of care, and how they change. Each line cites note file + line + date.
  *
+ * Open to everyone (step 5): one file, no dependencies, no install, no network code. Download it with its
+ * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
+ * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
+ *
  * No dependencies. `node mirror.js --me <email> [--me <email>] [--ics <file.ics> ...] [--notes <folder> ...] [--answers <dir>] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`
  */
@@ -787,20 +791,51 @@ function answerMain(argv) {
   return f;
 }
 
+// First run (step 5): a stranger who types `node mirror.js` with nothing else gets this guide, not a bare
+// usage error. It names every source, every flag and where the output lands; it reads nothing.
+const GUIDE = [
+  'OpenMirror: a private reading of you, from your own records. Nothing leaves this machine.',
+  '',
+  '  node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [<repo> ...]',
+  '',
+  'Sources (name at least one; only records that are yours pass the consent gate):',
+  '  <repo> ...          a git repository: your own commits (author email = --me)',
+  '  --ics <file.ics>    a calendar export: events you organised, accepted, or wrote for yourself',
+  '  --notes <folder>    your notes or journals (.md .markdown .txt): counts, #tags, file + line only',
+  '',
+  'Options:',
+  '  --me <email>        who you are (repeatable). Required: the mirror reads only your records',
+  "  --tz <zone>         your timezone, e.g. Asia/Hong_Kong (default: this machine's)",
+  '  --out <dir>         where the reading goes (default: ~/.openmirror/readings, file mode 600)',
+  '  --answers <dir>     where your answers live (default: ~/.openmirror/answers)',
+  '',
+  'Answer back: tick [x] true or [x] not-me under any line of the reading, then run',
+  '  node mirror.js answer ~/.openmirror/readings/<date>-work.md',
+  '',
+  'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
+].join('\n');
+const VALUE_FLAGS = ['--me', '--ics', '--notes', '--out', '--tz', '--answers'];
+
 function main(argv) {
+  if (!argv.length || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') { console.log(GUIDE); return null; }
   if (argv[0] === 'answer') return answerMain(argv.slice(1));
   const me = [], repos = [], cals = [], notes = [];
   let out = null, tz = null, adir = null;
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--me') me.push(argv[++i]);
-    else if (argv[i] === '--ics') cals.push(argv[++i]);
-    else if (argv[i] === '--notes') notes.push(argv[++i]);
-    else if (argv[i] === '--out') out = argv[++i];
-    else if (argv[i] === '--tz') tz = argv[++i];
-    else if (argv[i] === '--answers') adir = argv[++i];
-    else repos.push(argv[i]);
+    const a = argv[i];
+    if (VALUE_FLAGS.includes(a) && (i + 1 >= argv.length || argv[i + 1].startsWith('--'))) throw new Error(a + ' needs a value. Run `node mirror.js` with no arguments for the guide.');
+    if (a === '--me') me.push(argv[++i]);
+    else if (a === '--ics') cals.push(argv[++i]);
+    else if (a === '--notes') notes.push(argv[++i]);
+    else if (a === '--out') out = argv[++i];
+    else if (a === '--tz') tz = argv[++i];
+    else if (a === '--answers') adir = argv[++i];
+    else if (a.startsWith('-')) throw new Error('unknown option ' + a + '. Run `node mirror.js` with no arguments for the guide.');
+    else repos.push(a);
   }
-  if (!repos.length && !cals.length && !notes.length) throw new Error('usage: node mirror.js --me <email> [--ics <calendar.ics> ...] [--notes <folder> ...] [<repo> ...]');
+  // Consent gate first: without --me nothing is opened, not even the sources named.
+  if (!me.length) throw new Error('consent gate: name yourself with --me <email>; the mirror reads only your own records. Run `node mirror.js` with no arguments for the guide.');
+  if (!repos.length && !cals.length && !notes.length) throw new Error('name at least one source (a git repo, --ics <file>, or --notes <folder>).\n\n' + GUIDE);
   const dir = safeOutDir(out);
   const all = [];
   for (const r of repos) { try { all.push(...gitLog(r)); } catch (e) { console.error('skip ' + r + ': not a git repo'); } }
@@ -821,7 +856,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { parseNotes, readNotes, noteFiles, ownNote, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { main, GUIDE, parseNotes, readNotes, noteFiles, ownNote, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
