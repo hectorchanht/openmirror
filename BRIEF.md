@@ -67,7 +67,7 @@ Run:
 node mirror.js --me <your email> --me "<your name as the export shows it>" --chat ~/Downloads/chats ~/repos/project-a
 ```
 
-`--chat` takes one export or a folder of them (`.txt`, hidden folders skipped). Android (`31/12/2026, 21:41 - Name: text`) and iOS (`[31/12/26, 9:41:05 PM] Name: text`) lines are read, 12 or 24 h, day-first, month-first or year-first: decided per file from the dates themselves; a file mixing day-first and month-first fails loudly, and a file whose dates are all ambiguous (`03/04`) is read day-first and the CLI says so. Times are the phone's wall clock, read in `--tz`.
+`--chat` takes one export or a folder of them (`.txt`, hidden folders skipped). Android (`31/12/2026, 21:41 - Name: text`) and iOS (`[31/12/26, 9:41:05 PM] Name: text`) lines are read, 12 or 24 h, day-first, month-first or year-first: decided per file from the dates themselves; a file mixing day-first and month-first fails loudly, and a file whose dates are all ambiguous (`03/04`) is read day-first and the CLI says so, unless the owner says the order with `--date-order` (step 12). Times are the phone's wall clock, read in `--tz`.
 
 **Messages consent rule** (decided 2026-12-07; `test.js` fails if it breaks):
 - A line passes only when its sender is the owner: a `--me` value (repeatable: name, handle, or phone number) matched exactly after trimming case, spaces, direction marks and WhatsApp's `~` prefix; a phone number matches on its digits. A partial name never matches.
@@ -155,6 +155,23 @@ Run:
 node mirror.js --lang zh --me <your email> --notes ~/notes ~/repos/project-a
 ```
 
+## Your window and your dates (step 12)
+Until step 12 the window was always 30 days, and a chat export whose dates were all ambiguous (`03/04`) was always read day-first. Both were the mirror's guess about the owner. Decided 2026-12-07, from base facts:
+- **`--window <days>` is a flag, not a stored default.** A window length does change numbers (unlike a language), so the question is where a changed number could mislead. Window numbers are never stored: `om:numbers` stays the whole-history numbers, and `## what moved` compares only those. So a reading made at 7 days compares with one made at 30 exactly as two 30-day readings do (`test.js` checks), and a forgotten setting cannot corrupt a comparison. What a reader of one reading needs is that the reading says its own length: the heading (`## over 7 days` / `## 7 日之間 (over 7 days)`), the intro and every window line name it, and the window line's dates (`from → mid → to`) carry it. A stored default would be a second private fact to keep and fence, saving only typing (a shell alias covers it).
+- **Bounds: 7 to 365 whole days, default 30.** Under 7 days a window holds less than a week, so a weekend share or meeting hours a week stand on part of a week. Over 365 the two windows reach back more than two years: that is whole history again, which `## what moved` already reads. Anything else (6, 366, 7.5, `abc`) fails before a source is opened.
+- **The 5+ records rule is the same at every length.** It is about how many records a share stands on, not about time: 5 commits in a week are as many as 5 in a month. A short window simply names more kinds as not compared.
+- **A kind that needs more days than the window has is named, never silently gone.** `quiet` (a project left 14+ days) and `note-return` (a topic returned to over 2+ weeks) cannot appear inside a window of 14 days or fewer; such a reading says "Not compared, a 7-day window cannot hold them (they need 14+ days to be seen): note-return, quiet." whenever their source has records there.
+- **Claim ids, `om:numbers`, evidence, claim keys and answer markers are unchanged.** Window line ids carry no length (`win-moved-late` at 7 and at 30 days), so an answer about a kind of window line learns the same kind at any length; each line's key still holds the exact records it cites. At 30 days every line, text and key is what step 9 wrote (`test.js` checks).
+- **`--date-order dmy|mdy|ymd` says how a chat export writes its dates.** Unsaid, a file whose dates are all ambiguous is read day-first as before, and stderr now names `--date-order mdy` as the way to say otherwise. Said, it is used for every all-ambiguous file, and stderr says it was. A file whose own dates contradict it (a `13/04` under `mdy`, a `04/13` under `dmy`, a year-first file under `dmy` / `mdy`, any file without a year first under `ymd`) fails loudly, names the file and a line, and nothing is written: never guessed, never half-read. Telegram and mail carry unambiguous times and ignore it.
+- A different date order moves the dates of the messages it reads, so their citations and claim keys differ: the earlier keys were citing the wrong days.
+
+Run:
+
+```
+node mirror.js --window 7 --me <your email> --notes ~/notes ~/repos/project-a
+node mirror.js --date-order mdy --me "<your name>" --chat ~/Downloads/chats
+```
+
 ## Open to everyone (step 5)
 Decided 2026-12-07: **one downloadable file with a published SHA-256**, not an npm package. Base facts:
 - The page already serves `mirror.js` (static Pages deploy from `main`), and `mirror.js` has no dependencies, so the file *is* the program: nothing to install.
@@ -168,7 +185,7 @@ curl -fsSLO https://openmirror.dawnstudio.app/mirror.js
 curl -fsSLO https://openmirror.dawnstudio.app/mirror.js.sha256
 shasum -a 256 -c mirror.js.sha256        # Linux: sha256sum -c mirror.js.sha256
 node mirror.js                           # first run: prints the guide, reads nothing
-node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt|result.json|sent.mbox>] [--since <reading>] [--care <file>] [--lang en|zh] [<repo> ...]
+node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt|result.json|sent.mbox>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]
 ```
 
 - **First run:** with no arguments (or `--help`) the mirror prints a short guide (sources, flags, where output goes, how to answer back) and reads nothing.
@@ -202,7 +219,8 @@ node mirror.js answer ~/.openmirror/readings/<date>-<time>-work.md
 9. Your reading over a window: what moved in the last 30 days against the 30 before, not only whole history against whole history; two readings on one day kept apart. **Shipped 2026-12-07** (the same numbers on two equal windows inside one reading; every run kept as its own file).
 10. Care in your own words: a list of care words you keep yourself (any language), so the love lines count what care sounds like when you write it, not a fixed English + 繁中 list. **Shipped 2026-12-07** (`~/.openmirror/care-words.txt` adds to the built-in list, never printed; a changed list is named by its fingerprint, never read as a move).
 11. Your reading in your own language: the reading written in 繁中 as well as English (`--lang zh`), so the owner reads themself in the language they think in; claim ids, numbers and evidence unchanged, so answers and comparisons carry across languages. **Shipped 2026-12-07** (a flag, not a config file; every claim carries both texts; a line without its 繁中 text fails the run).
-12. Your window and your dates: choose how long a window is (`--window`, not only 30 days), and say how a chat export with only ambiguous dates writes them (`--date-order`) instead of the mirror assuming day-first.
+12. Your window and your dates: choose how long a window is (`--window`, not only 30 days), and say how a chat export with only ambiguous dates writes them (`--date-order`) instead of the mirror assuming day-first. **Shipped 2026-12-07** (a flag, not a stored default: window numbers are never stored or compared across readings; a file contradicting `--date-order` fails loudly).
+13. Your whole calendar: monthly and yearly repeating events (`FREQ=MONTHLY` / `YEARLY`, `BYMONTHDAY`, `BYSETPOS` …) expanded up to today like daily and weekly ones, instead of counted once.
 
 ## Dawn platform sync
 - Shared layer: Dawn page design language and the shared Dawn Analytics module (anonymous pageviews only; nothing from a reading is ever sent).
@@ -213,4 +231,5 @@ node mirror.js answer ~/.openmirror/readings/<date>-<time>-work.md
 - Change over time (step 7) keeps no second copy: each reading carries its own numbers, and the next reading reads the last one where it already lies.
 - The care list (step 10) has one owner: `~/.openmirror/care-words.txt` on the owner's machine; readings keep only its fingerprint, never a copy of its words.
 - Language (step 11) keeps no state: a flag per run; both texts come from the same numbers in the same claim, so nothing is copied between languages.
+- Window length and date order (step 12) keep no state either: flags per run. The window's numbers are never stored, and each reading names its own window length.
 - Answers (step 3) have one owner too: `~/.openmirror/answers/answers.json` on the owner's machine; each reading reads it, nothing copies it.

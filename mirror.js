@@ -56,6 +56,12 @@
  * is compared only when each window holds 5+ of its source's records; the rest are named. Readings are written as
  * `<date>-<HHMMSS>-work.md` (UTC), never over an earlier one; the newest is the one the next reading compares with.
  *
+ * Your window and your dates (step 12): `--window <days>` (7–365, default 30) sets how long each of the two windows
+ * is; a flag, not a stored default, since window numbers are never stored or compared across readings (om:numbers
+ * stays whole history), and every window line names its own windows. The 5+ records rule holds at every length; a
+ * kind that cannot be seen inside a short window (quiet, note-return need 14+ days) is named, never "held" at zero.
+ * `--date-order dmy|mdy|ymd` says how a chat export writes its dates; a file whose own dates contradict it fails.
+ *
  * Care in your own words (step 10): the love lines count words of care from a list the owner may keep in
  * ~/.openmirror/care-words.txt (or `--care <file>`; `node mirror.js care` writes a starter, mode 600), added to the
  * built-in EN + 繁中 list (`-word` takes one out, `!only` uses yours alone). Refused inside a git tree; its words never
@@ -69,7 +75,7 @@
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [<repo> ...]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`   `node mirror.js care [--care <file>]`
  */
 'use strict';
@@ -80,7 +86,7 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const KINDS = ['observation', 'interpretation'];
-const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time', 'learn', 'love', 'window', 'change'];  // window = '## over 30 days' (step 9): last 30 days vs the 30 before; change = '## what moved' (step 7): a comparison with your last reading, not a facet of you
+const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time', 'learn', 'love', 'window', 'change'];  // window = '## over N days' (step 9; N = --window, step 12): the last N days vs the N before; change = '## what moved' (step 7): a comparison with your last reading, not a facet of you
 const SEP = '\x1f';
 const ANSWERS = ['true', 'not-me'];
 const HOLD_AFTER = 2; // a claim kind marked not-me this many times (and more often than true) is held back
@@ -444,6 +450,8 @@ const CHAT_GAP = 12 * 36e5; // a turn after 12 h+ of silence starts a conversati
 const BIDI = /[‎‏‪-‮⁦-⁩﻿]/g;
 function chatNorm(s) { return String(s || '').replace(BIDI, '').replace(/[  ]/g, ' ').replace(/^~\s*/, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
 function chatDigits(s) { const d = String(s || '').replace(/\D/g, ''); return d.length >= 7 ? d : null; }
+const DATE_ORDERS = ['dmy', 'mdy', 'ymd'];
+const DATE_ORDER_SAY = { dmy: 'day first (31/12)', mdy: 'month first (12/31)', ymd: 'year first (2026/12/31)' };
 function parseChat(text, rel, opts) {
   opts = opts || {};
   const tz = opts.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -456,7 +464,14 @@ function parseChat(text, rel, opts) {
   const ymd = heads.some(h => h.m[1].length === 4);
   const dayFirst = heads.some(h => +h.m[1] > 12), monthFirst = heads.some(h => +h.m[2] > 12);
   if (!ymd && dayFirst && monthFirst) throw new Error(rel + ': dates mix day-first and month-first; cannot read them safely');
-  const order = ymd ? 'ymd' : monthFirst ? 'mdy' : 'dmy';
+  const seen = ymd ? 'ymd' : monthFirst ? 'mdy' : dayFirst ? 'dmy' : null; // null: every date is ambiguous (03/04)
+  // Step 12: the owner may say the order (--date-order). A file whose own dates contradict it fails, never guessed.
+  const told = opts.dateOrder || null;
+  if (told && DATE_ORDERS.indexOf(told) === -1) throw new Error('--date-order must be one of ' + DATE_ORDERS.join(', ') + ' (got ' + told + ')');
+  if (told && (told === 'ymd' ? !ymd : seen && seen !== told)) throw new Error(rel + ': its dates are written ' +
+    (seen ? DATE_ORDER_SAY[seen] + ' (e.g. line ' + (heads.find(h => seen === 'ymd' ? h.m[1].length === 4 : +h.m[seen === 'mdy' ? 2 : 1] > 12).i + 1) + ')' : 'without a year first') +
+    ', but --date-order ' + told + ' says ' + DATE_ORDER_SAY[told] + '. Nothing was read; fix --date-order or name this file in a separate run.');
+  const order = seen || told || 'dmy';
   const messages = [];
   let system = 0;
   heads.forEach((h, k) => {
@@ -472,7 +487,7 @@ function parseChat(text, rel, opts) {
     const body = [rest.slice(colon + 2)].concat(lines.slice(h.i + 1, end)).join('\n');
     messages.push({ line: h.i + 1, ms, sender: rest.slice(0, colon), text: body });
   });
-  return { source: 'chat', chat: rel, messages, system, ambiguousDates: !ymd && !dayFirst && !monthFirst };
+  return { source: 'chat', chat: rel, messages, system, ambiguousDates: !seen, dateOrder: order, dateOrderTold: !seen && !!told };
 }
 // ---- more of your own words (step 8): Telegram Desktop JSON and sent mail (mbox) -------------------------------
 // Both parse into the same shape as a WhatsApp export ({ source: 'chat', chat, messages, system }), so the one
@@ -692,7 +707,7 @@ function ownRecords(records, ownerEmails, opts) {
   const own = [], seen = new Set();
   let others = 0, eventsDropped = 0;
   const notesDropped = { passages: 0, emails: 0 };
-  const chatDrop = { chats: 0, messages: 0, media: 0, system: 0, chatsWithoutYou: 0, ambiguous: 0, peopleIds: new Set() };
+  const chatDrop = { chats: 0, messages: 0, media: 0, system: 0, chatsWithoutYou: 0, ambiguous: 0, told: 0, peopleIds: new Set() };
   const names = new Set(); // every @name in the owner's notes: used only inside the gate, never returned
   records.forEach(r => { if (r.source === 'notes') r.lines.forEach(l => l.text.replace(MENTION, (m, a, n) => { names.add(mentionName(n)); return m; })); });
   for (const r of records) {
@@ -708,6 +723,7 @@ function ownRecords(records, ownerEmails, opts) {
       seen.add('chat|' + (r.key || r.chat));
       chatDrop.chats++;
       if (r.ambiguousDates) chatDrop.ambiguous++;
+      if (r.dateOrderTold) chatDrop.told++;
       own.push(...ownChat(r, me, chatDrop, care));
       continue;
     }
@@ -732,7 +748,7 @@ function ownRecords(records, ownerEmails, opts) {
   const people = new Set();
   own.forEach(r => r.source === 'notes' && r.people.forEach(x => people.add(x)));
   const chatsDropped = chatDrop.chats ? { chats: chatDrop.chats, messages: chatDrop.messages, media: chatDrop.media, system: chatDrop.system,
-    chatsWithoutYou: chatDrop.chatsWithoutYou, ambiguous: chatDrop.ambiguous, people: chatDrop.peopleIds.size } : null;
+    chatsWithoutYou: chatDrop.chatsWithoutYou, ambiguous: chatDrop.ambiguous, told: chatDrop.told, people: chatDrop.peopleIds.size } : null;
   return { own, othersDropped: others, eventsDropped, notesDropped: Object.assign(notesDropped, { people: people.size }), chatsDropped };
 }
 
@@ -1259,8 +1275,20 @@ function changeClaims(reading, prev) {
 // differ for that reason alone. So each reading also splits its own records into two equal windows ending now (the
 // last 30 days, and the 30 before), computes the same numbers (MEASURES) on each with the same code, and compares
 // them with the same thresholds (MOVE, ASK). Same sources on both sides, no earlier reading needed.
-const WINDOW_DAYS = 30;
-const WINDOW_MIN = 5; // each window must hold this many records of a kind's source, or that kind is named, not compared
+const WINDOW_DAYS = 30; // the default length of each window; --window <days> sets it (step 12)
+// Bounds (step 12): under 7 days a window holds less than one week, so a weekend share or hours a week stand on part
+// of a week; over 365 the two windows reach back more than two years, which is whole history again (step 7's job).
+const WINDOW_MIN_DAYS = 7, WINDOW_MAX_DAYS = 365;
+const WINDOW_MIN = 5; // each window must hold this many records of a kind's source, or that kind is named, not compared.
+// The same at every length: 5 is about how many records a share stands on, not about time.
+// Kinds that need a span of days to be seen at all (step 12): a project quiet for 14+ days, a topic returned to over
+// 2+ weeks. A window shorter than this can never show one, so the kind would vanish without a word: named instead.
+const WINDOW_NEEDS = { quiet: 15, 'note-return': 15 };
+function windowDays(v) {
+  const d = v === undefined || v === null ? WINDOW_DAYS : /^\d+$/.test(String(v)) ? Number(v) : NaN;
+  if (!Number.isInteger(d) || d < WINDOW_MIN_DAYS || d > WINDOW_MAX_DAYS) throw new Error('--window must be a whole number of days from ' + WINDOW_MIN_DAYS + ' to ' + WINDOW_MAX_DAYS + ' (got ' + v + '). Nothing was read.');
+  return d;
+}
 // Which source a kind of line is counted from (its records decide whether a window holds enough).
 function kindSource(id) {
   if (/^msg-/.test(id)) return 'messages';
@@ -1281,21 +1309,23 @@ function zeroFor(id, nums) {
 function windowClaims(own, opts) {
   opts = opts || {};
   const now = opts.now ? Date.parse(new Date(opts.now).toISOString()) : Date.now(), day = 864e5;
-  const to = now, mid = now - WINDOW_DAYS * day, from = now - 2 * WINDOW_DAYS * day;
+  const D = windowDays(opts.days);
+  const to = now, mid = now - D * day, from = now - 2 * D * day;
   const iso = t => new Date(t).toISOString();
   const care = opts.care || CARE_DEFAULT;
-  const win = { from: iso(from), mid: iso(mid), to: iso(to), days: WINDOW_DAYS, min: WINDOW_MIN, care: care.desc, careZh: care.descZh };
+  const win = { from: iso(from), mid: iso(mid), to: iso(to), days: D, min: WINDOW_MIN, care: care.desc, careZh: care.descZh };
   const inW = (a, b) => own.filter(r => { const t = Date.parse(r.date); return t > a && t <= b; });
   const recsB = inW(mid, to), recsA = inW(from, mid);
-  const recent = read(recsB, { tz: opts.tz, now: iso(to), weeks: WINDOW_DAYS / 7, care });
-  const before = read(recsA, { tz: opts.tz, now: iso(mid), weeks: WINDOW_DAYS / 7, care });
+  const recent = read(recsB, { tz: opts.tz, now: iso(to), weeks: D / 7, care });
+  const before = read(recsA, { tz: opts.tz, now: iso(mid), weeks: D / 7, care });
   const size = r => ({ commits: r.commits, events: r.events, notes: r.notes, messages: r.messages });
   win.recent = size(recent); win.before = size(before);
   const nA = numbersOf(before).numbers, nB = numbersOf(recent).numbers;
-  const out = [], thin = [], only = [];
+  const out = [], thin = [], only = [], short = [];
   const ids = Array.from(new Set(Object.keys(nA).concat(Object.keys(nB)))).sort();
   for (const id of ids) {
     const src = kindSource(id);
+    if (WINDOW_NEEDS[id] && D < WINDOW_NEEDS[id]) { short.push(id); continue; }
     if (win.recent[src] < WINDOW_MIN || win.before[src] < WINDOW_MIN) { thin.push(id); continue; }
     const a0 = nA[id] || zeroFor(id, nA), b0 = nB[id] || zeroFor(id, nB);
     if (!a0 || !b0) { only.push(id); continue; }
@@ -1315,19 +1345,22 @@ function windowClaims(own, opts) {
     }
     if (!parts.length) continue;
     const isMoved = movedParts.length > 0;
-    // Cites records from both windows: the last 30 days first, then the 30 before.
+    // Cites records from both windows: the last D days first, then the D before. Ids carry no length (step 12).
     const o = { id: 'win-' + (isMoved ? 'moved-' : 'held-') + id, of: id, facet: 'window', kind: 'observation', window: { from: win.from, mid: win.mid, to: win.to },
-      text: (isMoved ? 'Moved' : 'Held') + ' over ' + WINDOW_DAYS + ' days, ' + id + ' (' + facet + '), the 30 days before → the last 30 days: ' + parts.join('; ') + '.' +
+      text: (isMoved ? 'Moved' : 'Held') + ' over ' + D + ' days, ' + id + ' (' + facet + '), the ' + D + ' days before → the last ' + D + ' days: ' + parts.join('; ') + '.' +
         (isMoved ? '' : ' Within the threshold, so it held.'),
-      zh: (isMoved ? '已變' : '持平') + '：' + WINDOW_DAYS + ' 日之間，' + id + '（' + facet + '），之前 30 日 → 近 30 日：' + partsZh.join('；') + '。' + (isMoved ? '' : '變化未過門檻，故為持平。'),
+      zh: (isMoved ? '已變' : '持平') + '：' + D + ' 日之間，' + id + '（' + facet + '），之前 ' + D + ' 日 → 近 ' + D + ' 日：' + partsZh.join('；') + '。' + (isMoved ? '' : '變化未過門檻，故為持平。'),
       evidence: cB.evidence.slice(0, 2).concat(cA.evidence.slice(0, 1)) };
     out.push(o);
     if (askParts.length) out.push({ id: 'i-win-' + id, of: id, facet: 'window', kind: 'interpretation', window: o.window,
-      text: 'In the last ' + WINDOW_DAYS + ' days, against the ' + WINDOW_DAYS + ' before, your ' + askParts.join(', and ') + '. Worth asking what changed in that time, and whether you chose it.',
-      zh: '近 ' + WINDOW_DAYS + ' 日對比之前 ' + WINDOW_DAYS + ' 日，你' + askZh.join('，以及') + '。值得一問：期間有何改變，是否出於你的選擇？',
+      text: 'In the last ' + D + ' days, against the ' + D + ' before, your ' + askParts.join(', and ') + '. Worth asking what changed in that time, and whether you chose it.',
+      zh: '近 ' + D + ' 日對比之前 ' + D + ' 日，你' + askZh.join('，以及') + '。值得一問：期間有何改變，是否出於你的選擇？',
       restsOn: [o.id], evidence: o.evidence.slice(0, 2) });
   }
-  win.thin = thin; win.only = only;
+  // A kind that needs more days than the window has is named whenever its source has records here (no silent gap).
+  Object.keys(WINDOW_NEEDS).forEach(id => { const s = kindSource(id); if (D < WINDOW_NEEDS[id] && short.indexOf(id) === -1 && (win.recent[s] || win.before[s])) short.push(id); });
+  short.sort();
+  win.thin = thin; win.only = only; win.short = short;
   win.careKinds = CARE_KINDS.filter(id => out.some(c => c.of === id) || thin.indexOf(id) !== -1 || only.indexOf(id) !== -1);
   return { claims: out, window: win };
 }
@@ -1369,7 +1402,7 @@ function claimProblems(c, all) {
 // (om:numbers), evidence, claim keys and the answer markers (`[ ] true · [ ] not-me`, om:claim) are the same in both,
 // so answers and comparisons carry across a language switch.
 const LANGS = ['en', 'zh'];
-const FACET_ZH = { rhythm: '節奏', focus: '專注', arc: '走勢', 'blind-spot': '盲點', time: '時間', learn: '學習', love: '愛', window: '30 日之間', change: '有何變化' };
+const FACET_ZH = { rhythm: '節奏', focus: '專注', arc: '走勢', 'blind-spot': '盲點', time: '時間', learn: '學習', love: '愛', window: '時段之間', change: '有何變化' };
 function claimText(c, zh) { return zh ? c.zh : c.text; }
 function render(reading, meta) {
   meta = meta || {};
@@ -1426,9 +1459,10 @@ function render(reading, meta) {
       ? '- **' + (interp ? '詮釋' : '觀察') + '：** ' + (c.confirmed ? '**你曾確認此類解讀。** ' : '') + claimText(c, true) + (c.restsOn ? ' _（依據：' + c.restsOn.join(', ') + '）_' : '')
       : '- **' + (interp ? 'Interpretation' : 'Observation') + ':** ' + (c.confirmed ? '**You confirmed this kind of reading before.** ' : '') + c.text + (c.restsOn ? ' _(rests on: ' + c.restsOn.join(', ') + ')_' : ''),
       '  - ' + (zh ? '證據：' : 'evidence: ') + c.evidence.map(e => (e.note ? 'note:' + e.note + ':' + e.line : e.chat ? 'chat:' + e.chat + ':' + e.line : e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
+    const wd = c.window && Math.round((Date.parse(c.window.mid) - Date.parse(c.window.from)) / 864e5); // the line's own window length
     if (c.window) out.push(zh
-      ? '  - 時段：' + c.window.from.slice(0, 10) + ' → ' + c.window.mid.slice(0, 10) + '（之前 30 日）及 ' + c.window.mid.slice(0, 10) + ' → ' + c.window.to.slice(0, 10) + '（近 30 日）；上列證據先列近 30 日，後列之前 30 日'
-      : '  - windows: ' + c.window.from.slice(0, 10) + ' → ' + c.window.mid.slice(0, 10) + ' (the 30 days before) and ' + c.window.mid.slice(0, 10) + ' → ' + c.window.to.slice(0, 10) + ' (the last 30 days); evidence above is from the last 30 days first, then the 30 before');
+      ? '  - 時段：' + c.window.from.slice(0, 10) + ' → ' + c.window.mid.slice(0, 10) + '（之前 ' + wd + ' 日）及 ' + c.window.mid.slice(0, 10) + ' → ' + c.window.to.slice(0, 10) + '（近 ' + wd + ' 日）；上列證據先列近 ' + wd + ' 日，後列之前 ' + wd + ' 日'
+      : '  - windows: ' + c.window.from.slice(0, 10) + ' → ' + c.window.mid.slice(0, 10) + ' (the ' + wd + ' days before) and ' + c.window.mid.slice(0, 10) + ' → ' + c.window.to.slice(0, 10) + ' (the last ' + wd + ' days); evidence above is from the last ' + wd + ' days first, then the ' + wd + ' before');
     if (c.since) out.push(zh
       ? '  - 對比：' + c.since.file + '（' + c.since.date.slice(0, 10) + '）→ 本次解讀（' + reading.generated.slice(0, 10) + '）；上列證據出自本次解讀'
       : '  - compared: ' + c.since.file + ' (' + c.since.date.slice(0, 10) + ') → this reading (' + reading.generated.slice(0, 10) + '); evidence above is from this reading');
@@ -1473,26 +1507,30 @@ function problemZh(p) {
 function windowIntro(w, zh) {
   if (zh) {
     const n = s => s.commits + ' 個 commits、' + s.events + ' 個事件、' + s.notes + ' 則筆記、' + s.messages + ' 則訊息';
-    const out = ['## 30 日之間 (over 30 days)', '', '於本次解讀之內：近 ' + w.days + ' 日（' + w.mid.slice(0, 10) + ' → ' + w.to.slice(0, 10) + '：' + n(w.recent) + '）對比之前 ' + w.days + ' 日（' +
+    const out = ['## ' + w.days + ' 日之間 (over ' + w.days + ' days)', '', '於本次解讀之內：近 ' + w.days + ' 日（' + w.mid.slice(0, 10) + ' → ' + w.to.slice(0, 10) + '：' + n(w.recent) + '）對比之前 ' + w.days + ' 日（' +
       w.from.slice(0, 10) + ' → ' + w.mid.slice(0, 10) + '：' + n(w.before) + '），同一來源、同一數字，逐類比較。' +
-      '某類只於兩個時段各有 ' + w.min + '+ 筆其來源紀錄時才比較。' +
+      '時段長短由你以 --window 選定（預設 30 日）；此等數字不存入解讀，亦不與另一份解讀比較。' +
+      '某類只於兩個時段各有 ' + w.min + '+ 筆其來源紀錄時才比較，任何時段長短皆同。' +
       '數字變動達 5+ 個百分點（佔比）、每週 1+ h、任何數目改變，或回覆時間相差 25%+ 且 5+ min，即為**已變**；否則為**持平**。' +
       '只於 15+ 個百分點、每週 5+ h，或回覆時間倍增或減半（且 30+ min）時才加一個詮釋；那是問題，不是判決。'];
     if (w.thin.length) out.push('', '未比較，其中一個時段的來源紀錄少於 ' + w.min + ' 筆：' + w.thin.join(', ') + '。');
     if (w.only.length) out.push('', '只見於一個時段（另一邊合適紀錄太少）：' + w.only.join(', ') + '。');
+    if (w.short && w.short.length) out.push('', '未比較，' + w.days + ' 日時段容不下（須跨 14+ 日方可見）：' + w.short.join(', ') + '。');
     if (w.careKinds && w.careKinds.length) out.push('', '兩個時段以同一字詞表（' + (w.careZh || w.care) + '）計算關懷，故此處 ' + w.careKinds.join(' 或 ') + ' 的變化，是你所寫的變化，並非字詞表的變化。');
     out.push('');
     return out;
   }
-  const out = ['## over 30 days', ''];
+  const out = ['## over ' + w.days + ' days', ''];
   const n = s => s.commits + ' commits, ' + s.events + ' events, ' + s.notes + ' note entries, ' + s.messages + ' messages';
   out.push('Within this reading: the last ' + w.days + ' days (' + w.mid.slice(0, 10) + ' → ' + w.to.slice(0, 10) + ': ' + n(w.recent) + ') against the ' + w.days + ' before (' +
     w.from.slice(0, 10) + ' → ' + w.mid.slice(0, 10) + ': ' + n(w.before) + '), the same numbers from the same sources, kind of line by kind of line. ' +
-    'A kind is compared only when each window holds ' + w.min + '+ records of its source. ' +
+    'You choose the length with --window (30 days by default); these numbers are not stored, and never compared with another reading. ' +
+    'A kind is compared only when each window holds ' + w.min + '+ records of its source, at any length. ' +
     'A number **moved** when it changed by 5+ points (a share), 1+ h a week, any count, or an answer time 25%+ and 5+ min apart; otherwise it **held**. ' +
     'An interpretation is added only at 15+ points, 5+ h a week, or an answer time doubled or halved (and 30+ min); it is a question, not a verdict.');
   if (w.thin.length) out.push('', 'Not compared, fewer than ' + w.min + ' records of their source in one window: ' + w.thin.join(', ') + '.');
   if (w.only.length) out.push('', 'In one window only (too few of the right records on the other side): ' + w.only.join(', ') + '.');
+  if (w.short && w.short.length) out.push('', 'Not compared, a ' + w.days + '-day window cannot hold them (they need 14+ days to be seen): ' + w.short.join(', ') + '.');
   if (w.careKinds && w.careKinds.length) out.push('', 'Both windows count care with the same list (' + w.care + '), so a move in ' + w.careKinds.join(' or ') + ' here is a move in what you wrote, not in the list.');
   out.push('');
   return out;
@@ -1665,6 +1703,8 @@ const GUIDE = [
   '  --since <reading>   compare with this earlier reading (default: your newest one in the readings folder)',
   '  --care <file>       your own words of care (default: ~/.openmirror/care-words.txt, if it exists)',
   '  --lang <en|zh>      the language of the reading: en (default) or zh (繁中)',
+  '  --window <days>     how long each window of "## over N days" is: 7 to 365 (default 30)',
+  '  --date-order <o>    how your chat export writes dates: dmy (31/12), mdy (12/31) or ymd (2026/12/31)',
   '',
   'Your language: --lang zh writes the reading in 繁中（以 --lang zh 寫成繁中解讀）. Only the words change:',
   'claim ids, numbers and evidence are the same, so a line you answered in English is pre-ticked in 繁中,',
@@ -1682,9 +1722,15 @@ const GUIDE = [
   'reading in the same folder: what moved past a stated threshold and what held. "## over 30 days"',
   'compares your last 30 days with the 30 before, inside the one reading. Every run is kept.',
   '',
+  'Your window: --window 7 (or 14, 90 …) compares your last 7 days with the 7 before instead. Only that',
+  'section changes; "what moved" and the numbers kept for your next reading stay whole history.',
+  '',
+  'Your dates: a WhatsApp export whose dates are all like 03/04 is read day-first (03 = day) unless you',
+  'say --date-order mdy (03 = month). A file whose own dates contradict --date-order stops the run.',
+  '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
-const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--out', '--tz', '--answers', '--since', '--care', '--lang'];
+const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--out', '--tz', '--answers', '--since', '--care', '--lang', '--window', '--date-order'];
 // `node mirror.js care [--care <file>]`: writes a starter care list (mode 600). Never overwrites, never inside a git tree.
 function careMain(argv) {
   let file = null;
@@ -1706,7 +1752,7 @@ function main(argv) {
   if (argv[0] === 'answer') return answerMain(argv.slice(1));
   if (argv[0] === 'care') return careMain(argv.slice(1));
   const me = [], repos = [], cals = [], notes = [], chats = [];
-  let out = null, tz = null, adir = null, since = null, careFile = null, lang = 'en';
+  let out = null, tz = null, adir = null, since = null, careFile = null, lang = 'en', days = WINDOW_DAYS, dateOrder = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (VALUE_FLAGS.includes(a) && (i + 1 >= argv.length || argv[i + 1].startsWith('--'))) throw new Error(a + ' needs a value. Run `node mirror.js` with no arguments for the guide.');
@@ -1720,6 +1766,8 @@ function main(argv) {
     else if (a === '--since') since = argv[++i];
     else if (a === '--care') careFile = argv[++i];
     else if (a === '--lang') { lang = argv[++i]; if (LANGS.indexOf(lang) === -1) throw new Error('--lang must be one of ' + LANGS.join(', ') + ' (got ' + lang + '). Nothing was read.'); }
+    else if (a === '--window') days = windowDays(argv[++i]); // bounds checked before any source is opened
+    else if (a === '--date-order') { dateOrder = argv[++i]; if (DATE_ORDERS.indexOf(dateOrder) === -1) throw new Error('--date-order must be one of ' + DATE_ORDERS.join(', ') + ' (got ' + dateOrder + '). Nothing was read.'); }
     else if (a.startsWith('-')) throw new Error('unknown option ' + a + '. Run `node mirror.js` with no arguments for the guide.');
     else repos.push(a);
   }
@@ -1737,20 +1785,21 @@ function main(argv) {
     if (stats.unexpanded) console.error(f + ': ' + stats.unexpanded + ' repeating event(s) with a rule other than daily/weekly counted once');
   }
   for (const d of notes) all.push(...readNotes(d, { tz })); // throws on a missing or empty folder
-  for (const c of chats) all.push(...readChats(c, { tz })); // throws on a missing file, an empty folder, or a file that is not a chat export
+  for (const c of chats) all.push(...readChats(c, { tz, dateOrder })); // throws on a missing file, an empty folder, or a file that is not a chat export
   const { own, othersDropped, eventsDropped, notesDropped, chatsDropped } = ownRecords(all, me, { care: care.list });
   if (chats.length) {
     // No silent breakage: chats named but no line is yours means --me does not match how the export names you.
     if (!own.some(r => r.source === 'chat')) throw new Error('none of the messages in the chat export(s) is yours: pass --me with your name exactly as the export shows it (or your phone number, Telegram user id, or the address your mail is sent from). Nothing was written.');
     if (chatsDropped.chatsWithoutYou) console.error(chatsDropped.chatsWithoutYou + ' chat export(s) had no message from --me and gave nothing to the reading');
-    if (chatsDropped.ambiguous) console.error(chatsDropped.ambiguous + ' chat export(s) had only dates like 03/04: read day-first (03 = day)');
+    if (chatsDropped.told) console.error(chatsDropped.told + ' chat export(s) had only dates like 03/04: read ' + DATE_ORDER_SAY[dateOrder] + ', as --date-order ' + dateOrder + ' says');
+    if (chatsDropped.ambiguous - chatsDropped.told) console.error((chatsDropped.ambiguous - chatsDropped.told) + ' chat export(s) had only dates like 03/04: read day-first (03 = day); if they are month-first, run again with --date-order mdy');
   }
   const base = read(own, { tz, care: care.list });
   // Change over time (step 7): read the last reading before this one replaces any file. Never silent: a problem is said.
   const prev = previousReading(dir, since);
   if (prev && prev.problem) console.error('last reading ' + prev.file + ' ' + prev.problem + ': nothing compared');
   const ch = changeClaims(base, prev);
-  const win = windowClaims(own, { tz, now: base.generated, care: care.list }); // step 9: last 30 days vs the 30 before, inside this reading
+  const win = windowClaims(own, { tz, now: base.generated, care: care.list, days }); // step 9 / 12: the last N days vs the N before, inside this reading
   const reading = learn(Object.assign({}, base, { claims: base.claims.concat(win.claims, ch.claims), compare: ch.compare, window: win.window }), loadAnswers(safeAnswersDir(adir)));
   const bad = reading.claims.map(c => claimProblems(c, reading.claims)).filter(p => p.length);
   if (bad.length) throw new Error('reading broke its own rules: ' + JSON.stringify(bad));
@@ -1759,12 +1808,12 @@ function main(argv) {
   const nm = ch.claims.filter(c => /^moved-/.test(c.id)).length, nh = ch.claims.filter(c => /^held-/.test(c.id)).length;
   const wm = win.claims.filter(c => /^win-moved-/.test(c.id)).length, wh = win.claims.filter(c => /^win-held-/.test(c.id)).length;
   if (ch.compare.careChanged) console.error('your care list changed since ' + path.basename(prev.file) + (ch.compare.careChanged.kinds.length ? ': ' + ch.compare.careChanged.kinds.join(', ') + ' not compared' : ' (no care line in both readings)'));
-  console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records; care words: ' + (care.list.builtin ? 'built-in' : 'yours') + '; language: ' + lang + '; over 30 days: ' + wm + ' moved, ' + wh + ' held; ' +
+  console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records; care words: ' + (care.list.builtin ? 'built-in' : 'yours') + '; language: ' + lang + '; over ' + days + ' days: ' + wm + ' moved, ' + wh + ' held; ' +
     (prev && !prev.problem ? 'since ' + path.basename(prev.file) + ': ' + nm + ' moved, ' + nh + ' held' : 'nothing to compare yet') + '): ' + file);
   return file;
 }
 
-module.exports = { main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }

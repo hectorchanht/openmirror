@@ -801,14 +801,18 @@ ok(/<li data-en="Care in your own words[^"]*Shipped/.test(page) && /Step 10 ship
   'ROADMAP and STATUS mark step 10 (care in your own words) shipped: ' + status);
 ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.test(page) && /Step 11 shipped: your reading in your own language/.test(status) && /--lang zh/.test(status) && /pre-ticked/.test(status) && /compares across languages/.test(status),
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Your reading in your own language/.test(page) && /<li data-en="Your reading in your own language[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 11');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Your window and your dates: choose/.test(page) && /<li data-en="Your window and your dates: choose[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 12');
+ok(/<li data-en="Your window and your dates: choose[^"]*Shipped[^"]*--date-order fails loudly/.test(page) && /Step 12 shipped: your window and your dates/.test(status) && /--window 7/.test(status) && /--date-order mdy/.test(status) && /contradict/.test(status) &&
+  /第十二步已上線：你的時段與日期格式/.test(page), 'ROADMAP and STATUS mark step 12 (your window and your dates) shipped, in both languages: ' + status);
+ok(/<li data-en="Your window and your dates: add --window 7[^"]*--date-order mdy[^"]*" data-zh="你的時段與日期格式：/.test(page) && /Choose another length with --window \(7 to 365 days\)[^"]*at any length/.test(page),
+  'page run steps and method state --window (7 to 365, 5+ records at any length) and --date-order');
 ok(/<li data-en="Language: [^"]*--lang zh[^"]*pre-ticked[^"]*" data-zh="語言：/.test(page) && /<li data-en="Your language: add --lang zh/.test(page), 'page method and run steps state the language rule (--lang zh; ids, numbers, answers carry across)');
 ok(!/^# OpenMirror 解讀|\*\*觀察：\*\*|\*\*詮釋：\*\*|答覆：\[|已變：由|持平：由/m.test(page), 'page carries no 繁中 reading output');
 ok(/<li data-en="Care: [^"]*care-words\.txt[^"]*never printed[^"]*" data-zh="關懷：/.test(page) && !/zqx|錫晒你/.test(page), 'page method states the care list rule (yours, local, never printed)');
 ok(/<li data-en="Window: each reading also compares your last 30 days with the 30 days before[^"]*5 or more[^"]*" data-zh="時段：/.test(page) && /\(date\)-\(time\)-work\.md/.test(page) && !/\(date\)-work\.md/.test(page) && /Every run is kept as its own file/.test(page),
   'page method states the window (30 days vs the 30 before, 5+ records) and the per-run file name');
-ok(!/## over 30 days|Moved over 30 days|Held over 30 days/.test(page), 'page carries no window lines');
+ok(!/## over \d+ days|Moved over \d+ days|Held over \d+ days|## \d+ 日之間|已變：\d+ 日之間|持平：\d+ 日之間/.test(page), 'page carries no window lines, at any length or language');
 ok(/from a WhatsApp chat export or a Telegram export/.test(page) && /only mail from your own address/.test(page) && /subject and body never kept/.test(page) && /result\.json/.test(page) && /\.mbox/.test(page),
   'page states the consent rule for Telegram and sent mail, and that --chat reads result.json and .mbox');
 ok(!/From: [^"<]*@|Subject: |"date_unixtime"|"from_id"/.test(page), 'page carries no mail headers or Telegram message data');
@@ -835,6 +839,9 @@ ok(/## Care in your own words \(step 10\)/.test(brief) && /Adds to the built-in 
   /10\. Care in your own words[^\n]*Shipped/.test(brief) && /^11\. /m.test(brief), 'BRIEF.md says how the care list is kept and why (adds, not replaces), how a changed list is handled, marks step 10 shipped and names step 11');
 ok(/## Your reading in your own language \(step 11\)/.test(brief) && /A flag, not a config file/.test(brief) && /--lang zh/.test(brief) && /language-free/.test(brief) && /pre-ticks/.test(brief) &&
   /11\. Your reading in your own language[^\n]*Shipped/.test(brief) && /^12\. /m.test(brief), 'BRIEF.md says why a flag (not a config file), what stays language-free, marks step 11 shipped and names step 12');
+ok(/## Your window and your dates \(step 12\)/.test(brief) && /a flag, not a stored default/.test(brief) && /7 to 365/.test(brief) && /5\+ records rule is the same at every length/.test(brief) && /never silently gone/.test(brief) &&
+  /--date-order dmy\|mdy\|ymd/.test(brief) && /fails loudly/.test(brief) && /12\. Your window and your dates[^\n]*Shipped/.test(brief) && /^13\. /m.test(brief),
+  'BRIEF.md says why --window is a flag (window numbers never stored), its bounds and 5+ rule, how --date-order fails, marks step 12 shipped and names step 13');
 ok(/Owner feedback \(step 3\)/.test(brief) && /answers\.json/.test(brief) && /held back/.test(brief), 'BRIEF.md states the owner-feedback rules');
 ok(/Calendar consent rule/.test(brief) && /ACCEPTED/.test(brief), 'BRIEF.md states the calendar consent rule');
 ok(/Notes consent rule/.test(brief) && /opaque id/.test(brief) && /--notes/.test(brief), 'BRIEF.md states the notes consent rule');
@@ -1052,6 +1059,89 @@ const bad11 = cli11(['--lang', 'fr']), bare11 = cli11(['--lang']);
 ok(bad11.status !== 0 && /--lang must be one of en, zh/.test(bad11.stderr) && bare11.status !== 0 && /--lang needs a value/.test(bare11.stderr) && fs.readdirSync(o11).length === n11, 'CLI: an unknown or missing --lang fails loudly and writes nothing');
 ok(['--lang <en|zh>', '--lang zh', '繁中', 'pre-ticked'].every(w => M.GUIDE.includes(w)), 'first-run guide explains --lang and that answers and comparisons carry across languages');
 fs.rmSync(h11, { recursive: true, force: true });
+
+// --- step 12: your window and your dates ----------------------------------------------------------------------
+// --window <days>: the owner picks the window length. Bounds 7..365, whole days; anything else fails before reading.
+ok(M.windowDays(undefined) === 30 && M.windowDays(7) === 7 && M.windowDays('7') === 7 && M.windowDays(365) === 365 && M.WINDOW_DAYS === 30,
+  'window: 30 days by default; 7 and 365 are the bounds');
+ok(['6', '366', '7.5', 'abc', '', '-7', '0x10', '1e1', 6, 366, 7.5].every(v => throws(() => M.windowDays(v))), 'window: a length outside 7..365 or not a whole number of days fails loudly');
+// The same records at 30 days give exactly what step 9 gave (same ids, same text, same evidence, same keys).
+const w12d = M.windowClaims(own9, { tz: 'Asia/Hong_Kong', now: NOW9, days: 30 });
+ok(JSON.stringify(w12d) === JSON.stringify(M.windowClaims(own9, { tz: 'Asia/Hong_Kong', now: NOW9 })) && w12d.claims.map(c => M.claimKey(c)).join() === w9.claims.map(c => M.claimKey(c)).join(),
+  'window: --window 30 is the step 9 window, claim for claim and key for key');
+const w12 = M.windowClaims(own9, { tz: 'Asia/Hong_Kong', now: NOW9, days: 7 });
+const w12id = id => w12.claims.find(c => c.id === id);
+ok(w12.window.days === 7 && w12.window.mid === new Date(T9 - 7 * D9).toISOString() && w12.window.from === new Date(T9 - 14 * D9).toISOString() && w12.window.to === NOW9,
+  'window 7: the last 7 days and the 7 before, ending at the reading\'s time');
+ok(w12.window.recent.commits === 7 && w12.window.before.commits === 7 && w12.window.recent.events === 7 && w12.window.before.events === 7, 'window 7: only records inside the two 7-day windows count (' + JSON.stringify(w12.window.recent) + ' / ' + JSON.stringify(w12.window.before) + ')');
+ok(w12.claims.length && w12.claims.every(c => /^win-(moved|held)-|^i-win-/.test(c.id) && !/7|30/.test(c.id)),'window 7: claim ids carry no length (the same kinds as at 30 days): ' + w12.claims.map(c => c.id).join());
+ok(w12id('win-held-meet-load') && /meeting hours a week 14 h → 14 h/.test(w12id('win-held-meet-load').text), 'window 7: hours a week divide by the window\'s own 7 days (7 meetings × 2 h in 7 days = 14 h a week): ' + (w12id('win-held-meet-load') || {}).text);
+ok(w12.claims.filter(c => c.kind === 'observation').every(c => /over 7 days, [^\n]*the 7 days before → the last 7 days/.test(c.text) && /7 日之間，[^\n]*之前 7 日 → 近 7 日/.test(c.zh)) &&
+  w12.claims.filter(c => c.kind === 'interpretation').every(c => /In the last 7 days, against the 7 before/.test(c.text) && /近 7 日對比之前 7 日/.test(c.zh)), 'window 7: every line names 7 days in both languages, never 30');
+const all12 = w12.claims.concat([]);
+ok(w12.claims.every(c => M.claimProblems(c, all12).length === 0) && w12.claims.filter(c => c.kind === 'observation').every(c => c.evidence.every(e => Date.parse(e.date) > Date.parse(w12.window.from) && Date.parse(e.date) <= T9)),
+  'window 7: every line obeys the claim rules and cites records inside its own windows');
+ok(w12.window.min === 5 && w12.window.thin.indexOf('care') !== -1, 'window 7: the 5+ records rule is the same at any length');
+// A kind that needs 14+ days (quiet, note-return) cannot be seen in a 7-day window: named, never silently gone.
+ok(w12.window.short.join() === 'note-return,quiet' && w9.window.short.length === 0, 'window 7: quiet and note-return (need 14+ days) are named as not fitting; at 30 days nothing is (' + w12.window.short.join() + ')');
+const notes12 = [];
+for (let d = 1; d <= 12; d++) notes12.push({ source: 'notes', note: 'n.md', line: d, date: at9(d, 6), words: 5, tags: ['t' + (d % 3)], people: [], care: [], careTags: [], questions: [] });
+const w12n = M.windowClaims(notes12, { tz: 'UTC', now: NOW9, days: 7 });
+ok(w12n.window.short.join() === 'note-return' && !w12n.claims.some(c => c.of === 'quiet' || c.of === 'note-return'), 'window 7: note-return is named when notes are given, and quiet is not named without commits: ' + w12n.window.short.join());
+const r12 = M.learn(Object.assign({}, base9, { claims: base9.claims.concat(w12.claims), window: w12.window, compare: M.changeClaims(base9, null).compare }), []);
+const md12 = M.render(r12, {}), zh12 = M.render(r12, { lang: 'zh' });
+ok(/## over 7 days\n\nWithin this reading: the last 7 days \(2026-11-29 → 2026-12-06: 7 commits/.test(md12) && /You choose the length with --window \(30 days by default\)/.test(md12) && /5\+ records of its source, at any length/.test(md12) &&
+  /Not compared, a 7-day window cannot hold them \(they need 14\+ days to be seen\): note-return, quiet\./.test(md12) && /  - windows: 2026-11-22 → 2026-11-29 \(the 7 days before\) and 2026-11-29 → 2026-12-06 \(the last 7 days\)/.test(md12) && !/30 days|the 30 before/.test(md12.replace('(30 days by default)', '')),
+  'a 7-day reading says 7 days in its heading, intro and every window line, and names what a short window cannot hold');
+ok(/## 7 日之間 \(over 7 days\)\n/.test(zh12) && /時段長短由你以 --window 選定/.test(zh12) && /未比較，7 日時段容不下（須跨 14\+ 日方可見）：note-return, quiet。/.test(zh12) && /（之前 7 日）及 [^\n]*（近 7 日）/.test(zh12) && !/30 日/.test(zh12.replace('預設 30 日', '')),
+  'a 7-day reading in 繁中 says 7 日 everywhere (only the default is named as 30)');
+const zhOnly12 = zh12.replace(/`[^`]*`/g, '');
+ok(!SIMP.test(zhOnly12), 'the 7-day 繁中 reading has no Simplified characters or Mainland terms');
+ok(r12.claims.every(c => typeof c.zh === 'string' && c.zh.length > 0), 'every new window line has its 繁中 text');
+// Readings made before step 12 still compare: om:numbers stays whole history, whatever the window.
+ok(JSON.stringify(M.numbersOf(r12)) === JSON.stringify(M.numbersOf(base9)) && JSON.stringify(M.readingNumbers(md12).numbers) === JSON.stringify(M.readingNumbers(md9).numbers),
+  'om:numbers is the same at 7 and at 30 days: the window never reaches the numbers kept for the next reading');
+const prev12 = Object.assign({ file: '/x/2026-12-05-120000-work.md' }, M.readingNumbers(md9));
+const ch12 = M.changeClaims(base9, prev12);
+ok(ch12.claims.length > 3 && ch12.claims.every(c => /^held-/.test(c.id)) && !ch12.compare.prev.problem, 'a reading made at 30 days (as before step 12) compares with one made at 7: every number held (' + ch12.claims.length + ' lines)');
+// --date-order: the owner says how an all-ambiguous chat export writes its dates; contradicting dates fail loudly.
+const amb12 = '01/11/2026, 09:00 - Me Owner: a\n03/11/2026, 10:00 - Me Owner: b\n';
+const dmy12 = M.parseChat(amb12, 'a.txt', { tz: 'UTC' }), mdy12 = M.parseChat(amb12, 'a.txt', { tz: 'UTC', dateOrder: 'mdy' }), told12 = M.parseChat(amb12, 'a.txt', { tz: 'UTC', dateOrder: 'dmy' });
+ok(new Date(dmy12.messages[0].ms).toISOString() === '2026-11-01T09:00:00.000Z' && dmy12.ambiguousDates && !dmy12.dateOrderTold, 'date order: unsaid, an all-ambiguous export is read day-first and flagged (as before)');
+ok(new Date(mdy12.messages[0].ms).toISOString() === '2026-01-11T09:00:00.000Z' && new Date(mdy12.messages[1].ms).toISOString() === '2026-03-11T10:00:00.000Z' && mdy12.ambiguousDates && mdy12.dateOrderTold && mdy12.dateOrder === 'mdy',
+  'date order: --date-order mdy reads 01/11 as 11 January');
+ok(told12.dateOrderTold && told12.messages[0].ms === dmy12.messages[0].ms, 'date order: --date-order dmy reads day-first, and says it was told');
+const mErr = f => { try { f(); return ''; } catch (e) { return e.message; } };
+const e12a = mErr(() => M.parseChat(chatB, 'b.txt', { tz: 'UTC', dateOrder: 'dmy' })), e12b = mErr(() => M.parseChat(chatC, 'c.txt', { tz: 'UTC', dateOrder: 'mdy' }));
+ok(/b\.txt: its dates are written month first \(12\/31\) \(e\.g\. line \d+\), but --date-order dmy says day first/.test(e12a) && /c\.txt: its dates are written day first \(31\/12\) \(e\.g\. line 4\), but --date-order mdy/.test(e12b),
+  'date order: a file whose own dates contradict --date-order fails loudly and names the line: ' + e12a + ' | ' + e12b);
+ok(throws(() => M.parseChat('2026-11-03 21:05 - Me Owner: x', 'y.txt', { tz: 'UTC', dateOrder: 'dmy' })) && throws(() => M.parseChat(amb12, 'a.txt', { tz: 'UTC', dateOrder: 'ymd' })) &&
+  M.parseChat('2026-11-03 21:05 - Me Owner: x', 'y.txt', { tz: 'UTC', dateOrder: 'ymd' }).messages[0].ms === Date.parse('2026-11-03T21:05:00Z') && throws(() => M.parseChat(amb12, 'a.txt', { dateOrder: 'ydm' })),
+  'date order: year-first files need ymd and ymd needs a year first; an unknown order fails');
+const pB12 = M.parseChat(chatB, 'b.txt', { tz: 'UTC', dateOrder: 'mdy' });
+ok(!pB12.dateOrderTold && pB12.messages.length === 25 && pB12.messages[0].ms === M.parseChat(chatB, 'b.txt', { tz: 'UTC' }).messages[0].ms, 'date order: a matching --date-order on an unambiguous file changes nothing');
+// CLI: --window and --date-order end to end; bad values fail before anything is read or written.
+const h12 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-win-')), o12 = path.join(h12, 'out'), cd12 = path.join(h12, 'chats');
+fs.mkdirSync(cd12);
+fs.writeFileSync(path.join(cd12, 'amb.txt'), amb12);
+const cli12 = (args, chatDir) => require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', 'Me Owner', '--tz', 'UTC', '--out', o12, '--answers', path.join(h12, 'a'), '--chat', chatDir || cd12].concat(args),
+  { encoding: 'utf8', env: Object.assign({}, process.env, { HOME: h12, USERPROFILE: h12 }) });
+const count12 = () => fs.existsSync(o12) ? fs.readdirSync(o12).length : 0;
+const run12a = cli12([]);
+ok(run12a.status === 0 && /over 30 days: \d+ moved/.test(run12a.stdout) && /1 chat export\(s\) had only dates like 03\/04: read day-first \(03 = day\); if they are month-first, run again with --date-order mdy/.test(run12a.stderr),
+  'CLI: unsaid, an ambiguous export is read day-first and stderr says how to say otherwise: ' + run12a.stderr.trim());
+const run12b = cli12(['--window', '7', '--date-order', 'mdy']);
+const newest12 = () => { const f = fs.readdirSync(o12).filter(x => /-work\.md$/.test(x)).sort(M.readingOrder); return fs.readFileSync(path.join(o12, f[f.length - 1]), 'utf8'); };
+ok(run12b.status === 0 && /over 7 days: \d+ moved/.test(run12b.stdout) && /## over 7 days\n/.test(newest12()) && /read month first \(12\/31\), as --date-order mdy says/.test(run12b.stderr) && !/read day-first/.test(run12b.stderr) &&
+  /since \S+-work\.md: \d+ moved, \d+ held/.test(run12b.stdout), 'CLI: --window 7 --date-order mdy writes a 7-day window, says the order it was told, and compares with the 30-day reading before: ' + run12b.stdout.trim());
+fs.writeFileSync(path.join(cd12, 'b.txt'), chatB);
+const n12 = count12();
+const bads12 = [['--window', '6'], ['--window', '366'], ['--window', 'abc'], ['--window'], ['--date-order', 'ydm'], ['--date-order'], ['--date-order', 'dmy']].map(a => cli12(a));
+ok(bads12.every(r => r.status !== 0) && /--window must be a whole number of days from 7 to 365 \(got 6\)/.test(bads12[0].stderr) && /--window needs a value/.test(bads12[3].stderr) &&
+  /--date-order must be one of dmy, mdy, ymd/.test(bads12[4].stderr) && /b\.txt: its dates are written month first/.test(bads12[6].stderr) && count12() === n12,
+  'CLI: a bad --window or --date-order, or a file contradicting --date-order, fails loudly and writes nothing: ' + bads12.map(r => r.stderr.trim().split('\n')[0]).join(' | '));
+ok(['--window <days>', '7 to 365', '--date-order', 'dmy', 'mdy', 'ymd', 'contradict'].every(w => M.GUIDE.includes(w)), 'first-run guide explains --window and --date-order');
+fs.rmSync(h12, { recursive: true, force: true });
 
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
