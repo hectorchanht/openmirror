@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* OpenMirror — a private reading of how you work, spend time, learn and love, from the owner's own
- * records: git history (source 1), calendar exports, ICS (source 2), notes and journals (source 3).
+ * records: git history (source 1), calendar exports, ICS (source 2), notes and journals (source 3),
+ * the messages you sent, from your own chat export (source 4).
  *
  * Iron rules (from the founding page; test.js fails if any breaks):
  *  - Consent is the gate: only records authored by the owner are read. Anyone else's
@@ -31,11 +32,18 @@
  * facet counts #topics, returns to a topic, questions asked vs answered; love counts people (never
  * named) and words of care, and how they change. Each line cites note file + line + date.
  *
+ * Messages you sent (step 6): `--chat <file|folder>` reads WhatsApp "Export chat" .txt files. Messages consent rule
+ * (tested in test.js): only lines whose sender is the owner (a --me name / handle / number) pass; everyone else's
+ * messages, names, numbers and media names are dropped and only counted, and a chat is an opaque id. Other people's
+ * timestamps are used inside the gate only, to mark each of the owner's turns as starting or answering a
+ * conversation (and how fast). The love facet reads: when you write, how fast you answer, whom you start with vs only
+ * answer, half against half. Each line cites chat file (names masked) + line + date.
+ *
  * Open to everyone (step 5): one file, no dependencies, no install, no network code. Download it with its
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email> [--me <email>] [--ics <file.ics> ...] [--notes <folder> ...] [--answers <dir>] [<repo> ...]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|folder> ...] [--answers <dir>] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`
  */
 'use strict';
@@ -311,6 +319,100 @@ function ownNote(r, names, drop) {
     tags: Array.from(tags).sort(), careTags: Array.from(careTags).sort(), people: Array.from(people).sort(), questions, care };
 }
 
+// ---- record source: messages you sent (step 6) ---------------------------------
+// First format: WhatsApp "Export chat" (.txt). Any phone makes it with no new account, sign-up or permission
+// (chat → ⋮ / contact name → Export chat → Without media). Raw chats still carry every sender's name and words;
+// ownRecords() is the only place that sees them, and only the owner's timing and counts leave the gate.
+// Android: `31/12/2023, 21:41 - Name: text`  iOS: `[31/12/2023, 9:41:05 PM] Name: text`  (also Y-M-D, 12/24 h).
+const CHAT_HEAD = /^\[?(\d{1,4})[./-](\d{1,2})[./-](\d{1,4}),?\s+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?\s*([AaPp]\.?\s?[Mm]\.?)?\s*(?:\]\s*|[-–]\s+)(.*)$/;
+const CHAT_MEDIA = /^<?\s*(media omitted|image omitted|video omitted|audio omitted|sticker omitted|gif omitted|document omitted|contact card omitted|附件：|已略去媒體|圖片已略去|影片已略去)|\(file attached\)\s*$|^<attached:|^<附件/i;
+const CHAT_GAP = 12 * 36e5; // a turn after 12 h+ of silence starts a conversation; within 12 h it answers or continues
+const BIDI = /[‎‏‪-‮⁦-⁩﻿]/g;
+function chatNorm(s) { return String(s || '').replace(BIDI, '').replace(/[  ]/g, ' ').replace(/^~\s*/, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function chatDigits(s) { const d = String(s || '').replace(/\D/g, ''); return d.length >= 7 ? d : null; }
+function parseChat(text, rel, opts) {
+  opts = opts || {};
+  const tz = opts.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const lines = String(text).split(/\r?\n/), heads = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = CHAT_HEAD.exec(lines[i].replace(BIDI, '').replace(/[  ]/g, ' '));
+    if (m) heads.push({ i, m });
+  }
+  if (!heads.length) throw new Error(rel + ': not a chat export (no "date, time - name: message" lines found)');
+  const ymd = heads.some(h => h.m[1].length === 4);
+  const dayFirst = heads.some(h => +h.m[1] > 12), monthFirst = heads.some(h => +h.m[2] > 12);
+  if (!ymd && dayFirst && monthFirst) throw new Error(rel + ': dates mix day-first and month-first; cannot read them safely');
+  const order = ymd ? 'ymd' : monthFirst ? 'mdy' : 'dmy';
+  const messages = [];
+  let system = 0;
+  heads.forEach((h, k) => {
+    const m = h.m, a = +m[1], b = +m[2], c = +m[3];
+    const y = order === 'ymd' ? a : (c < 100 ? 2000 + c : c), mo = order === 'mdy' ? a : b, d = order === 'ymd' ? c : order === 'mdy' ? b : a;
+    let hr = +m[4];
+    if (m[7]) hr = hr % 12 + (/p/i.test(m[7]) ? 12 : 0);
+    const ms = wallToUtc({ y, mo, d, h: hr, mi: +m[5], s: +(m[6] || 0) }, tz);
+    const end = k + 1 < heads.length ? heads[k + 1].i : lines.length;
+    const rest = m[8], colon = rest.indexOf(': ');
+    if (colon <= 0 || isNaN(ms)) { system++; return; } // "Messages are end-to-end encrypted", "X added Y", …
+    const body = [rest.slice(colon + 2)].concat(lines.slice(h.i + 1, end)).join('\n');
+    messages.push({ line: h.i + 1, ms, sender: rest.slice(0, colon), text: body });
+  });
+  return { source: 'chat', chat: rel, messages, system, ambiguousDates: !ymd && !dayFirst && !monthFirst };
+}
+function chatFiles(p) {
+  const st = fs.statSync(p); // throws if missing: never a silent empty source
+  if (st.isFile()) return [p];
+  const out = [];
+  (function walk(d) {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : 1)) {
+      if (ent.name.startsWith('.')) continue;
+      const q = path.join(d, ent.name);
+      if (ent.isDirectory()) walk(q); else if (ent.isFile() && /\.txt$/i.test(ent.name)) out.push(q);
+    }
+  })(p);
+  if (!out.length) throw new Error('no chat exports (.txt) found in ' + p);
+  return out;
+}
+function readChats(p, opts) {
+  return chatFiles(p).map(f => parseChat(fs.readFileSync(f, 'utf8'), path.basename(f), opts));
+}
+
+// Messages side of the consent gate. Only lines the owner sent pass (sender = a --me name / handle / number,
+// exact after trimming case, spaces and direction marks). Everyone else's messages, names, numbers and media
+// names are dropped and only counted; their timestamps are used inside the gate only, to tell whether each of
+// the owner's turns started a conversation or answered one, and how fast. A chat is an opaque id; its file name
+// is cited with every other sender's name and any phone number masked (`@…`). No message text leaves the gate.
+function ownChat(r, me, drop) {
+  const meNames = new Set(Array.from(me).map(chatNorm)), meDigits = new Set(Array.from(me).map(chatDigits).filter(Boolean));
+  const isMe = s => meNames.has(chatNorm(s)) || !!(chatDigits(s) && meDigits.has(chatDigits(s)));
+  const others = new Set();
+  r.messages.forEach(m => { if (!isMe(m.sender)) others.add(chatNorm(m.sender)); });
+  others.forEach(n => drop.peopleIds.add(personId('chat|' + n)));
+  drop.system += r.system;
+  let label = r.chat.replace(/\+?\d[\d\s()-]{6,}\d/g, '@…');
+  const tokens = new Set();
+  others.forEach(n => { tokens.add(n); n.split(' ').forEach(t => { if (t.length >= 3) tokens.add(t); }); });
+  Array.from(tokens).sort((x, y) => y.length - x.length).forEach(t => { label = label.replace(new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '@…'); });
+  label += '~' + crypto.createHash('sha256').update('chat|' + r.chat).digest('hex').slice(0, 4);
+  const chatId = crypto.createHash('sha256').update('chatid|' + r.chat).digest('hex').slice(0, 12);
+  const out = [];
+  let prev = null; // the message before: whose (owner or not) and when
+  for (const m of r.messages) {
+    const media = CHAT_MEDIA.test(m.text.trim());
+    if (media) drop.media++; // media file names never pass, the owner's included: counted, never named
+    if (!isMe(m.sender)) { drop.messages++; prev = { me: false, ms: m.ms }; continue; }
+    let turn = 'more', replyMins = null;
+    if (!prev || m.ms - prev.ms >= CHAT_GAP) turn = 'start';
+    else if (!prev.me) { turn = 'answer'; replyMins = Math.max(0, Math.round((m.ms - prev.ms) / 6e4)); }
+    const t = media ? '' : m.text;
+    out.push({ source: 'chat', chat: label, chatId, group: others.size > 1, line: m.line, date: new Date(m.ms).toISOString(), turn, replyMins,
+      care: CARE.test(t), words: (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).filter(w => !/\p{Script=Han}/u.test(w)).length + (t.match(/\p{Script=Han}/gu) || []).length });
+    prev = { me: true, ms: m.ms };
+  }
+  if (!out.length) drop.chatsWithoutYou++;
+  return out;
+}
+
 // Consent gate. Returns only the owner's records; others are counted, never kept.
 function ownRecords(records, ownerEmails) {
   const me = new Set((ownerEmails || []).map(e => String(e).toLowerCase()));
@@ -318,6 +420,7 @@ function ownRecords(records, ownerEmails) {
   const own = [], seen = new Set();
   let others = 0, eventsDropped = 0;
   const notesDropped = { passages: 0, emails: 0 };
+  const chatDrop = { chats: 0, messages: 0, media: 0, system: 0, chatsWithoutYou: 0, ambiguous: 0, peopleIds: new Set() };
   const names = new Set(); // every @name in the owner's notes: used only inside the gate, never returned
   records.forEach(r => { if (r.source === 'notes') r.lines.forEach(l => l.text.replace(MENTION, (m, a, n) => { names.add(mentionName(n)); return m; })); });
   for (const r of records) {
@@ -326,6 +429,14 @@ function ownRecords(records, ownerEmails) {
       if (seen.has(key)) continue;
       seen.add(key);
       own.push(ownNote(r, names, notesDropped));
+      continue;
+    }
+    if (r.source === 'chat') {
+      if (seen.has('chat|' + r.chat)) continue;
+      seen.add('chat|' + r.chat);
+      chatDrop.chats++;
+      if (r.ambiguousDates) chatDrop.ambiguous++;
+      own.push(...ownChat(r, me, chatDrop));
       continue;
     }
     if (r.source === 'calendar') {
@@ -348,7 +459,9 @@ function ownRecords(records, ownerEmails) {
   }
   const people = new Set();
   own.forEach(r => r.source === 'notes' && r.people.forEach(x => people.add(x)));
-  return { own, othersDropped: others, eventsDropped, notesDropped: Object.assign(notesDropped, { people: people.size }) };
+  const chatsDropped = chatDrop.chats ? { chats: chatDrop.chats, messages: chatDrop.messages, media: chatDrop.media, system: chatDrop.system,
+    chatsWithoutYou: chatDrop.chatsWithoutYou, ambiguous: chatDrop.ambiguous, people: chatDrop.peopleIds.size } : null;
+  return { own, othersDropped: others, eventsDropped, notesDropped: Object.assign(notesDropped, { people: people.size }), chatsDropped };
 }
 
 // ---- reading ------------------------------------------------------------------
@@ -363,6 +476,7 @@ function localParts(iso, tz) {
 
 function cite(r, line) {
   if (r.source === 'notes') return { note: r.note, line: line || r.line, date: r.date };
+  if (r.source === 'chat') return { chat: r.chat, line: r.line, date: r.date };
   return r.source === 'calendar' ? { cal: r.cal, uid: r.uid, date: r.date } : { repo: r.repo, sha: r.sha.slice(0, 12), date: r.date }; }
 function sample(rs, n) { // spread samples across the range, not just the newest
   if (rs.length <= n) return rs.map(r => cite(r));
@@ -380,12 +494,14 @@ function read(own, opts) {
   const commits = own.filter(r => !r.source).sort(byDate);
   const events = own.filter(r => r.source === 'calendar').sort(byDate);
   const notes = own.filter(r => r.source === 'notes' && r.words > 0).sort(byDate);
+  const sent = own.filter(r => r.source === 'chat').sort(byDate);
   const claims = [];
   if (commits.length) gitClaims(commits, tz, now, claims);
   if (events.length) timeClaims(events, tz, claims);
   if (commits.length && events.length) crossClaims(commits, events, claims);
   if (notes.length) { learnClaims(notes, claims); loveClaims(notes, claims); }
-  return { tz, records: own.length, commits: commits.length, events: events.length, notes: notes.length, claims, generated: now.toISOString() };
+  if (sent.length) messageClaims(sent, tz, claims);
+  return { tz, records: own.length, commits: commits.length, events: events.length, notes: notes.length, messages: sent.length, claims, generated: now.toISOString() };
 }
 
 function gitClaims(rs, tz, now, claims) {
@@ -606,6 +722,56 @@ function loveClaims(ns, claims) {
     restsOn: ['people'], evidence: claims.find(c => c.id === 'people').evidence.slice(0, 2) });
 }
 
+// love, from the messages you sent (step 6): when you write to people, how fast you answer, whom you start
+// conversations with vs only answer (chats as opaque counts), and how that changes half against half.
+function median(xs) { if (!xs.length) return null; const s = xs.slice().sort((a, b) => a - b), k = Math.floor(s.length / 2); return s.length % 2 ? s[k] : Math.round((s[k - 1] + s[k]) / 2); }
+function mins(m) { return m === null ? 'n/a' : m < 60 ? m + ' min' : (Math.round(m / 6) / 10) + ' h'; }
+function messageClaims(ms, tz, claims) {
+  const L = ms.map(r => Object.assign({ at: localParts(r.date, tz) }, r));
+  const pad = h => String(h).padStart(2, '0') + ':00';
+  const byHour = new Array(24).fill(0);
+  L.forEach(r => byHour[r.at.hour]++);
+  let best = 0, bestStart = 0;
+  for (let h = 0; h < 24; h++) { const s = byHour[h] + byHour[(h + 1) % 24] + byHour[(h + 2) % 24]; if (s > best) { best = s; bestStart = h; } }
+  const late = L.filter(r => r.at.hour < 5);
+  claims.push({ id: 'msg-when', facet: 'love', kind: 'observation',
+    text: 'Across ' + L.length + ' messages you sent (' + span(L) + '), ' + pct(best, L.length) + '% went out between ' + pad(bestStart) + ' and ' + pad((bestStart + 3) % 24) + ' (' + tz + '); ' + pct(late.length, L.length) + '% between 00:00 and 05:00.',
+    evidence: sample(L.filter(r => ((r.at.hour - bestStart + 24) % 24) < 3), 3) });
+  const answers = L.filter(r => r.turn === 'answer'), starts = L.filter(r => r.turn === 'start');
+  if (answers.length) {
+    const fast = answers.filter(r => r.replyMins < 60);
+    claims.push({ id: 'msg-reply', facet: 'love', kind: 'observation',
+      text: 'When someone wrote and you answered, you answered within an hour ' + fast.length + ' of ' + answers.length + ' times (' + pct(fast.length, answers.length) + '%); your median answer took ' + mins(median(answers.map(r => r.replyMins))) + '.',
+      evidence: sample(answers, 3) });
+  }
+  const chats = {};
+  L.forEach(r => { const c = chats[r.chatId] = chats[r.chatId] || { start: 0, answer: 0 }; if (r.turn === 'start') c.start++; if (r.turn === 'answer') c.answer++; });
+  const ids = Object.keys(chats), started = ids.filter(id => chats[id].start), onlyAnswered = ids.filter(id => !chats[id].start && chats[id].answer);
+  claims.push({ id: 'msg-start', facet: 'love', kind: 'observation',
+    text: 'You started ' + starts.length + ' conversation' + (starts.length === 1 ? '' : 's') + ' and answered ' + answers.length + ' times. Of ' + ids.length + ' chat' + (ids.length === 1 ? '' : 's') + ' (one person or one group each, never named), you started at least once in ' + started.length + ' and only ever answered in ' + onlyAnswered.length + '. (A conversation starts after 12 h of silence.)',
+    evidence: sample(starts.length ? starts : L, 3) });
+  let half = null;
+  if (L.length >= 2) {
+    const mid = (Date.parse(L[0].date) + Date.parse(L[L.length - 1].date)) / 2;
+    const h1 = L.filter(r => Date.parse(r.date) <= mid), h2 = L.filter(r => Date.parse(r.date) > mid);
+    const a1 = h1.filter(r => r.turn === 'answer').map(r => r.replyMins), a2 = h2.filter(r => r.turn === 'answer').map(r => r.replyMins);
+    half = { a1, a2, m1: median(a1), m2: median(a2) };
+    claims.push({ id: 'msg-arc', facet: 'love', kind: 'observation',
+      text: 'Across ' + span(L) + ', the first half holds ' + h1.length + ' messages you sent (' + h1.filter(r => r.turn === 'start').length + ' conversations started, median answer ' + mins(half.m1) + ') and the second half ' + h2.length + ' (' + h2.filter(r => r.turn === 'start').length + ' started, median answer ' + mins(half.m2) + ').',
+      evidence: [cite(L[0]), cite(L[L.length - 1])] });
+  }
+  const cared = L.filter(r => r.care);
+  if (cared.length) claims.push({ id: 'msg-care', facet: 'love', kind: 'observation',
+    text: cared.length + ' of your ' + L.length + ' messages carry words of care (love, miss, thanks, worry, pride); they went to ' + new Set(cared.map(r => r.chatId)).size + ' of ' + ids.length + ' chats.',
+    evidence: sample(cared, 3) });
+  if (half && half.a1.length >= 5 && half.a2.length >= 5 && half.m2 >= 30 && half.m2 >= 2 * half.m1) claims.push({ id: 'i-msg-slower', facet: 'love', kind: 'interpretation',
+    text: 'You answer people more slowly than before (median ' + mins(half.m1) + ' → ' + mins(half.m2) + '). Worth asking whether answering got heavier, or whether you are choosing where your attention goes.',
+    restsOn: ['msg-arc', 'msg-reply'], evidence: claims.find(c => c.id === 'msg-arc').evidence.slice(0, 2) });
+  if (ids.length >= 3 && onlyAnswered.length / ids.length >= 0.5) claims.push({ id: 'i-msg-wait', facet: 'love', kind: 'interpretation',
+    text: 'In most of your chats the other side starts and you answer. Worth asking whom you would write to first, if it were easy.',
+    restsOn: ['msg-start'], evidence: claims.find(c => c.id === 'msg-start').evidence.slice(0, 2) });
+}
+
 // Problems with one claim; empty list = claim may be shown.
 function claimProblems(c, all) {
   const p = [];
@@ -619,7 +785,8 @@ function claimProblems(c, all) {
     const git = e && /^[0-9a-f]{7,40}$/.test(e.sha || '') && e.repo;
     const cal = e && typeof e.uid === 'string' && e.uid && typeof e.cal === 'string' && e.cal;
     const note = e && typeof e.note === 'string' && e.note && Number.isInteger(e.line) && e.line >= 1;
-    if (!(git || cal || note) || isNaN(Date.parse(e && e.date))) p.push('evidence ' + i + ' needs repo+sha, cal+uid or note+line, and a date');
+    const chat = e && typeof e.chat === 'string' && e.chat && Number.isInteger(e.line) && e.line >= 1;
+    if (!(git || cal || note || chat) || isNaN(Date.parse(e && e.date))) p.push('evidence ' + i + ' needs repo+sha, cal+uid, note+line or chat+line, and a date');
   });
   if (c.kind === 'interpretation') {
     if (!Array.isArray(c.restsOn) || !c.restsOn.length) p.push('interpretation must name the observations it rests on');
@@ -636,16 +803,19 @@ function render(reading, meta) {
   const commits = reading.commits === undefined ? reading.records : reading.commits, events = reading.events || 0;
   const src = [];
   const notes = reading.notes || 0, nd = meta.notesDropped;
-  if (commits || (!events && !notes)) src.push('your own git commits (' + commits + ' records' +
+  if (commits || (!events && !notes && !reading.messages)) src.push('your own git commits (' + commits + ' records' +
     (meta.othersDropped ? '; ' + meta.othersDropped + ' commits by other people were dropped at the consent gate' : '') + ')');
   if (events || meta.eventsDropped) src.push('your own calendar events (' + events + ' records' +
     (meta.eventsDropped ? '; ' + meta.eventsDropped + ' events you did not organise or accept were dropped at the consent gate' : '') + ')');
+  const msgs = reading.messages || 0, cd = meta.chatsDropped;
+  if (msgs) src.push('the messages you sent (' + msgs + ' messages from ' + (cd ? cd.chats : '?') + ' chat export' + (cd && cd.chats === 1 ? '' : 's') +
+    (cd ? '; at the consent gate ' + cd.messages + ' messages by other people, ' + cd.media + ' media names and ' + cd.system + ' system lines were dropped, and ' + cd.people + ' people were counted, never named' : '') + ')');
   if (notes) src.push('your own notes (' + notes + ' entries, read in the folder you named' +
     (nd ? '; at the consent gate ' + nd.passages + ' quoted or pasted passages and ' + nd.emails + ' email addresses were dropped, and ' + nd.people + ' people were counted, never named' : '') + ')');
   const lines = ['# OpenMirror reading — how you work, spend time, learn and love', '',
     'Private. This file exists only on your machine. Sources: ' + src.join(' and ') + '.',
     'Timezone: ' + reading.tz + '. Generated ' + reading.generated + '.', '',
-    'Every line cites the records it rests on (commit id, calendar event uid, or note file and line, with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
+    'Every line cites the records it rests on (commit id, calendar event uid, note file and line, or chat file and line, with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
   const fb = reading.feedback;
   lines.push('Answer back: under any line tick `[x] true` or `[x] not-me` (leave both blank to skip), then run `node mirror.js answer <this file>`. Answers stay on this machine in ~/.openmirror/answers; they are never sent anywhere.');
   lines.push(fb && fb.stored ? 'Your earlier answers: ' + fb.stored + ' stored; ' + fb.judged + ' line' + (fb.judged === 1 ? '' : 's') + ' here already judged; ' +
@@ -653,7 +823,7 @@ function render(reading, meta) {
   const line = c => {
     const out = ['- **' + (c.kind === 'interpretation' ? 'Interpretation' : 'Observation') + ':** ' + (c.confirmed ? '**You confirmed this kind of reading before.** ' : '') + c.text +
       (c.restsOn ? ' _(rests on: ' + c.restsOn.join(', ') + ')_' : ''),
-      '  - evidence: ' + c.evidence.map(e => (e.note ? 'note:' + e.note + ':' + e.line : e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
+      '  - evidence: ' + c.evidence.map(e => (e.note ? 'note:' + e.note + ':' + e.line : e.chat ? 'chat:' + e.chat + ':' + e.line : e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
     if (c.adjust) out.push('  - mirror: ' + c.adjust);
     if (c.judged) out.push('  - you answered ' + c.judged.answer + ' on ' + c.judged.date + ' (same line, same evidence)');
     const box = a => '[' + (c.judged && c.judged.answer === a ? 'x' : ' ') + '] ' + a;
@@ -675,7 +845,7 @@ function render(reading, meta) {
     lines.push('');
   }
   if (reading.claims.some(c => c.facet === 'learn' || c.facet === 'love')) lines.push('## bridges', '',
-    'OpenAcademy (how you learn) can start from your learn lines; OpenLove (how you love) from your love lines. A bridge is a hand-off you make yourself: copy a section across if you choose. The mirror sends nothing, and your notes are never copied to any server.', '');
+    'OpenAcademy (how you learn) can start from your learn lines; OpenLove (how you love) from your love lines. A bridge is a hand-off you make yourself: copy a section across if you choose. The mirror sends nothing, and your notes and messages are never copied to any server.', '');
   return lines.join('\n');
 }
 
@@ -701,7 +871,7 @@ function safeAnswersDir(dir) { return safeOutDir(dir || path.join(os.homedir(), 
 // ~/.openmirror/answers/answers.json (mode 600, refused inside git trees, never sent anywhere).
 // Stable identity of one claim: its id + facet + the exact evidence it cites.
 function claimKey(c) {
-  const ev = c.evidence.map(e => e.note ? 'note:' + e.note + ':' + e.line + '@' + e.date : e.uid ? 'cal:' + e.cal + '#' + e.uid + '@' + e.date : e.repo + '@' + e.sha).sort().join(',');
+  const ev = c.evidence.map(e => e.note ? 'note:' + e.note + ':' + e.line + '@' + e.date : e.chat ? 'chat:' + e.chat + ':' + e.line + '@' + e.date : e.uid ? 'cal:' + e.cal + '#' + e.uid + '@' + e.date : e.repo + '@' + e.sha).sort().join(',');
   return crypto.createHash('sha256').update(c.id + '|' + c.facet + '|' + ev).digest('hex').slice(0, 16);
 }
 function answersFile(dir) { return path.join(dir, 'answers.json'); }
@@ -796,15 +966,17 @@ function answerMain(argv) {
 const GUIDE = [
   'OpenMirror: a private reading of you, from your own records. Nothing leaves this machine.',
   '',
-  '  node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [<repo> ...]',
+  '  node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt>] [<repo> ...]',
   '',
   'Sources (name at least one; only records that are yours pass the consent gate):',
   '  <repo> ...          a git repository: your own commits (author email = --me)',
   '  --ics <file.ics>    a calendar export: events you organised, accepted, or wrote for yourself',
   '  --notes <folder>    your notes or journals (.md .markdown .txt): counts, #tags, file + line only',
+  '  --chat <file|dir>   a WhatsApp "Export chat" .txt (or a folder of them): only messages you sent;',
+  '                      add --me with your name exactly as the export shows it (or your number)',
   '',
   'Options:',
-  '  --me <email>        who you are (repeatable). Required: the mirror reads only your records',
+  '  --me <who>          who you are: email, or your name / number in a chat export (repeatable). Required',
   "  --tz <zone>         your timezone, e.g. Asia/Hong_Kong (default: this machine's)",
   '  --out <dir>         where the reading goes (default: ~/.openmirror/readings, file mode 600)',
   '  --answers <dir>     where your answers live (default: ~/.openmirror/answers)',
@@ -814,12 +986,12 @@ const GUIDE = [
   '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
-const VALUE_FLAGS = ['--me', '--ics', '--notes', '--out', '--tz', '--answers'];
+const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--out', '--tz', '--answers'];
 
 function main(argv) {
   if (!argv.length || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') { console.log(GUIDE); return null; }
   if (argv[0] === 'answer') return answerMain(argv.slice(1));
-  const me = [], repos = [], cals = [], notes = [];
+  const me = [], repos = [], cals = [], notes = [], chats = [];
   let out = null, tz = null, adir = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -827,6 +999,7 @@ function main(argv) {
     if (a === '--me') me.push(argv[++i]);
     else if (a === '--ics') cals.push(argv[++i]);
     else if (a === '--notes') notes.push(argv[++i]);
+    else if (a === '--chat') chats.push(argv[++i]);
     else if (a === '--out') out = argv[++i];
     else if (a === '--tz') tz = argv[++i];
     else if (a === '--answers') adir = argv[++i];
@@ -835,7 +1008,7 @@ function main(argv) {
   }
   // Consent gate first: without --me nothing is opened, not even the sources named.
   if (!me.length) throw new Error('consent gate: name yourself with --me <email>; the mirror reads only your own records. Run `node mirror.js` with no arguments for the guide.');
-  if (!repos.length && !cals.length && !notes.length) throw new Error('name at least one source (a git repo, --ics <file>, or --notes <folder>).\n\n' + GUIDE);
+  if (!repos.length && !cals.length && !notes.length && !chats.length) throw new Error('name at least one source (a git repo, --ics <file>, --notes <folder>, or --chat <export.txt>).\n\n' + GUIDE);
   const dir = safeOutDir(out);
   const all = [];
   for (const r of repos) { try { all.push(...gitLog(r)); } catch (e) { console.error('skip ' + r + ': not a git repo'); } }
@@ -845,18 +1018,25 @@ function main(argv) {
     if (stats.unexpanded) console.error(f + ': ' + stats.unexpanded + ' repeating event(s) with a rule other than daily/weekly counted once');
   }
   for (const d of notes) all.push(...readNotes(d, { tz })); // throws on a missing or empty folder
-  const { own, othersDropped, eventsDropped, notesDropped } = ownRecords(all, me);
+  for (const c of chats) all.push(...readChats(c, { tz })); // throws on a missing file, an empty folder, or a file that is not a chat export
+  const { own, othersDropped, eventsDropped, notesDropped, chatsDropped } = ownRecords(all, me);
+  if (chats.length) {
+    // No silent breakage: chats named but no line is yours means --me does not match how the export names you.
+    if (!own.some(r => r.source === 'chat')) throw new Error('none of the messages in the chat export(s) is yours: pass --me with your name exactly as the export shows it (or your phone number). Nothing was written.');
+    if (chatsDropped.chatsWithoutYou) console.error(chatsDropped.chatsWithoutYou + ' chat export(s) had no message from --me and gave nothing to the reading');
+    if (chatsDropped.ambiguous) console.error(chatsDropped.ambiguous + ' chat export(s) had only dates like 03/04: read day-first (03 = day)');
+  }
   const reading = learn(read(own, { tz }), loadAnswers(safeAnswersDir(adir)));
   const bad = reading.claims.map(c => claimProblems(c, reading.claims)).filter(p => p.length);
   if (bad.length) throw new Error('reading broke its own rules: ' + JSON.stringify(bad));
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, reading.generated.slice(0, 10) + '-work.md');
-  fs.writeFileSync(file, render(reading, { othersDropped, eventsDropped, notesDropped }), { mode: 0o600 });
+  fs.writeFileSync(file, render(reading, { othersDropped, eventsDropped, notesDropped, chatsDropped }), { mode: 0o600 });
   console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records): ' + file);
   return file;
 }
 
-module.exports = { main, GUIDE, parseNotes, readNotes, noteFiles, ownNote, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { main, GUIDE, parseNotes, readNotes, noteFiles, ownNote, parseChat, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }

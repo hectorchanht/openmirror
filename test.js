@@ -323,6 +323,132 @@ catch (e) { nRefused = /refusing/.test(String(e.stderr)); }
 ok(nRefused, 'CLI refuses to write a notes reading inside a git repo');
 fs.rmSync(nTmp, { recursive: true, force: true });
 
+// --- step 6: the messages you sent (WhatsApp "Export chat" .txt) -------------------------------------
+// Messages consent rule: only lines the owner sent pass; everyone else's messages, names, numbers and media
+// names are dropped and only counted; a chat is an opaque id; no message text leaves the gate.
+const OWNER = 'Me Owner';
+const LRM = '‎', NNBSP = ' ';
+const chatA = [ // Android, day-first, 24 h, only ambiguous dates (01/11, 03/11): read day-first, flagged
+  '01/11/2026, 09:00 - Messages and calls are end-to-end encrypted. No one outside of this chat, not even WhatsApp, can read or listen to them. Tap to learn more.',
+  '01/11/2026, 09:00 - Me Owner: morning! I miss you',
+  '01/11/2026, 09:01 - Me Owner: <Media omitted>',
+  '01/11/2026, 09:31 - Alice Wong: SECRET-ALICE fine, call me on +852 9123 4567',
+  '01/11/2026, 10:01 - Me Owner: great',
+  'second line PRIVATE-SENTENCE-OWNER',
+  '03/11/2026, 08:00 - Me Owner: thanks for yesterday',
+  '03/11/2026, 08:05 - Alice Wong: IMG-20261103-WA0001.jpg (file attached)',
+].join('\n') + '\n';
+const bLines = [LRM + '[10/1/26, 9:59:00' + NNBSP + 'AM] Bob Chan: ' + LRM + 'image omitted'];
+for (let d = 1; d <= 6; d++) bLines.push('[10/' + d + '/26, 10:00:00' + NNBSP + 'AM] Bob Chan: PRIVATE-BOB question ' + d, LRM + '[10/' + d + '/26, 10:05:00' + NNBSP + 'AM] Me Owner: answer ' + d);
+for (let d = 20; d <= 25; d++) bLines.push('[11/' + d + '/26, 10:00:00' + NNBSP + 'AM] Bob Chan: PRIVATE-BOB again ' + d, '[11/' + d + '/26, 12:00:00' + NNBSP + 'PM] Me Owner: late answer ' + d);
+const chatB = bLines.join('\r\n') + '\r\n'; // iOS, month-first (11/20 proves it), 12 h with narrow no-break space, CRLF
+const chatC = [ // Android group
+  '10/11/2026, 19:00 - Carol Lee added +852 9876 5432',
+  '10/11/2026, 20:00 - Carol Lee: SECRET-CAROL dinner?',
+  '10/11/2026, 20:20 - Me Owner: yes',
+  '13/11/2026, 20:00 - +852 9876 5432: SECRET-PHONE hello all',
+  '13/11/2026, 20:20 - Me Owner: hi',
+].join('\n') + '\n';
+const chatD = ['15/11/2026, 21:00 - +852 6111 2222: SECRET-NUMBER who is this', '15/11/2026, 21:20 - Me Owner: it is me'].join('\n') + '\n';
+const CHAT_SECRETS = ['alice', 'wong', 'bob', 'carol', 'SECRET-', 'PRIVATE-', '9123', '9876', '6111', 'IMG-2026', 'image omitted', 'Media omitted', 'miss you', 'thanks for yesterday'];
+const cTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-chat-'));
+const cDir = path.join(cTmp, 'chats');
+fs.mkdirSync(path.join(cDir, 'old'), { recursive: true });
+const chatFilesW = { 'WhatsApp Chat with Alice Wong.txt': chatA, 'WhatsApp Chat with Bob Chan.txt': chatB, 'Family.txt': chatC };
+for (const f of Object.keys(chatFilesW)) fs.writeFileSync(path.join(cDir, f), chatFilesW[f]);
+fs.writeFileSync(path.join(cDir, 'old', 'WhatsApp Chat with +852 6111 2222.txt'), chatD);
+fs.writeFileSync(path.join(cDir, 'photo.jpg'), 'not a chat');
+fs.mkdirSync(path.join(cDir, '.hidden'));
+fs.writeFileSync(path.join(cDir, '.hidden', 'x.txt'), '01/11/2026, 09:00 - Me Owner: hidden');
+const rawChats = M.readChats(cDir, { tz: 'Asia/Hong_Kong' });
+ok(rawChats.length === 4 && rawChats.every(r => r.source === 'chat'), 'chat: a folder reads every .txt export (nested too), skips hidden folders and other files (' + rawChats.length + ')');
+const pA = rawChats.find(r => /Alice/.test(r.chat)), pB = rawChats.find(r => /Bob/.test(r.chat));
+ok(pA.messages.length === 6 && pA.system === 1, 'chat: system lines (no "name: ") are not messages (' + pA.messages.length + ' messages, ' + pA.system + ' system)');
+ok(pA.messages[0].ms === Date.parse('2026-11-01T01:00:00Z'), 'chat: a wall-clock time is read in the owner\'s timezone (09:00 Hong Kong = 01:00Z)');
+ok(/second line/.test(pA.messages[3].text) && pA.messages[3].line === 5, 'chat: a message running over several lines stays one message, cited at its first line');
+ok(pA.ambiguousDates === true && pB.ambiguousDates === false, 'chat: an export with only dates like 01/11 is flagged ambiguous (read day-first)');
+ok(pB.messages.length === 25 && new Date(pB.messages[2].ms).toISOString() === '2026-10-01T02:05:00.000Z' && new Date(pB.messages[pB.messages.length - 1].ms).toISOString() === '2026-11-25T04:00:00.000Z',
+  'chat: iOS brackets, direction marks, month-first dates, 12 PM read as noon');
+ok(M.parseChat('[1/13/26, 12:30:00 AM] Me Owner: x', 'a.txt', { tz: 'UTC' }).messages[0].ms === Date.parse('2026-01-13T00:30:00Z'), 'chat: 12 AM reads as 00:xx');
+ok(M.parseChat('2026-11-03 21:05 - Me Owner: x', 'a.txt', { tz: 'UTC' }).messages[0].ms === Date.parse('2026-11-03T21:05:00Z'), 'chat: year-first dates read');
+ok(throws(() => M.parseChat('13/01/2026, 10:00 - A: x\n01/13/2026, 10:00 - A: y', 'mix.txt', { tz: 'UTC' })), 'chat: day-first and month-first dates mixed in one file fail loudly (never guessed)');
+ok(throws(() => M.parseChat('just some text\nno messages here', 'n.txt', {})), 'chat: a file that is not a chat export fails loudly');
+ok(throws(() => M.readChats(path.join(cTmp, 'missing.txt'))) && throws(() => { const e = path.join(cTmp, 'empty'); fs.mkdirSync(e); M.readChats(e); }), 'chat: a missing file or a folder with no exports fails loudly');
+// the gate
+const cg = M.ownRecords(rawChats, [ME, OWNER.toLowerCase()]);
+const cOwn = cg.own.filter(r => r.source === 'chat');
+const cgJson = JSON.stringify(cg);
+ok(cOwn.length === 19, 'messages gate: only the owner\'s lines pass (' + cOwn.length + ' of 37)');
+ok(CHAT_SECRETS.every(s => !cgJson.toLowerCase().includes(s.toLowerCase())), 'messages gate: no other person\'s name, number, words or media name, and no sentence of the owner\'s, passes');
+ok(cOwn.every(r => r.text === undefined && r.sender === undefined && r.messages === undefined), 'messages gate: no message text or sender leaves the gate');
+const cd = cg.chatsDropped;
+ok(cd && cd.chats === 4 && cd.messages === 18 && cd.media === 3 && cd.system === 2 && cd.people === 5 && cd.ambiguous === 1,
+  'messages gate: other people\'s messages, media names, system lines and people counted (' + JSON.stringify(cd) + ')');
+ok(cOwn.every(r => /~[0-9a-f]{4}$/.test(r.chat)) && cOwn.some(r => /^WhatsApp Chat with @…\.txt~/.test(r.chat)) && cOwn.some(r => /^Family\.txt~/.test(r.chat)),
+  'messages gate: a chat file name is cited with every other sender\'s name and any number masked: ' + Array.from(new Set(cOwn.map(r => r.chat))).join(' | '));
+ok(new Set(cOwn.map(r => r.chat)).size === 4, 'messages gate: two masked chats never share a citation label');
+const aOwn = cOwn.filter(r => r.line <= 7 && /WhatsApp Chat with @…/.test(r.chat) && !r.group && r.date.startsWith('2026-11-0'));
+ok(aOwn.map(r => r.turn).join() === 'start,more,answer,start' && aOwn[2].replyMins === 30, 'turns: first line starts, own follow-up continues, answer after their message (30 min), 12 h+ silence starts again: ' + aOwn.map(r => r.turn + (r.replyMins !== null ? ':' + r.replyMins : '')).join());
+ok(cOwn.filter(r => r.group).length === 2, 'a chat with two or more other senders is a group');
+ok(aOwn[1].words === 0 && !aOwn[1].care && aOwn[0].words === 4 && aOwn[0].care, 'your own media line counts as no words; a sent line counts its words and care');
+ok(M.ownRecords(rawChats.concat(rawChats), [OWNER]).own.length === cOwn.length, 'chat: the same export named twice counts once');
+ok(throws(() => M.ownRecords(rawChats, [])), 'messages gate: still refuses without a named owner');
+ok(M.ownRecords(rawChats, [ME]).own.length === 0 && M.ownRecords(rawChats, [ME]).chatsDropped.chatsWithoutYou === 4, 'messages gate: an email alone matches no chat sender: nothing passes, and it is counted');
+ok(M.ownRecords(rawChats, ['me']).own.length === 0 && M.ownRecords(rawChats, ['owner']).own.length === 0, 'messages gate: a partial name never matches (exact sender only)');
+const phoneChat = M.parseChat('01/11/2026, 09:00 - +852 6000 1111: mine\n01/11/2026, 09:05 - Dee: theirs', 'p.txt', { tz: 'UTC' });
+ok(M.ownRecords([phoneChat], ['85260001111']).own.length === 1, 'messages gate: --me may be your own phone number (digits compared)');
+ok(M.ownRecords([M.parseChat('01/11/2026, 09:00 - ~' + NNBSP + 'Me Owner: x', 't.txt', { tz: 'UTC' })], [OWNER]).own.length === 1, 'messages gate: WhatsApp\'s "~ name" prefix and odd spaces are trimmed before matching');
+// the reading
+const cr = M.read(cOwn, { tz: 'Asia/Hong_Kong', now: NOW });
+cr.claims.forEach(c => { const p = M.claimProblems(c, cr.claims); ok(p.length === 0, 'message claim ' + c.id + ' valid: ' + p.join('; ')); });
+ok(['msg-when', 'msg-reply', 'msg-start', 'msg-arc', 'msg-care'].every(id => cr.claims.some(c => c.id === id && c.facet === 'love')), 'love facet reads messages: when, how fast you answer, start vs answer, half against half, care');
+ok(/you answered within an hour 10 of 16 times \(63%\); your median answer took 20 min/.test(cr.claims.find(c => c.id === 'msg-reply').text), 'reply speed counted: ' + cr.claims.find(c => c.id === 'msg-reply').text);
+ok(/You started 2 conversations and answered 16 times\. Of 4 chats[^.]*started at least once in 1 and only ever answered in 3/.test(cr.claims.find(c => c.id === 'msg-start').text), 'start vs answer counted per chat, never named: ' + cr.claims.find(c => c.id === 'msg-start').text);
+ok(/first half holds 6 messages you sent \(0 conversations started, median answer 5 min\) and the second half 13 \(2 started, median answer 2 h\)/.test(cr.claims.find(c => c.id === 'msg-arc').text), 'half against half: ' + cr.claims.find(c => c.id === 'msg-arc').text);
+ok(/^2 of your 19 messages carry words of care[^;]*; they went to 1 of 4 chats/.test(cr.claims.find(c => c.id === 'msg-care').text), 'care in your own messages counted');
+ok(cr.claims.some(c => c.id === 'i-msg-slower' && c.restsOn.join() === 'msg-arc,msg-reply') && cr.claims.some(c => c.id === 'i-msg-wait' && c.restsOn[0] === 'msg-start'), 'message interpretations fire past their thresholds and name what they rest on');
+ok(cr.claims.filter(c => c.kind === 'interpretation').every(c => /Worth asking/.test(c.text)), 'message interpretations are phrased as questions');
+const crFew = M.read(cOwn.filter(r => r.date > '2026-11'), { tz: 'Asia/Hong_Kong', now: NOW });
+ok(!crFew.claims.some(c => c.id === 'i-msg-slower'), 'below threshold (fewer than 5 answers in a half): no slower-answer interpretation');
+// every chat citation points at a line the owner sent, in the file it names
+const byLabel = {};
+for (const r of rawChats) { const own1 = M.ownRecords([r], [OWNER]).own; if (own1[0]) byLabel[own1[0].chat] = r; }
+const srcLines = {};
+for (const f of [...Object.keys(chatFilesW), path.join('old', 'WhatsApp Chat with +852 6111 2222.txt')]) srcLines[path.basename(f)] = fs.readFileSync(path.join(cDir, f), 'utf8').split(/\r?\n/);
+ok(cr.claims.every(c => c.evidence.every(e => { if (!e.chat) return true; const r = byLabel[e.chat]; const l = r && srcLines[r.chat][e.line - 1]; return l && /\] Me Owner: | - Me Owner: /.test(l.replace(/[‎ ]/g, ' ')) && !isNaN(Date.parse(e.date)); })),
+  'chat citations are valid: each names a chat file and a line the owner sent, with a date');
+ok(M.claimProblems(Object.assign({}, obs, { evidence: [{ chat: 'c.txt~abcd', line: 3, date: '2026-01-01T00:00:00Z' }] }), []).length === 0 &&
+  M.claimProblems(Object.assign({}, obs, { evidence: [{ chat: 'c.txt~abcd', date: '2026-01-01T00:00:00Z' }] }), []).length > 0, 'chat evidence needs file + line + date');
+// merged with every other source, rendered, feedback works
+const all4 = M.ownRecords(recs.concat(parsed.records, rawNotes, rawChats), [ME, OWNER]);
+const r6 = M.read(all4.own, { tz: 'Asia/Hong_Kong', now: NOW });
+const l6 = M.learn(r6, []);
+const md6 = M.render(l6, { othersDropped: all4.othersDropped, eventsDropped: all4.eventsDropped, notesDropped: all4.notesDropped, chatsDropped: all4.chatsDropped });
+ok(['rhythm', 'time', 'learn', 'love'].every(f => r6.claims.some(c => c.facet === f)) && r6.messages === 19, 'one reading holds git, calendar, notes and messages');
+ok(/the messages you sent \(19 messages from 4 chat exports; at the consent gate 18 messages by other people, 3 media names and 2 system lines were dropped, and 5 people were counted, never named\)/.test(md6), 'rendered reading states the messages consent gate with its counts');
+ok(/chat:WhatsApp Chat with @…\.txt~[0-9a-f]{4}:\d+ 2026-1\d-\d\d/.test(md6), 'rendered reading cites chat file:line and date');
+ok(!new RegExp(CHAT_SECRETS.join('|'), 'i').test(md6.replace(/@…/g, '')), 'rendered reading: nobody else in it, and none of your sentences');
+ok((md6.match(/your answer: \[ \] true · \[ \] not-me <!-- om:claim /g) || []).length === l6.claims.length, 'step 3 kept: every message line has answer boxes');
+const st6 = M.mergeAnswers([], M.parseAnswers(tick(tick(md6, 'msg-when', 'not-me'), 'i-msg-wait', 'true')).answers, '2026-12-07T00:00:00Z').store;
+const l6b = M.learn(r6, st6.concat([{ key: 'cdcdcdcdcdcdcdcd', id: 'msg-when', facet: 'love', kind: 'observation', answer: 'not-me', date: '2026-12-08' }]));
+ok(l6b.claims.find(c => c.id === 'msg-when').held && l6b.claims.find(c => c.id === 'i-msg-wait').confirmed, 'step 3 learns from true / not-me on message lines');
+ok(M.learn(r6, []).claims.map(c => c.key).join() === M.learn(M.read(M.ownRecords(recs.concat(parsed.records, rawNotes, M.readChats(cDir, { tz: 'Asia/Hong_Kong' })), [ME, OWNER]).own, { tz: 'Asia/Hong_Kong', now: NOW }), []).claims.map(c => c.key).join(), 'message claim keys stable across readings');
+// end to end
+const cOut = path.join(cTmp, 'out');
+const cRun = execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', OWNER, '--tz', 'Asia/Hong_Kong', '--out', cOut, '--answers', path.join(cTmp, 'ans'), '--chat', cDir], { encoding: 'utf8', stdio: 'pipe' });
+const cf = fs.readdirSync(cOut);
+const cBody = cf.length === 1 ? fs.readFileSync(path.join(cOut, cf[0]), 'utf8') : '';
+ok(/## love/.test(cBody) && /chat:/.test(cBody) && !new RegExp(CHAT_SECRETS.join('|'), 'i').test(cBody.replace(/@…/g, '')), 'end-to-end: --chat reading has the love lines, nobody else in it: ' + cRun.trim());
+ok(cf.length === 1 && (fs.statSync(path.join(cOut, cf[0])).mode & 0o077) === 0, 'end-to-end: messages reading is owner-only');
+let cErr = '';
+try { execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--out', path.join(cTmp, 'none'), '--answers', path.join(cTmp, 'ans'), '--chat', cDir], { stdio: 'pipe' }); } catch (e) { cErr = String(e.stderr); }
+ok(/none of the messages in the chat export\(s\) is yours/.test(cErr) && !fs.existsSync(path.join(cTmp, 'none')) && !/alice|bob|carol/i.test(cErr), 'CLI: --me that matches no sender fails loudly, names nobody, writes nothing');
+ok(throws(() => execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--out', cOut, '--chat', cDir], { stdio: 'pipe' })), 'CLI with only --chat and no --me refuses (consent gate)');
+let cRefused = false;
+try { execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', OWNER, '--out', path.join(__dirname, 'readings'), '--chat', cDir], { stdio: 'pipe' }); } catch (e) { cRefused = /refusing/.test(String(e.stderr)); }
+ok(cRefused, 'CLI refuses to write a messages reading inside a git repo');
+fs.rmSync(cTmp, { recursive: true, force: true });
+
 // --- privacy: reading never lands in a repo ------------------------------------
 ok(throws(() => M.safeOutDir(path.join(__dirname, 'readings'))), 'refuses to write a reading inside this repo');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-'));
@@ -396,8 +522,11 @@ ok(/calendar/i.test(status), 'STATUS names the calendar source: ' + status);
 ok(/<li data-en="Second source[^"]*Shipped/.test(page), 'ROADMAP marks step 2 (calendar) shipped');
 ok(/<li data-en="Your answer back[^"]*Shipped/.test(page), 'ROADMAP marks step 3 (owner feedback) shipped');
 ok(/<li data-en="Journals and notes[^"]*Shipped/.test(page), 'ROADMAP marks step 4 (notes: learn, love) shipped');
-ok(/<li data-en="Open to everyone[^"]*Shipped/.test(page) && /Step 5 shipped/.test(status) && /notes/i.test(status), 'ROADMAP and STATUS mark step 5 (open to everyone) shipped: ' + status);
-ok(/Next: a fourth source/.test(status) && /<li data-en="Fourth source: the messages you sent/.test(page), 'STATUS and ROADMAP name the next step (messages you sent)');
+ok(/<li data-en="Open to everyone[^"]*Shipped/.test(page) && /Open to everyone/.test(status) && /notes/i.test(status), 'ROADMAP and STATUS mark step 5 (open to everyone) shipped: ' + status);
+ok(/<li data-en="Fourth source: the messages you sent[^"]*Shipped/.test(page) && /Step 6 shipped/.test(status) && /messages you sent/.test(status), 'ROADMAP and STATUS mark step 6 (messages you sent) shipped: ' + status);
+ok(/Next: /.test(status) && /<li data-en="Change over time/.test(page), 'STATUS and ROADMAP name the next step (change over time)');
+ok(/A message counts only if you sent it/.test(page) && /--chat/.test(page) && /WhatsApp/.test(page), 'page states the messages consent rule and the --chat source');
+ok(!/chat:[^\s"<]+:\d+/.test(page) && !/\d{1,2}\/\d{1,2}\/\d{2,4},? \d{1,2}:\d\d (-|\[)/.test(page), 'page carries no chat citations or chat lines');
 ok(/id="bridges" data-en="(?=[^"]*OpenAcademy)(?=[^"]*OpenLove)(?=[^"]*never a copy of your notes on a server)/.test(page) && /href="https:\/\/openacademy\.dawnstudio\.app\/"/.test(page) && /href="https:\/\/openlove\.dawnstudio\.app\/"/.test(page), 'page names the bridges (OpenAcademy, OpenLove) as a hand-off, never a copy');
 ok(/seven facets \(rhythm, focus, arc, blind spots, time, learn, love\)/.test(page) && /A note counts when it sits in the folder you name/.test(page), 'page states the seven facets and the notes consent rule');
 ok(!/note:[^\s"<]+:\d+/.test(page) && !/## (learn|love)\b/.test(page), 'page carries no note citations or reading sections');
@@ -415,6 +544,7 @@ ok(/Calendar consent rule/.test(brief) && /ACCEPTED/.test(brief), 'BRIEF.md stat
 ok(/Notes consent rule/.test(brief) && /opaque id/.test(brief) && /--notes/.test(brief), 'BRIEF.md states the notes consent rule');
 ok(/OpenAcademy \(how you learn/.test(brief) && /OpenLove \(how you love/.test(brief) && /never copied to a server/.test(brief), 'BRIEF.md names the bridges as a hand-off, never a copy');
 ok(/4\. Journals and notes[^\n]*Shipped/.test(brief), 'BRIEF.md roadmap marks step 4 shipped');
+ok(/Messages consent rule/.test(brief) && /--chat/.test(brief) && /WhatsApp/.test(brief) && /opaque/.test(brief) && /6\. Fourth source[^\n]*Shipped/.test(brief), 'BRIEF.md states the messages consent rule, why WhatsApp first, and marks step 6 shipped');
 
 // --- step 5: open to everyone (one file, its checksum, first-run guide) ---------------
 // Shipped == tested: the file a stranger downloads (served from this repo) must be the file these tests ran,
@@ -436,14 +566,14 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'om-home-'));
 const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home });
 let guide = '';
 try { guide = execFileSync(process.execPath, [path.join(__dirname, 'mirror.js')], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { guide = 'EXIT ' + e.status + ': ' + e.stderr; }
-ok(guide === M.GUIDE + '\n' && ['--me', '--ics', '--notes', '--tz', '--out', '~/.openmirror/readings', 'mode 600', 'node mirror.js answer'].every(w => guide.includes(w)), 'first run with no arguments prints the guide (sources, flags, where output goes, how to answer)');
+ok(guide === M.GUIDE + '\n' && ['--me', '--ics', '--notes', '--chat', '--tz', '--out', '~/.openmirror/readings', 'mode 600', 'node mirror.js answer'].every(w => guide.includes(w)), 'first run with no arguments prints the guide (sources, flags, where output goes, how to answer)');
 ok(fs.readdirSync(home).length === 0, 'first run writes nothing');
 let helpOut = '';
 try { helpOut = execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--help'], { encoding: 'utf8', env, stdio: 'pipe' }); } catch (e) { helpOut = 'EXIT ' + e.status; }
 ok(helpOut === guide, '--help prints the same guide');
 function cliErr(args) { try { execFileSync(process.execPath, [path.join(__dirname, 'mirror.js')].concat(args), { stdio: 'pipe', env }); return null; } catch (e) { return String(e.stderr); } }
 // Consent gate still refuses, and refuses before opening anything: a missing source must not even be looked at.
-const gateErr = cliErr(['--notes', path.join(home, 'no-such-folder'), '--ics', path.join(home, 'no.ics'), path.join(home, 'no-repo')]);
+const gateErr = cliErr(['--chat', path.join(home, 'no-chat.txt'), '--notes', path.join(home, 'no-such-folder'), '--ics', path.join(home, 'no.ics'), path.join(home, 'no-repo')]);
 ok(gateErr !== null && /consent gate/.test(gateErr) && !/ENOENT|no such|not a git repo/i.test(gateErr), 'without --me the CLI refuses before opening any named source (consent gate first)');
 ok(fs.readdirSync(home).length === 0, 'a refused run writes nothing');
 const noSrc = cliErr(['--me', ME]);

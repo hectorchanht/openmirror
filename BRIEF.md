@@ -9,14 +9,14 @@ A mirror that serves the person: everyone who gives it their own records sees th
 One person at a time: the owner of the records. There is no audience for a reading other than its owner.
 
 ## Iron rules (enforced by `test.js`)
-1. **Consent is the gate.** The owner names themself (`--me <email>`). Only records they authored pass; other people's records in the same source are dropped and only counted. Calendar events follow the calendar consent rule below; notes follow the notes consent rule.
-2. **Every claim cites the behaviour it rests on.** Each line carries evidence (project + commit id, calendar file + event uid, or note file + line, with date). A cross-source line cites one record from each source.
+1. **Consent is the gate.** The owner names themself (`--me <email>`). Only records they authored pass; other people's records in the same source are dropped and only counted. Calendar events follow the calendar consent rule below; notes follow the notes consent rule; chat messages follow the messages consent rule.
+2. **Every claim cites the behaviour it rests on.** Each line carries evidence (project + commit id, calendar file + event uid, note file + line, or chat file + line, with date). A cross-source line cites one record from each source.
 3. **Interpretation is labelled.** A claim is either an *observation* (counted) or an *interpretation* that names the observations it rests on.
 4. **Local-first, your own copy, never a cloud honeypot.** The reading is written to `~/.openmirror/readings/` (mode 600). `mirror.js` refuses to write inside any git working tree; `.gitignore` blocks reading files as a second fence.
 5. **The public page shows form and method, never a reading.** `test.js` fails if the page or any tracked file carries reading output.
 
-## The reading (v3)
-Seven facets: **rhythm** (when you work, your timezone), **focus** (breadth, days spread across 3+ projects), **arc** (how the span rises or falls; feature vs fix), **blind spot** (projects started then left quiet 14+ days), **time** (from the calendar: meeting hours a week, when meetings start, days with 4+ meetings, organised vs accepted, solo blocks of 90+ min; cross-source: commits made while one of your meetings ran). **learn** (from notes: your #topics, which you came back to on 3+ days over 2+ weeks, questions asked vs answered) and **love** (from notes: how many people you write about, never who; entries carrying words of care; how that changes half against half; which of your topics share a line with care). Interpretations fire only past stated thresholds (15+ meeting h/week; 30%+ crowded days with no solo block; 10%+ commits during meetings; 2+ returned topics and 30%+ of topics; 5+ questions under 30% answered; 4+ care entries with the second half under half the first; one person in 50%+ of 5+ entries about people) and are phrased as questions ("Worth asking …").
+## The reading (v4)
+Seven facets: **rhythm** (when you work, your timezone), **focus** (breadth, days spread across 3+ projects), **arc** (how the span rises or falls; feature vs fix), **blind spot** (projects started then left quiet 14+ days), **time** (from the calendar: meeting hours a week, when meetings start, days with 4+ meetings, organised vs accepted, solo blocks of 90+ min; cross-source: commits made while one of your meetings ran). **learn** (from notes: your #topics, which you came back to on 3+ days over 2+ weeks, questions asked vs answered) and **love** (from notes: how many people you write about, never who; entries carrying words of care; how that changes half against half; which of your topics share a line with care; and from the messages you sent: when you write, how fast you answer, whom you start conversations with vs only answer, care in your own messages, half against half). Interpretations fire only past stated thresholds (15+ meeting h/week; 30%+ crowded days with no solo block; 10%+ commits during meetings; 2+ returned topics and 30%+ of topics; 5+ questions under 30% answered; 4+ care entries with the second half under half the first; one person in 50%+ of 5+ entries about people; median answer time doubled half against half, 30+ min and 5+ answers in each half; you only ever answered in 50%+ of 3+ chats) and are phrased as questions ("Worth asking …").
 
 ## First source: git history
 Why first: it is the founder's own Dawn record, already on disk, timestamped, attributable to one author, and needs no new permission. Run:
@@ -55,6 +55,28 @@ A note file is split into dated entries: a heading carrying a date (`## 2026-11-
 - `#tags` are the owner's own labels and may be printed. No sentence of a note leaves the gate: only counts, tags, file + line + date.
 - A question is a line ending in `?`; it counts as answered when it is a ticked task (`- [x] …?`) or the next line starts `A:` / `Answer:` / `答：` / `→`.
 
+## Fourth source: the messages you sent (step 6)
+Why WhatsApp "Export chat" (.txt) first (decided 2026-12-07), from base facts:
+- It is the one export most people can make with no new account, sign-up or permission: on the phone they already carry, chat → ⋮ (or the contact name) → Export chat → Without media. One file per chat, plain text.
+- Telegram's JSON export needs the desktop app installed and logged in; an mbox of sent mail needs Google Takeout (an account action that takes hours to days) or a mail client. Both are later formats, not first.
+- The file is already on the owner's disk once exported; nothing is fetched.
+
+Run:
+
+```
+node mirror.js --me <your email> --me "<your name as the export shows it>" --chat ~/Downloads/chats ~/repos/project-a
+```
+
+`--chat` takes one export or a folder of them (`.txt`, hidden folders skipped). Android (`31/12/2026, 21:41 - Name: text`) and iOS (`[31/12/26, 9:41:05 PM] Name: text`) lines are read, 12 or 24 h, day-first, month-first or year-first: decided per file from the dates themselves; a file mixing day-first and month-first fails loudly, and a file whose dates are all ambiguous (`03/04`) is read day-first and the CLI says so. Times are the phone's wall clock, read in `--tz`.
+
+**Messages consent rule** (decided 2026-12-07; `test.js` fails if it breaks):
+- A line passes only when its sender is the owner: a `--me` value (repeatable: name, handle, or phone number) matched exactly after trimming case, spaces, direction marks and WhatsApp's `~` prefix; a phone number matches on its digits. A partial name never matches.
+- Everyone else's messages, names, numbers and media names are dropped and only counted (the owner's own media file names too). Each other sender becomes an opaque id and a reading prints how many people, never who; each chat is an opaque id. System lines ("… added …", encryption notices) are dropped and counted.
+- No sentence of any message leaves the gate, the owner's included: only the time, whether the turn started or answered a conversation, how long the answer took, a word count and whether it carries a word of care.
+- Other people's timestamps are used inside the gate only, to classify each of the owner's turns: after 12 h+ of silence (or first in the file) it **starts** a conversation; right after someone else's message it **answers** (answer time = gap to that message); after the owner's own message it continues.
+- A chat file is cited by its file name with every other sender's name and any phone number masked (`@…`), plus 4 hex of the real file name's hash so two masked chats never share a label: `chat:WhatsApp Chat with @….txt~3fa1:120`.
+- If chats are named but no line is the owner's (e.g. `--me` gave only an email), the run fails loudly and writes nothing.
+
 ## Open to everyone (step 5)
 Decided 2026-12-07: **one downloadable file with a published SHA-256**, not an npm package. Base facts:
 - The page already serves `mirror.js` (static Pages deploy from `main`), and `mirror.js` has no dependencies, so the file *is* the program: nothing to install.
@@ -68,7 +90,7 @@ curl -fsSLO https://openmirror.dawnstudio.app/mirror.js
 curl -fsSLO https://openmirror.dawnstudio.app/mirror.js.sha256
 shasum -a 256 -c mirror.js.sha256        # Linux: sha256sum -c mirror.js.sha256
 node mirror.js                           # first run: prints the guide, reads nothing
-node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [<repo> ...]
+node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt>] [<repo> ...]
 ```
 
 - **First run:** with no arguments (or `--help`) the mirror prints a short guide (sources, flags, where output goes, how to answer back) and reads nothing.
@@ -96,11 +118,12 @@ node mirror.js answer ~/.openmirror/readings/<date>-work.md
 3. Owner feedback: mark each line true / not-me; the mirror learns that person; feedback stays local. **Shipped 2026-12-07.**
 4. Journals and notes → how you learn, how you love. Bridges: OpenAcademy (learning), OpenLove (love). **Shipped 2026-12-07.**
 5. Open to everyone: one command, own machine, own copy. No account, no server holding records. **Shipped 2026-12-07** (one file + checksum).
-6. Fourth source: the messages you sent (your own chat export). Only your own words pass; other people's messages, names and numbers are dropped and only counted.
+6. Fourth source: the messages you sent (your own chat export). Only your own words pass; other people's messages, names and numbers are dropped and only counted. **Shipped 2026-12-07** (WhatsApp export → love facet).
+7. Change over time: each reading compared with your last one (kept on your machine), saying what moved and what held.
 
 ## Dawn platform sync
 - Shared layer: Dawn page design language and the shared Dawn Analytics module (anonymous pageviews only; nothing from a reading is ever sent).
 - One owner per fact: the reading's only copy is the owner's file; the page STATUS is the only public status (README points to it).
-- Bridges: OpenAcademy (how you learn: https://openacademy.dawnstudio.app/), OpenLove (how you love: https://openlove.dawnstudio.app/), Dawn Studio shelf (dawnstudio.app). A bridge is a named hand-off of the owner's own reading, which the owner makes: every reading with learn or love lines ends with a `## bridges` section naming where each section can go. The mirror sends nothing; notes are never copied to a server, Dawn's or anyone's.
+- Bridges: OpenAcademy (how you learn: https://openacademy.dawnstudio.app/), OpenLove (how you love, now from notes and from the messages you sent: https://openlove.dawnstudio.app/), Dawn Studio shelf (dawnstudio.app). A bridge is a named hand-off of the owner's own reading, which the owner makes: every reading with learn or love lines ends with a `## bridges` section naming where each section can go. The mirror sends nothing; notes and messages are never copied to a server, Dawn's or anyone's.
 - Rebuildable: no dependencies, one file (`mirror.js`), rules in `test.js`. Anyone runs it from the page with one download and a checksum (step 5); no Dawn account or server is involved.
 - Answers (step 3) have one owner too: `~/.openmirror/answers/answers.json` on the owner's machine; each reading reads it, nothing copies it.
