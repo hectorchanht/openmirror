@@ -61,11 +61,15 @@
  * built-in EN + 繁中 list (`-word` takes one out, `!only` uses yours alone). Refused inside a git tree; its words never
  * appear in a reading or in om:numbers (only a 12-hex fingerprint), so a changed list is named, never read as a move.
  *
+ * Your reading in your own language (step 11): `--lang zh` writes the reading in 繁中 (HK wording); `en` is the default.
+ * Every claim carries both texts; only the words change. Claim ids, om:numbers, evidence, claim keys and the answer
+ * markers are language-free, so answers pre-tick and `## what moved` compares across a language switch.
+ *
  * Open to everyone (step 5): one file, no dependencies, no install, no network code. Download it with its
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [<repo> ...]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`   `node mirror.js care [--care <file>]`
  */
 'use strict';
@@ -361,7 +365,10 @@ function careList(spec, file) {
   const desc = !file ? 'the built-in list (English + 繁中, ' + CARE_BUILTIN.length + ' words)' :
     spec.only ? 'your own list only (' + words.length + ' word' + (words.length === 1 ? '' : 's') + ', from ' + file + ')' :
     'your own list (' + file + '): ' + own + ' word' + (own === 1 ? '' : 's') + ' of yours added to the built-in list' + (removed ? ', ' + removed + ' built-in word' + (removed === 1 ? '' : 's') + ' taken out' : '');
-  return { words, test: careMatcher(words), fp: careFingerprint(words), builtin: !file, desc };
+  const descZh = !file ? '內置字詞表（English + 繁中，' + CARE_BUILTIN.length + ' 個字詞）' :
+    spec.only ? '只用你自己的字詞表（' + words.length + ' 個字詞，出自 ' + file + '）' :
+    '你自己的字詞表（' + file + '）：於內置字詞表外加入你的字詞 ' + own + ' 個' + (removed ? '，剔走內置字詞 ' + removed + ' 個' : '');
+  return { words, test: careMatcher(words), fp: careFingerprint(words), builtin: !file, desc, descZh };
 }
 function careFingerprint(words) { return crypto.createHash('sha256').update('care|' + words.join('\n')).digest('hex').slice(0, 12); }
 const CARE_DEFAULT = careList(null, null);
@@ -768,7 +775,7 @@ function read(own, opts) {
   const care = opts.care || CARE_DEFAULT;
   if (notes.length) { learnClaims(notes, claims); loveClaims(notes, claims, care); }
   if (sent.length) messageClaims(sent, tz, claims, care);
-  return { care: { fp: care.fp, desc: care.desc, builtin: care.builtin }, tz, records: own.length, commits: commits.length, events: events.length, notes: notes.length, messages: sent.length, claims, generated: now.toISOString() };
+  return { care: { fp: care.fp, desc: care.desc, descZh: care.descZh, builtin: care.builtin }, tz, records: own.length, commits: commits.length, events: events.length, notes: notes.length, messages: sent.length, claims, generated: now.toISOString() };
 }
 
 function gitClaims(rs, tz, now, claims) {
@@ -786,14 +793,17 @@ function gitClaims(rs, tz, now, claims) {
   const pad = h => String(h).padStart(2, '0') + ':00';
   claims.push({ id: 'peak', facet: 'rhythm', kind: 'observation',
     text: pct(best, L.length) + '% of your commits land between ' + pad(bestStart) + ' and ' + pad((bestStart + 4) % 24) + ' (' + tz + ').',
+    zh: '你 ' + pct(best, L.length) + '% commits 落在 ' + pad(bestStart) + ' 至 ' + pad((bestStart + 4) % 24) + '（' + tz + '）。',
     evidence: sample(L.filter(inPeak), 3), n: { share: pct(best, L.length) } });
   const late = L.filter(r => r.at.hour < 5);
   if (late.length) claims.push({ id: 'late', facet: 'rhythm', kind: 'observation',
     text: pct(late.length, L.length) + '% of your commits (' + late.length + ') are made between 00:00 and 05:00.',
+    zh: '你 ' + pct(late.length, L.length) + '% commits（' + late.length + ' 個）於 00:00 至 05:00 之間作出。',
     evidence: sample(late, 3), n: { share: pct(late.length, L.length) } });
   const wkend = L.filter(r => r.at.weekday === 'Sat' || r.at.weekday === 'Sun');
   claims.push({ id: 'weekend', facet: 'rhythm', kind: 'observation',
     text: pct(wkend.length, L.length) + '% of your commits fall on a Saturday or Sunday.',
+    zh: '你 ' + pct(wkend.length, L.length) + '% commits 落在星期六或星期日。',
     evidence: wkend.length ? sample(wkend, 3) : sample(L, 1), n: { share: pct(wkend.length, L.length) } });
 
   // focus: breadth and concentration
@@ -803,6 +813,7 @@ function gitClaims(rs, tz, now, claims) {
   const top = repos[0];
   claims.push({ id: 'breadth', facet: 'focus', kind: 'observation',
     text: 'You committed to ' + repos.length + ' project' + (repos.length === 1 ? '' : 's') + '; ' + top + ' holds ' + pct(byRepo[top].length, L.length) + '% of the work.',
+    zh: '你曾 commit 至 ' + repos.length + ' 個 project；' + top + ' 佔工作 ' + pct(byRepo[top].length, L.length) + '%。',
     evidence: repos.slice(0, 3).map(n => cite(byRepo[n][byRepo[n].length - 1])), n: { projects: repos.length, top: pct(byRepo[top].length, L.length) } });
   const days = {};
   L.forEach(r => (days[r.at.day] = days[r.at.day] || new Set()).add(r.repo));
@@ -810,6 +821,7 @@ function gitClaims(rs, tz, now, claims) {
   const multi = dayList.filter(d => days[d].size >= 3);
   if (multi.length) claims.push({ id: 'switching', facet: 'focus', kind: 'observation',
     text: 'On ' + multi.length + ' of ' + dayList.length + ' active days you touched three or more projects.',
+    zh: dayList.length + ' 個活躍日中，有 ' + multi.length + ' 日你動了三個或以上 project。',
     evidence: multi.slice(-3).map(d => cite(L.filter(r => r.at.day === d)[0])), n: { share: pct(multi.length, dayList.length) } });
 
   // arc: first half vs second half of the active span
@@ -817,11 +829,13 @@ function gitClaims(rs, tz, now, claims) {
   const first = L.filter(r => Date.parse(r.date) <= mid), second = L.filter(r => Date.parse(r.date) > mid);
   claims.push({ id: 'arc', facet: 'arc', kind: 'observation',
     text: 'Across ' + rs[0].date.slice(0, 10) + ' → ' + rs[rs.length - 1].date.slice(0, 10) + ', the first half of the span holds ' + first.length + ' commits and the second half ' + second.length + '.',
+    zh: rs[0].date.slice(0, 10) + ' → ' + rs[rs.length - 1].date.slice(0, 10) + '，前半段有 ' + first.length + ' 個 commits，後半段 ' + second.length + ' 個。',
     evidence: [cite(rs[0]), cite(rs[rs.length - 1])], n: { commits: rs.length } });
   const fixes = L.filter(r => /^(fix|hotfix|revert)\b/i.test(r.subject));
   const feats = L.filter(r => /^feat\b/i.test(r.subject));
   if (fixes.length || feats.length) claims.push({ id: 'mix', facet: 'arc', kind: 'observation',
     text: feats.length + ' commits are labelled feature and ' + fixes.length + ' are labelled fix or revert.',
+    zh: feats.length + ' 個 commits 標為 feature，' + fixes.length + ' 個標為 fix 或 revert。',
     evidence: sample(fixes.concat(feats).sort((a, b) => Date.parse(a.date) - Date.parse(b.date)), 3), n: { fix: pct(fixes.length, fixes.length + feats.length) } });
 
   // blind spot: projects started and then left quiet for 14+ days
@@ -831,21 +845,26 @@ function gitClaims(rs, tz, now, claims) {
   });
   if (quiet.length) claims.push({ id: 'quiet', facet: 'blind-spot', kind: 'observation',
     text: quiet.length + ' project' + (quiet.length === 1 ? '' : 's') + ' got five or fewer commits and none in the last 14 days: ' + quiet.slice(0, 5).join(', ') + (quiet.length > 5 ? ', …' : '') + '.',
+    zh: quiet.length + ' 個 project 只有五個或以下 commits，且近 14 日全無：' + quiet.slice(0, 5).join(', ') + (quiet.length > 5 ? ', …' : '') + '。',
     evidence: quiet.slice(0, 5).map(n => cite(byRepo[n][byRepo[n].length - 1])), n: { projects: quiet.length } });
 
   // interpretation — always labelled, always resting on named observations
   const has = id => claims.some(c => c.id === id);
   if (has('late') && pct(late.length, L.length) >= 20) claims.push({ id: 'i-late', facet: 'rhythm', kind: 'interpretation',
     text: 'Late night is a regular working hour for you, not an exception. Worth asking whether that is chosen or drifted into.',
+    zh: '深夜於你是常態工作時段，並非例外。值得一問：此為自選，抑或不覺間滑入？',
     restsOn: ['late', 'peak'], evidence: sample(late, 2) });
   if (has('switching') && multi.length / dayList.length >= 0.3) claims.push({ id: 'i-switch', facet: 'focus', kind: 'interpretation',
     text: 'You work as a portfolio: many projects move on the same day. That spreads attention; depth may come from fewer, longer runs.',
+    zh: '你以組合方式工作：同一日多個 project 並進。注意力因而分散；深度或來自較少而較長的專注段。',
     restsOn: ['switching', 'breadth'], evidence: claims.find(c => c.id === 'switching').evidence.slice(0, 2) });
   if (has('quiet')) claims.push({ id: 'i-quiet', facet: 'blind-spot', kind: 'interpretation',
     text: 'Starting comes easier than returning. The quiet projects are where a decision (finish, hand off, or close) is owed.',
+    zh: '開始易於回頭。靜下來的 project 正是欠一個決定之處（完成、交出，抑或關閉）。',
     restsOn: ['quiet', 'breadth'], evidence: claims.find(c => c.id === 'quiet').evidence.slice(0, 2) });
   if (has('mix') && fixes.length > feats.length) claims.push({ id: 'i-fix', facet: 'arc', kind: 'interpretation',
     text: 'More of your commits repair than add. Either the work is maturing, or shipping runs ahead of checking.',
+    zh: '你修補的 commits 多於新增。或工作漸趨成熟，或 ship 跑在檢查之前。',
     restsOn: ['mix'], evidence: claims.find(c => c.id === 'mix').evidence.slice(0, 2) });
 }
 
@@ -863,6 +882,7 @@ function timeClaims(es, tz, claims, spanWeeks) { // spanWeeks: a window's own le
     weekly = Math.round(10 * hrs / weeks) / 10;
     claims.push({ id: 'meet-load', facet: 'time', kind: 'observation',
       text: 'Across ' + weeks + ' week' + (weeks === 1 ? '' : 's') + ' (' + L[0].date.slice(0, 10) + ' → ' + L[L.length - 1].date.slice(0, 10) + '), meetings with other people took ' + weekly + ' h a week on average (' + meetings.length + ' meetings).',
+      zh: weeks + ' 週間（' + L[0].date.slice(0, 10) + ' → ' + L[L.length - 1].date.slice(0, 10) + '），與他人開會平均每週 ' + weekly + ' h（共 ' + meetings.length + ' 個會議）。',
       evidence: sample(meetings, 3), n: { hw: weekly } });
     const byHour = new Array(24).fill(0);
     meetings.forEach(r => byHour[r.at.hour]++);
@@ -873,6 +893,7 @@ function timeClaims(es, tz, claims, spanWeeks) { // spanWeeks: a window's own le
     }
     claims.push({ id: 'meet-hours', facet: 'time', kind: 'observation',
       text: pct(best, meetings.length) + '% of your meetings start between ' + pad(bestStart) + ' and ' + pad((bestStart + 3) % 24) + ' (' + tz + ').',
+      zh: '你 ' + pct(best, meetings.length) + '% 會議於 ' + pad(bestStart) + ' 至 ' + pad((bestStart + 3) % 24) + ' 開始（' + tz + '）。',
       evidence: sample(meetings.filter(r => ((r.at.hour - bestStart + 24) % 24) < 3), 3), n: { share: pct(best, meetings.length) } });
     const perDay = {};
     meetings.forEach(r => (perDay[r.at.day] = perDay[r.at.day] || []).push(r));
@@ -880,22 +901,27 @@ function timeClaims(es, tz, claims, spanWeeks) { // spanWeeks: a window's own le
     heavyShare = heavy.length / mDays.length;
     if (heavy.length) claims.push({ id: 'heavy-days', facet: 'time', kind: 'observation',
       text: 'On ' + heavy.length + ' of ' + mDays.length + ' days with meetings you had four or more.',
+      zh: mDays.length + ' 個有會議之日中，有 ' + heavy.length + ' 日你開了四個或以上。',
       evidence: heavy.slice(-3).map(d => cite(perDay[d][0])), n: { share: pct(heavy.length, mDays.length) } });
     const mine = meetings.filter(r => r.organised);
     claims.push({ id: 'organised', facet: 'time', kind: 'observation',
       text: 'You organised ' + mine.length + ' of ' + meetings.length + ' meetings; the rest were invitations you accepted.',
+      zh: meetings.length + ' 個會議中，你主辦 ' + mine.length + ' 個；其餘為你接受的邀請。',
       evidence: sample(mine.length ? mine : meetings, 3), n: { share: pct(mine.length, meetings.length) } });
   }
   const blocks = solo.filter(r => r.mins >= 90);
   if (blocks.length) claims.push({ id: 'focus-blocks', facet: 'time', kind: 'observation',
     text: 'You booked ' + blocks.length + ' solo block' + (blocks.length === 1 ? '' : 's') + ' of 90+ minutes (' + Math.round(blocks.reduce((a, r) => a + r.mins, 0) / 60) + ' h in total).',
+    zh: '你預留了 ' + blocks.length + ' 段 90 分鐘以上獨處時段（共 ' + Math.round(blocks.reduce((a, r) => a + r.mins, 0) / 60) + ' h）。',
     evidence: sample(blocks, 3), n: { blocks: blocks.length } });
 
   if (meetings.length && weekly >= 15) claims.push({ id: 'i-meet', facet: 'time', kind: 'interpretation',
     text: 'Meetings take a working-week-sized share of your time. Worth asking which of them need you, and which only need your answer.',
+    zh: '會議佔去等同一個工作週的時間。值得一問：哪些須你在場，哪些只須你的答覆？',
     restsOn: ['meet-load'], evidence: claims.find(c => c.id === 'meet-load').evidence.slice(0, 2) });
   if (meetings.length && !blocks.length && heavyShare >= 0.3) claims.push({ id: 'i-unguarded', facet: 'time', kind: 'interpretation',
     text: 'Your calendar guards meetings but not focus: crowded days, and no long solo block booked. Deep work may be happening only in what is left over.',
+    zh: '你的日曆守住會議，卻未守住專注：日子擠滿，亦無長段獨處時段。深度工作或只發生於剩餘空隙。',
     restsOn: ['heavy-days', 'meet-load'], evidence: claims.find(c => c.id === 'heavy-days').evidence.slice(0, 2) });
 }
 
@@ -913,9 +939,11 @@ function crossClaims(commits, events, claims) {
   const picked = pairs.length <= 3 ? pairs : [0, 1, 2].map(i => pairs[Math.floor(i * (pairs.length - 1) / 2)]);
   claims.push({ id: 'during', facet: 'time', kind: 'observation',
     text: pairs.length + ' of your ' + commits.length + ' commits (' + pct(pairs.length, commits.length) + '%) were made while one of your meetings was running.',
+    zh: '你 ' + commits.length + ' 個 commits 中，有 ' + pairs.length + ' 個（' + pct(pairs.length, commits.length) + '%）於你的會議進行期間作出。',
     evidence: [].concat(...picked.map(([c, m]) => [cite(c), cite(m)])), n: { share: pct(pairs.length, commits.length) } });
   if (pct(pairs.length, commits.length) >= 10 && claims.some(c => c.id === 'meet-load')) claims.push({ id: 'i-split', facet: 'time', kind: 'interpretation',
     text: 'You often ship while a meeting runs. One of the two is getting partial attention; it may be worth knowing which.',
+    zh: '你常於會議進行時 ship。兩者之一只得到部分注意力；或值得知道是哪一方。',
     restsOn: ['during', 'meet-load'], evidence: claims.find(c => c.id === 'during').evidence.slice(0, 2) });
 }
 
@@ -931,6 +959,7 @@ function learnClaims(ns, claims) {
   if (tags.length) claims.push({ id: 'note-topics', facet: 'learn', kind: 'observation',
     text: 'Across ' + ns.length + ' note entries (' + span(ns) + ') you tagged ' + tags.length + ' topic' + (tags.length === 1 ? '' : 's') + '; most written: ' +
       tags.slice(0, 3).map(t => '#' + t + ' (' + byTag[t].length + ' entr' + (byTag[t].length === 1 ? 'y' : 'ies') + ')').join(', ') + '.',
+    zh: ns.length + ' 則筆記（' + span(ns) + '）中，你標了 ' + tags.length + ' 個 topic；寫得最多：' + tags.slice(0, 3).map(t => '#' + t + '（' + byTag[t].length + ' 則）').join('、') + '。',
     evidence: uniqEv(tags.slice(0, 3).map(t => cite(byTag[t][byTag[t].length - 1]))), n: { topics: tags.length } });
   const days = t => new Set(byTag[t].map(r => r.date.slice(0, 10)));
   const returned = tags.filter(t => days(t).size >= 3 && Date.parse(byTag[t][byTag[t].length - 1].date) - Date.parse(byTag[t][0].date) >= 14 * 864e5);
@@ -938,23 +967,29 @@ function learnClaims(ns, claims) {
   if (tags.length >= 2) claims.push({ id: 'note-return', facet: 'learn', kind: 'observation',
     text: 'You came back to ' + returned.length + ' of ' + tags.length + ' topics on three or more separate days spread over two weeks or more' +
       (returned.length ? ' (' + returned.slice(0, 3).map(t => '#' + t + ': ' + days(t).size + ' days').join(', ') + ')' : '') + '; ' + once.length + (once.length === 1 ? ' appears' : ' appear') + ' on one day only.',
+    zh: tags.length + ' 個 topic 中，你於兩週或以上、三個或以上不同日子回到 ' + returned.length + ' 個' +
+      (returned.length ? '（' + returned.slice(0, 3).map(t => '#' + t + '：' + days(t).size + ' 日').join('、') + '）' : '') + '；' + once.length + ' 個只見於一日。',
     evidence: returned.length ? [cite(byTag[returned[0]][0]), cite(byTag[returned[0]][byTag[returned[0]].length - 1])] : tags.slice(0, 2).map(t => cite(byTag[t][0])), n: { returned: returned.length } });
   const qs = [].concat(...ns.map(r => r.questions.map(q => Object.assign(at(r, q.line), { answered: q.answered }))));
   const answered = qs.filter(q => q.answered);
   if (qs.length) claims.push({ id: 'note-questions', facet: 'learn', kind: 'observation',
     text: 'You asked yourself ' + qs.length + ' question' + (qs.length === 1 ? '' : 's') + ' in your notes and marked ' + answered.length + ' answered (' + pct(answered.length, qs.length) + '%).',
+    zh: '你於筆記中問自己 ' + qs.length + ' 個問題，標為已答 ' + answered.length + ' 個（' + pct(answered.length, qs.length) + '%）。',
     evidence: sample(qs, 3), n: { answered: pct(answered.length, qs.length) } });
   if (returned.length >= 2 && returned.length / tags.length >= 0.3) claims.push({ id: 'i-return', facet: 'learn', kind: 'interpretation',
     text: 'You learn by returning: several topics come back across weeks rather than once. Worth asking which of them you want to take further, on purpose.',
+    zh: '你以回頭方式學習：數個 topic 跨週重現，並非一次即止。值得一問：當中哪些你想刻意走得更遠？',
     restsOn: ['note-return', 'note-topics'], evidence: claims.find(c => c.id === 'note-return').evidence.slice(0, 2) });
   if (qs.length >= 5 && answered.length / qs.length < 0.3) claims.push({ id: 'i-open', facet: 'learn', kind: 'interpretation',
     text: 'Most questions you ask yourself stay open in your notes. Worth asking which you still want answered, and which you have answered elsewhere without writing it down.',
+    zh: '你問自己的問題，多數於筆記中仍未有答案。值得一問：哪些仍想解答，哪些已於別處答了卻未記下？',
     restsOn: ['note-questions'], evidence: claims.find(c => c.id === 'note-questions').evidence.slice(0, 2) });
 }
 
 // love: who and what you write about with care, how often, and how that changes. People are opaque
 // ids from the consent gate: a reading prints how many, never who.
 function careWhat(care) { return care && !care.builtin ? '(from your own list of care words)' : '(love, miss, thanks, worry, pride)'; }
+function careWhatZh(care) { return care && !care.builtin ? '（出自你自己的關懷字詞表）' : '（愛、想念、感謝、擔心、驕傲）'; }
 function loveClaims(ns, claims, care) {
   const withPeople = ns.filter(r => r.people.length);
   const per = {};
@@ -962,11 +997,13 @@ function loveClaims(ns, claims, care) {
   const ranked = Object.keys(per).sort((a, b) => per[b].length - per[a].length);
   if (ranked.length) claims.push({ id: 'people', facet: 'love', kind: 'observation',
     text: 'You wrote about ' + ranked.length + ' ' + (ranked.length === 1 ? 'person' : 'people') + ' across ' + withPeople.length + ' of ' + ns.length + ' entries; the one you write about most appears in ' + per[ranked[0]].length + '. (Names never pass the consent gate: counts only.)',
+    zh: ns.length + ' 則筆記中，有 ' + withPeople.length + ' 則寫及他人，共 ' + ranked.length + ' 人；寫得最多那人見於 ' + per[ranked[0]].length + ' 則。（名字從不通過 consent gate：只計數目。）',
     evidence: sample(withPeople, 3), n: { people: ranked.length } });
   const cared = ns.filter(r => r.care.length);
   const caredPeople = cared.filter(r => r.people.length);
   if (cared.length) claims.push({ id: 'care', facet: 'love', kind: 'observation',
     text: cared.length + ' of ' + ns.length + ' entries carry words of care ' + careWhat(care) + '; ' + caredPeople.length + ' of them are about a person.',
+    zh: ns.length + ' 則筆記中，有 ' + cared.length + ' 則帶關懷字詞' + careWhatZh(care) + '；當中 ' + caredPeople.length + ' 則關於某人。',
     evidence: sample(cared.map(r => at(r, r.care[0])), 3), n: { share: pct(cared.length, ns.length) } });
   let a = 0, b = 0;
   if (cared.length >= 2 && ns.length >= 2) {
@@ -974,6 +1011,7 @@ function loveClaims(ns, claims, care) {
     a = cared.filter(r => Date.parse(r.date) <= mid).length; b = cared.length - a;
     claims.push({ id: 'care-arc', facet: 'love', kind: 'observation',
       text: 'Across ' + span(ns) + ', the first half of your notes holds ' + a + ' entries written with care and the second half ' + b + '.',
+      zh: span(ns) + '，前半段筆記有 ' + a + ' 則帶關懷，後半段 ' + b + ' 則。',
       evidence: [cite(cared[0], cared[0].care[0]), cite(cared[cared.length - 1], cared[cared.length - 1].care[0])] });
   }
   const careTag = {};
@@ -981,12 +1019,15 @@ function loveClaims(ns, claims, care) {
   const ct = Object.keys(careTag).sort((x, y) => careTag[y].length - careTag[x].length || (x < y ? -1 : 1));
   if (ct.length) claims.push({ id: 'care-what', facet: 'love', kind: 'observation',
     text: 'Words of care sit most often on the same line as your topics ' + ct.slice(0, 3).map(t => '#' + t + ' (' + careTag[t].length + ')').join(', ') + '.',
+    zh: '關懷字詞最常與以下 topic 同行：' + ct.slice(0, 3).map(t => '#' + t + '（' + careTag[t].length + '）').join('、') + '。',
     evidence: uniqEv(ct.slice(0, 3).map(t => { const r = careTag[t][careTag[t].length - 1]; return cite(r, r.care[0]); })) });
   if (cared.length >= 4 && b * 2 < a) claims.push({ id: 'i-care-fade', facet: 'love', kind: 'interpretation',
     text: 'You write with care less often than before. Worth asking whether this is a quieter season, or distance growing somewhere.',
+    zh: '你帶關懷書寫比以前少。值得一問：此為較靜的時節，抑或某處距離漸遠？',
     restsOn: ['care-arc', 'care'], evidence: claims.find(c => c.id === 'care-arc').evidence.slice(0, 2) });
   if (withPeople.length >= 5 && per[ranked[0]].length / withPeople.length >= 0.5) claims.push({ id: 'i-care-one', facet: 'love', kind: 'interpretation',
     text: 'Much of what you write about people centres on one person. Worth asking whether they know what you write here.',
+    zh: '你寫及他人時，多圍繞一人。值得一問：此人知否你於此所寫？',
     restsOn: ['people'], evidence: claims.find(c => c.id === 'people').evidence.slice(0, 2) });
 }
 
@@ -1004,6 +1045,7 @@ function messageClaims(ms, tz, claims, care) {
   const late = L.filter(r => r.at.hour < 5);
   claims.push({ id: 'msg-when', facet: 'love', kind: 'observation',
     text: 'Across ' + L.length + ' messages you sent (' + span(L) + '), ' + pct(best, L.length) + '% went out between ' + pad(bestStart) + ' and ' + pad((bestStart + 3) % 24) + ' (' + tz + '); ' + pct(late.length, L.length) + '% between 00:00 and 05:00.',
+    zh: '你發出 ' + L.length + ' 則訊息（' + span(L) + '），' + pct(best, L.length) + '% 於 ' + pad(bestStart) + ' 至 ' + pad((bestStart + 3) % 24) + ' 發出（' + tz + '）；' + pct(late.length, L.length) + '% 於 00:00 至 05:00。',
     evidence: sample(L.filter(r => ((r.at.hour - bestStart + 24) % 24) < 3), 3), n: { late: pct(late.length, L.length) } });
   const answers = L.filter(r => r.turn === 'answer'), starts = L.filter(r => r.turn === 'start');
   // Only answers with a measured time are timed: a mail answering a mail not in the file is an answer, never a fast one.
@@ -1013,6 +1055,8 @@ function messageClaims(ms, tz, claims, care) {
     claims.push({ id: 'msg-reply', facet: 'love', kind: 'observation',
       text: 'When someone wrote and you answered, you answered within an hour ' + fast.length + ' of ' + timed.length + ' times (' + pct(fast.length, timed.length) + '%); your median answer took ' + mins(median(timed.map(r => r.replyMins))) + '.' +
         (untimed ? ' ' + untimed + ' more answer' + (untimed === 1 ? '' : 's') + ' went to mail not in the file you gave, so ' + (untimed === 1 ? 'it has' : 'they have') + ' no time.' : ''),
+      zh: '有人來訊而你回覆時，' + timed.length + ' 次中有 ' + fast.length + ' 次於一小時內回覆（' + pct(fast.length, timed.length) + '%）；回覆時間 median 為 ' + mins(median(timed.map(r => r.replyMins))) + '。' +
+        (untimed ? '另有 ' + untimed + ' 次回覆指向你所給檔案以外的郵件，故無時間。' : ''),
       evidence: sample(timed, 3), n: { median: median(timed.map(r => r.replyMins)), fast: pct(fast.length, timed.length) } });
   }
   const chats = {};
@@ -1020,6 +1064,7 @@ function messageClaims(ms, tz, claims, care) {
   const ids = Object.keys(chats), started = ids.filter(id => chats[id].start), onlyAnswered = ids.filter(id => !chats[id].start && chats[id].answer);
   claims.push({ id: 'msg-start', facet: 'love', kind: 'observation',
     text: 'You started ' + starts.length + ' conversation' + (starts.length === 1 ? '' : 's') + ' and answered ' + answers.length + ' times. Of ' + ids.length + ' chat' + (ids.length === 1 ? '' : 's') + ' (one person, one group or one mail thread each, never named), you started at least once in ' + started.length + ' and only ever answered in ' + onlyAnswered.length + '. (A conversation starts after 12 h of silence' + (L.some(r => r.mail) ? '; a mail starts one when it answers no other mail' : '') + '.)',
+    zh: '你開啟 ' + starts.length + ' 段對話，回覆 ' + answers.length + ' 次。' + ids.length + ' 個 chat（每個為一人、一群組或一串郵件，從不具名）中，你至少開啟過一次者 ' + started.length + ' 個，只曾回覆者 ' + onlyAnswered.length + ' 個。（沉默 12 h 後即為新對話' + (L.some(r => r.mail) ? '；一封不回覆任何郵件的郵件亦開啟一段' : '') + '。）',
     evidence: sample(starts.length ? starts : L, 3), n: { started: pct(started.length, ids.length) } });
   let half = null;
   if (L.length >= 2) {
@@ -1030,17 +1075,21 @@ function messageClaims(ms, tz, claims, care) {
     half = { a1, a2, m1: median(a1), m2: median(a2) };
     claims.push({ id: 'msg-arc', facet: 'love', kind: 'observation',
       text: 'Across ' + span(L) + ', the first half holds ' + h1.length + ' messages you sent (' + h1.filter(r => r.turn === 'start').length + ' conversations started, median answer ' + mins(half.m1) + ') and the second half ' + h2.length + ' (' + h2.filter(r => r.turn === 'start').length + ' started, median answer ' + mins(half.m2) + ').',
+      zh: span(L) + '，前半段你發出 ' + h1.length + ' 則訊息（開啟 ' + h1.filter(r => r.turn === 'start').length + ' 段對話，回覆 median ' + mins(half.m1) + '），後半段 ' + h2.length + ' 則（開啟 ' + h2.filter(r => r.turn === 'start').length + ' 段，回覆 median ' + mins(half.m2) + '）。',
       evidence: [cite(L[0]), cite(L[L.length - 1])] });
   }
   const cared = L.filter(r => r.care);
   if (cared.length) claims.push({ id: 'msg-care', facet: 'love', kind: 'observation',
     text: cared.length + ' of your ' + L.length + ' messages carry words of care ' + careWhat(care) + '; they went to ' + new Set(cared.map(r => r.chatId)).size + ' of ' + ids.length + ' chats.',
+    zh: '你 ' + L.length + ' 則訊息中，有 ' + cared.length + ' 則帶關懷字詞' + careWhatZh(care) + '；發往 ' + ids.length + ' 個 chat 中 ' + new Set(cared.map(r => r.chatId)).size + ' 個。',
     evidence: sample(cared, 3), n: { share: pct(cared.length, L.length) } });
   if (half && half.a1.length >= 5 && half.a2.length >= 5 && half.m2 >= 30 && half.m2 >= 2 * half.m1) claims.push({ id: 'i-msg-slower', facet: 'love', kind: 'interpretation',
     text: 'You answer people more slowly than before (median ' + mins(half.m1) + ' → ' + mins(half.m2) + '). Worth asking whether answering got heavier, or whether you are choosing where your attention goes.',
+    zh: '你回覆他人比以前慢（median ' + mins(half.m1) + ' → ' + mins(half.m2) + '）。值得一問：回覆變得沉重，抑或你正選擇注意力投向何處？',
     restsOn: ['msg-arc', 'msg-reply'], evidence: claims.find(c => c.id === 'msg-arc').evidence.slice(0, 2) });
   if (ids.length >= 3 && onlyAnswered.length / ids.length >= 0.5) claims.push({ id: 'i-msg-wait', facet: 'love', kind: 'interpretation',
     text: 'In most of your chats the other side starts and you answer. Worth asking whom you would write to first, if it were easy.',
+    zh: '你多數 chat 由對方開口、你回覆。值得一問：若容易，你會先寫給誰？',
     restsOn: ['msg-start'], evidence: claims.find(c => c.id === 'msg-start').evidence.slice(0, 2) });
 }
 
@@ -1054,35 +1103,41 @@ function messageClaims(ms, tz, claims, care) {
 // readings folder (or the one named with --since).
 // unit → [moved at, interpretation at]. pct: points; hw: hours a week; min: answer time (ratio, plus a floor); count: any change.
 const MEASURES = {
-  peak: { share: ['share of commits in your busiest 4 hours', 'pct'] },
-  late: { share: ['share of commits made 00:00–05:00', 'pct'] },
-  weekend: { share: ['share of commits on a weekend', 'pct'] },
-  breadth: { projects: ['projects you committed to', 'count'], top: ['share of the work in your main project', 'pct'] },
-  switching: { share: ['active days touching 3+ projects', 'pct'] },
-  arc: { commits: ['commits read', 'count'] },
-  mix: { fix: ['fix or revert, of commits labelled fix or feature', 'pct'] },
-  quiet: { projects: ['projects left quiet 14+ days', 'count'] },
-  'meet-load': { hw: ['meeting hours a week', 'hw'] },
-  'meet-hours': { share: ['meetings starting in your busiest 3 hours', 'pct'] },
-  'heavy-days': { share: ['meeting days with 4+ meetings', 'pct'] },
-  organised: { share: ['meetings you organised', 'pct'] },
-  'focus-blocks': { blocks: ['solo blocks of 90+ min', 'count'] },
-  during: { share: ['commits made while a meeting ran', 'pct'] },
-  'note-topics': { topics: ['topics tagged in your notes', 'count'] },
-  'note-return': { returned: ['topics returned to over 2+ weeks', 'count'] },
-  'note-questions': { answered: ['your questions marked answered', 'pct'] },
-  people: { people: ['people you write about', 'count'] },
-  care: { share: ['note entries written with care', 'pct'] },
-  'msg-when': { late: ['messages sent 00:00–05:00', 'pct'] },
-  'msg-reply': { median: ['median answer time', 'min'], fast: ['answers within an hour', 'pct'] },
-  'msg-start': { started: ['chats where you started at least once', 'pct'] },
-  'msg-care': { share: ['messages written with care', 'pct'] },
+  peak: { share: ['share of commits in your busiest 4 hours', 'pct', '最忙 4 小時內 commits 佔比'] },
+  late: { share: ['share of commits made 00:00–05:00', 'pct', '00:00–05:00 commits 佔比'] },
+  weekend: { share: ['share of commits on a weekend', 'pct', '週末 commits 佔比'] },
+  breadth: { projects: ['projects you committed to', 'count', '你 commit 過的 project 數'], top: ['share of the work in your main project', 'pct', '主要 project 佔工作比例'] },
+  switching: { share: ['active days touching 3+ projects', 'pct', '動及 3+ project 的活躍日'] },
+  arc: { commits: ['commits read', 'count', '讀取 commits 數'] },
+  mix: { fix: ['fix or revert, of commits labelled fix or feature', 'pct', '標為 fix 或 feature 者中 fix / revert 佔比'] },
+  quiet: { projects: ['projects left quiet 14+ days', 'count', '靜止 14+ 日的 project 數'] },
+  'meet-load': { hw: ['meeting hours a week', 'hw', '每週會議時數'] },
+  'meet-hours': { share: ['meetings starting in your busiest 3 hours', 'pct', '於最忙 3 小時內開始的會議'] },
+  'heavy-days': { share: ['meeting days with 4+ meetings', 'pct', '有 4+ 會議的會議日'] },
+  organised: { share: ['meetings you organised', 'pct', '你主辦的會議'] },
+  'focus-blocks': { blocks: ['solo blocks of 90+ min', 'count', '90+ 分鐘獨處時段數'] },
+  during: { share: ['commits made while a meeting ran', 'pct', '會議進行中作出的 commits'] },
+  'note-topics': { topics: ['topics tagged in your notes', 'count', '筆記中標記的 topic 數'] },
+  'note-return': { returned: ['topics returned to over 2+ weeks', 'count', '兩週以上回頭的 topic 數'] },
+  'note-questions': { answered: ['your questions marked answered', 'pct', '標為已答的問題'] },
+  people: { people: ['people you write about', 'count', '你寫及的人數'] },
+  care: { share: ['note entries written with care', 'pct', '帶關懷的筆記'] },
+  'msg-when': { late: ['messages sent 00:00–05:00', 'pct', '00:00–05:00 發出的訊息'] },
+  'msg-reply': { median: ['median answer time', 'min', '回覆時間 median'], fast: ['answers within an hour', 'pct', '一小時內回覆'] },
+  'msg-start': { started: ['chats where you started at least once', 'pct', '你至少開啟過一次的 chat'] },
+  'msg-care': { share: ['messages written with care', 'pct', '帶關懷的訊息'] },
 };
 const MOVE = { pct: 5, hw: 1, min: 1.25, minFloor: 5, count: 1 };   // past these, a number moved; below, it held
 const ASK = { pct: 15, hw: 5, min: 2, minFloor: 30 };               // past these, an interpretation (a question) is added
 const NUM_RE = /<!-- om:numbers (\{[^\n]*?\}) -->/;
 function fmtNum(v, unit) { return v === null ? 'n/a' : unit === 'pct' ? v + '%' : unit === 'hw' ? v + ' h' : unit === 'min' ? mins(v) : String(v); }
-function fmtDelta(a, b, unit) { if (unit === 'min') return ''; const d = Math.round(10 * (b - a)) / 10; return ' (' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' points' : unit === 'hw' ? ' h' : '') + ')'; }
+function fmtDelta(a, b, unit, zh) { if (unit === 'min') return ''; const d = Math.round(10 * (b - a)) / 10; return zh ? '（' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' 個百分點' : unit === 'hw' ? ' h' : '') + '）' : ' (' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' points' : unit === 'hw' ? ' h' : '') + ')'; }
+// One measure, both languages (step 11): the same numbers on both sides, only the words differ.
+function measureParts(id, k, a, b) {
+  const [label, unit, zhLabel] = MEASURES[id][k], na = fmtNum(a, unit), nb = fmtNum(b, unit), both = a !== null && b !== null;
+  return { en: label + ' ' + na + ' → ' + nb + (both ? fmtDelta(a, b, unit) : ''), zh: zhLabel + ' ' + na + ' → ' + nb + (both ? fmtDelta(a, b, unit, true) : ''),
+    askEn: label + ' went from ' + na + ' to ' + nb, askZh: zhLabel + '由 ' + na + ' 變為 ' + nb };
+}
 function moved(a, b, unit) {
   if (a === null || b === null) return a !== b;
   if (unit === 'min') { const lo = Math.min(a, b), hi = Math.max(a, b); return hi - lo >= MOVE.minFloor && hi >= MOVE.min * Math.max(lo, 1); }
@@ -1165,33 +1220,35 @@ function changeClaims(reading, prev) {
   if (!prev || prev.problem) return { claims: out, compare: cmp };
   const now = numbersOf(reading).numbers, since = { file: path.basename(prev.file), date: prev.generated };
   const was = 'your reading of ' + when(prev.generated), is = 'this one (' + when(reading.generated) + ')';
+  const wasZh = ' ' + when(prev.generated) + ' 解讀', isZh = '本次（' + when(reading.generated) + '）';
   // Step 10: care and msg-care count words from a list the owner keeps. If the list changed between the two readings,
   // their numbers count different words: not compared, and the section says why (never a fake move).
   const careNow = (reading.care || CARE_DEFAULT).fp, carePrev = prev.care || CARE_DEFAULT.fp;
   const careKinds = careNow === carePrev ? [] : CARE_KINDS.filter(id => now[id] && prev.numbers[id]);
-  if (careNow !== carePrev) cmp.careChanged = { kinds: careKinds, prevBuiltin: carePrev === CARE_DEFAULT.fp, now: (reading.care || CARE_DEFAULT).desc };
+  if (careNow !== carePrev) cmp.careChanged = { kinds: careKinds, prevBuiltin: carePrev === CARE_DEFAULT.fp, now: (reading.care || CARE_DEFAULT).desc, nowZh: (reading.care || CARE_DEFAULT).descZh };
   cmp.gone = Object.keys(prev.numbers).filter(id => !now[id]).sort();
   cmp.added = Object.keys(now).filter(id => !prev.numbers[id]).sort();
   for (const c of reading.claims) {
     if (!now[c.id] || !prev.numbers[c.id] || out.some(x => x.of === c.id) || careKinds.indexOf(c.id) !== -1) continue;
-    const parts = [], movedParts = [], askParts = [];
+    const parts = [], partsZh = [], movedParts = [], askParts = [], askZh = [];
     for (const k of Object.keys(MEASURES[c.id])) {
       if (!(k in now[c.id]) || !(k in prev.numbers[c.id])) continue;
-      const [label, unit] = MEASURES[c.id][k], a = prev.numbers[c.id][k], b = now[c.id][k];
-      const s = label + ' ' + fmtNum(a, unit) + ' → ' + fmtNum(b, unit) + (a === null || b === null ? '' : fmtDelta(a, b, unit));
-      parts.push(s);
-      if (moved(a, b, unit)) movedParts.push(s);
-      if (asks(a, b, unit)) askParts.push(label + ' went from ' + fmtNum(a, unit) + ' to ' + fmtNum(b, unit));
+      const unit = MEASURES[c.id][k][1], a = prev.numbers[c.id][k], b = now[c.id][k], m = measureParts(c.id, k, a, b);
+      parts.push(m.en); partsZh.push(m.zh);
+      if (moved(a, b, unit)) movedParts.push(m.en);
+      if (asks(a, b, unit)) { askParts.push(m.askEn); askZh.push(m.askZh); }
     }
     if (!parts.length) continue;
     const isMoved = movedParts.length > 0;
     const o = { id: (isMoved ? 'moved-' : 'held-') + c.id, of: c.id, facet: 'change', kind: 'observation', since,
       text: (isMoved ? 'Moved' : 'Held') + ' since ' + was + ' → ' + is + ', ' + c.id + ' (' + c.facet + '): ' + parts.join('; ') + '.' +
         (isMoved ? '' : ' Within the threshold, so it held.'),
+      zh: (isMoved ? '已變' : '持平') + '：由' + wasZh + ' → ' + isZh + '，' + c.id + '（' + c.facet + '）：' + partsZh.join('；') + '。' + (isMoved ? '' : '變化未過門檻，故為持平。'),
       evidence: c.evidence.slice(0, 3) };
     out.push(o);
     if (askParts.length) out.push({ id: 'i-moved-' + c.id, of: c.id, facet: 'change', kind: 'interpretation', since,
       text: 'Between ' + prev.generated.slice(0, 10) + ' and ' + reading.generated.slice(0, 10) + ' your ' + askParts.join(', and ') + '. Worth asking what changed in that time, and whether you chose it.',
+      zh: prev.generated.slice(0, 10) + ' 至 ' + reading.generated.slice(0, 10) + '，你' + askZh.join('，以及') + '。值得一問：期間有何改變，是否出於你的選擇？',
       restsOn: [o.id], evidence: o.evidence.slice(0, 2) });
   }
   return { claims: out, compare: cmp };
@@ -1227,7 +1284,7 @@ function windowClaims(own, opts) {
   const to = now, mid = now - WINDOW_DAYS * day, from = now - 2 * WINDOW_DAYS * day;
   const iso = t => new Date(t).toISOString();
   const care = opts.care || CARE_DEFAULT;
-  const win = { from: iso(from), mid: iso(mid), to: iso(to), days: WINDOW_DAYS, min: WINDOW_MIN, care: care.desc };
+  const win = { from: iso(from), mid: iso(mid), to: iso(to), days: WINDOW_DAYS, min: WINDOW_MIN, care: care.desc, careZh: care.descZh };
   const inW = (a, b) => own.filter(r => { const t = Date.parse(r.date); return t > a && t <= b; });
   const recsB = inW(mid, to), recsA = inW(from, mid);
   const recent = read(recsB, { tz: opts.tz, now: iso(to), weeks: WINDOW_DAYS / 7, care });
@@ -1248,14 +1305,13 @@ function windowClaims(own, opts) {
       .sort((x, y) => Date.parse(x.date) - Date.parse(y.date)); return { evidence: [cite(of[of.length - 1])], facet: r.claims.length ? r.claims[0].facet : '' }; };
     const cB = recent.claims.find(c => c.id === id) || newest(recsB, recent), cA = before.claims.find(c => c.id === id) || newest(recsA, before);
     const facet = (recent.claims.find(c => c.id === id) || before.claims.find(c => c.id === id)).facet;
-    const parts = [], movedParts = [], askParts = [];
+    const parts = [], partsZh = [], movedParts = [], askParts = [], askZh = [];
     for (const k of Object.keys(MEASURES[id])) {
       if (!(k in nA[id]) || !(k in nB[id])) continue;
-      const [label, unit] = MEASURES[id][k], a = nA[id][k], b = nB[id][k];
-      const s = label + ' ' + fmtNum(a, unit) + ' → ' + fmtNum(b, unit) + (a === null || b === null ? '' : fmtDelta(a, b, unit));
-      parts.push(s);
-      if (moved(a, b, unit)) movedParts.push(s);
-      if (asks(a, b, unit)) askParts.push(label + ' went from ' + fmtNum(a, unit) + ' to ' + fmtNum(b, unit));
+      const unit = MEASURES[id][k][1], a = nA[id][k], b = nB[id][k], m = measureParts(id, k, a, b);
+      parts.push(m.en); partsZh.push(m.zh);
+      if (moved(a, b, unit)) movedParts.push(m.en);
+      if (asks(a, b, unit)) { askParts.push(m.askEn); askZh.push(m.askZh); }
     }
     if (!parts.length) continue;
     const isMoved = movedParts.length > 0;
@@ -1263,10 +1319,12 @@ function windowClaims(own, opts) {
     const o = { id: 'win-' + (isMoved ? 'moved-' : 'held-') + id, of: id, facet: 'window', kind: 'observation', window: { from: win.from, mid: win.mid, to: win.to },
       text: (isMoved ? 'Moved' : 'Held') + ' over ' + WINDOW_DAYS + ' days, ' + id + ' (' + facet + '), the 30 days before → the last 30 days: ' + parts.join('; ') + '.' +
         (isMoved ? '' : ' Within the threshold, so it held.'),
+      zh: (isMoved ? '已變' : '持平') + '：' + WINDOW_DAYS + ' 日之間，' + id + '（' + facet + '），之前 30 日 → 近 30 日：' + partsZh.join('；') + '。' + (isMoved ? '' : '變化未過門檻，故為持平。'),
       evidence: cB.evidence.slice(0, 2).concat(cA.evidence.slice(0, 1)) };
     out.push(o);
     if (askParts.length) out.push({ id: 'i-win-' + id, of: id, facet: 'window', kind: 'interpretation', window: o.window,
       text: 'In the last ' + WINDOW_DAYS + ' days, against the ' + WINDOW_DAYS + ' before, your ' + askParts.join(', and ') + '. Worth asking what changed in that time, and whether you chose it.',
+      zh: '近 ' + WINDOW_DAYS + ' 日對比之前 ' + WINDOW_DAYS + ' 日，你' + askZh.join('，以及') + '。值得一問：期間有何改變，是否出於你的選擇？',
       restsOn: [o.id], evidence: o.evidence.slice(0, 2) });
   }
   win.thin = thin; win.only = only;
@@ -1282,6 +1340,7 @@ function claimProblems(c, all) {
   if (KINDS.indexOf(c.kind) === -1) p.push('kind must be observation or interpretation');
   if (FACETS.indexOf(c.facet) === -1) p.push('facet must be one of ' + FACETS.join(', '));
   if (typeof c.text !== 'string' || !c.text.trim()) p.push('needs text');
+  if (typeof c.zh !== 'string' || !c.zh.trim()) p.push('needs its 繁中 text (zh), so a reading in either language shows every line');
   if (!Array.isArray(c.evidence) || !c.evidence.length) p.push('must cite evidence');
   else c.evidence.forEach((e, i) => {
     const git = e && /^[0-9a-f]{7,40}$/.test(e.sha || '') && e.repo;
@@ -1306,65 +1365,125 @@ function claimProblems(c, all) {
   return p;
 }
 
+// Reading language (step 11): 'en' (default) or 'zh' (繁中, HK wording). Only the words change: claim ids, numbers
+// (om:numbers), evidence, claim keys and the answer markers (`[ ] true · [ ] not-me`, om:claim) are the same in both,
+// so answers and comparisons carry across a language switch.
+const LANGS = ['en', 'zh'];
+const FACET_ZH = { rhythm: '節奏', focus: '專注', arc: '走勢', 'blind-spot': '盲點', time: '時間', learn: '學習', love: '愛', window: '30 日之間', change: '有何變化' };
+function claimText(c, zh) { return zh ? c.zh : c.text; }
 function render(reading, meta) {
   meta = meta || {};
+  const zh = meta.lang === 'zh';
   const commits = reading.commits === undefined ? reading.records : reading.commits, events = reading.events || 0;
   const src = [];
   const notes = reading.notes || 0, nd = meta.notesDropped;
-  if (commits || (!events && !notes && !reading.messages)) src.push('your own git commits (' + commits + ' records' +
-    (meta.othersDropped ? '; ' + meta.othersDropped + ' commits by other people were dropped at the consent gate' : '') + ')');
-  if (events || meta.eventsDropped) src.push('your own calendar events (' + events + ' records' +
-    (meta.eventsDropped ? '; ' + meta.eventsDropped + ' events you did not organise or accept were dropped at the consent gate' : '') + ')');
   const msgs = reading.messages || 0, cd = meta.chatsDropped;
-  if (msgs) src.push('the messages you sent (' + msgs + ' messages from ' + (cd ? cd.chats : '?') + ' chat export' + (cd && cd.chats === 1 ? '' : 's') +
-    (cd ? '; at the consent gate ' + cd.messages + ' messages by other people, ' + cd.media + ' media names and ' + cd.system + ' system lines were dropped, and ' + cd.people + ' people were counted, never named' : '') + ')');
-  if (notes) src.push('your own notes (' + notes + ' entries, read in the folder you named' +
-    (nd ? '; at the consent gate ' + nd.passages + ' quoted or pasted passages and ' + nd.emails + ' email addresses were dropped, and ' + nd.people + ' people were counted, never named' : '') + ')');
-  const lines = ['# OpenMirror reading — how you work, spend time, learn and love', '',
+  if (zh) {
+    if (commits || (!events && !notes && !msgs)) src.push('你自己的 git commits（' + commits + ' 筆' +
+      (meta.othersDropped ? '；他人 ' + meta.othersDropped + ' 個 commits 已於 consent gate 剔除' : '') + '）');
+    if (events || meta.eventsDropped) src.push('你自己的日曆事件（' + events + ' 筆' +
+      (meta.eventsDropped ? '；' + meta.eventsDropped + ' 個非你主辦或接受的事件已於 consent gate 剔除' : '') + '）');
+    if (msgs) src.push('你發出的訊息（' + msgs + ' 則，來自 ' + (cd ? cd.chats : '?') + ' 個 chat export' +
+      (cd ? '；consent gate 剔除他人訊息 ' + cd.messages + ' 則、媒體名稱 ' + cd.media + ' 個、系統訊息 ' + cd.system + ' 行，並只計人數 ' + cd.people + ' 人，從不具名' : '') + '）');
+    if (notes) src.push('你自己的筆記（' + notes + ' 則，讀自你指定的資料夾' +
+      (nd ? '；consent gate 剔除引述或貼上段落 ' + nd.passages + ' 段、電郵地址 ' + nd.emails + ' 個，並只計人數 ' + nd.people + ' 人，從不具名' : '') + '）');
+  } else {
+    if (commits || (!events && !notes && !msgs)) src.push('your own git commits (' + commits + ' records' +
+      (meta.othersDropped ? '; ' + meta.othersDropped + ' commits by other people were dropped at the consent gate' : '') + ')');
+    if (events || meta.eventsDropped) src.push('your own calendar events (' + events + ' records' +
+      (meta.eventsDropped ? '; ' + meta.eventsDropped + ' events you did not organise or accept were dropped at the consent gate' : '') + ')');
+    if (msgs) src.push('the messages you sent (' + msgs + ' messages from ' + (cd ? cd.chats : '?') + ' chat export' + (cd && cd.chats === 1 ? '' : 's') +
+      (cd ? '; at the consent gate ' + cd.messages + ' messages by other people, ' + cd.media + ' media names and ' + cd.system + ' system lines were dropped, and ' + cd.people + ' people were counted, never named' : '') + ')');
+    if (notes) src.push('your own notes (' + notes + ' entries, read in the folder you named' +
+      (nd ? '; at the consent gate ' + nd.passages + ' quoted or pasted passages and ' + nd.emails + ' email addresses were dropped, and ' + nd.people + ' people were counted, never named' : '') + ')');
+  }
+  const compared = reading.compare && reading.compare.prev && !reading.compare.prev.problem;
+  const careOn = reading.care && (notes || msgs);
+  const lines = zh ? ['# OpenMirror 解讀：你如何工作、運用時間、學習與愛', '',
+    '私人檔案，只存於你的機器。來源：' + src.join('及') + '。',
+    '時區：' + reading.tz + '。產生於 ' + reading.generated + '。' + (compared ? '已與你上次解讀 ' + reading.compare.prev.file + ' 對比：見「有何變化」。' : ''), '',
+    ...(careOn ? ['關懷字詞：' + (reading.care.descZh || reading.care.desc) + '。解讀從不印出字詞本身；只保留字詞表的 fingerprint（' + reading.care.fp + '），以便下次得知字詞表已改。' +
+      (reading.care.builtin ? '加入你自己的字詞（任何語言，emoji 亦可）：`node mirror.js care`。' : '字詞表可隨時修改；改動會被指明，從不當作你的變化。'), ''] : []),
+    '每行均引述其所據紀錄（commit id、日曆事件 uid、筆記檔案及行號，或 chat 檔案及行號，連日期）。**觀察** = 由你的紀錄計算所得。**詮釋** = 對該等數字的一種解讀；請視之為問題，而非判決。', '']
+    : ['# OpenMirror reading — how you work, spend time, learn and love', '',
     'Private. This file exists only on your machine. Sources: ' + src.join(' and ') + '.',
-    'Timezone: ' + reading.tz + '. Generated ' + reading.generated + '.' + (reading.compare && reading.compare.prev && !reading.compare.prev.problem ? ' Compared with your last reading, ' + reading.compare.prev.file + ': see "what moved".' : ''), '',
-    ...(reading.care && (notes || msgs) ? ['Words of care: ' + reading.care.desc + '. The words themselves are never printed in a reading; it keeps only the list\'s fingerprint (' + reading.care.fp + '), so the next reading can tell when the list changed. ' +
+    'Timezone: ' + reading.tz + '. Generated ' + reading.generated + '.' + (compared ? ' Compared with your last reading, ' + reading.compare.prev.file + ': see "what moved".' : ''), '',
+    ...(careOn ? ['Words of care: ' + reading.care.desc + '. The words themselves are never printed in a reading; it keeps only the list\'s fingerprint (' + reading.care.fp + '), so the next reading can tell when the list changed. ' +
       (reading.care.builtin ? 'Add your own words (any language, emoji too): `node mirror.js care`.' : 'Edit the list any time; a changed list is named, never read as a change in you.'), ''] : []),
     'Every line cites the records it rests on (commit id, calendar event uid, note file and line, or chat file and line, with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
   const fb = reading.feedback;
-  lines.push('Answer back: under any line tick `[x] true` or `[x] not-me` (leave both blank to skip), then run `node mirror.js answer <this file>`. Answers stay on this machine in ~/.openmirror/answers; they are never sent anywhere.');
-  lines.push(fb && fb.stored ? 'Your earlier answers: ' + fb.stored + ' stored; ' + fb.judged + ' line' + (fb.judged === 1 ? '' : 's') + ' here already judged; ' +
-    fb.held + ' held back (listed last, with the reason); ' + fb.confirmed + ' interpretation' + (fb.confirmed === 1 ? '' : 's') + ' confirmed.' : 'No answers stored yet.', '');
+  if (zh) {
+    lines.push('回應：於任何一行下剔 `[x] true` 或 `[x] not-me`（兩格留空即略過），然後執行 `node mirror.js answer <此檔案>`。答案只存於本機 ~/.openmirror/answers；從不外傳。英文或中文解讀的答案通用。');
+    lines.push(fb && fb.stored ? '你較早答案：已存 ' + fb.stored + ' 個；此處已有答案的行 ' + fb.judged + ' 行；暫緩 ' + fb.held + ' 行（列於最後，附原因）；已確認的詮釋 ' + fb.confirmed + ' 個。' : '尚未存有答案。', '');
+  } else {
+    lines.push('Answer back: under any line tick `[x] true` or `[x] not-me` (leave both blank to skip), then run `node mirror.js answer <this file>`. Answers stay on this machine in ~/.openmirror/answers; they are never sent anywhere.');
+    lines.push(fb && fb.stored ? 'Your earlier answers: ' + fb.stored + ' stored; ' + fb.judged + ' line' + (fb.judged === 1 ? '' : 's') + ' here already judged; ' +
+      fb.held + ' held back (listed last, with the reason); ' + fb.confirmed + ' interpretation' + (fb.confirmed === 1 ? '' : 's') + ' confirmed.' : 'No answers stored yet.', '');
+  }
   const line = c => {
-    const out = ['- **' + (c.kind === 'interpretation' ? 'Interpretation' : 'Observation') + ':** ' + (c.confirmed ? '**You confirmed this kind of reading before.** ' : '') + c.text +
-      (c.restsOn ? ' _(rests on: ' + c.restsOn.join(', ') + ')_' : ''),
-      '  - evidence: ' + c.evidence.map(e => (e.note ? 'note:' + e.note + ':' + e.line : e.chat ? 'chat:' + e.chat + ':' + e.line : e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
-    if (c.window) out.push('  - windows: ' + c.window.from.slice(0, 10) + ' → ' + c.window.mid.slice(0, 10) + ' (the 30 days before) and ' + c.window.mid.slice(0, 10) + ' → ' + c.window.to.slice(0, 10) + ' (the last 30 days); evidence above is from the last 30 days first, then the 30 before');
-    if (c.since) out.push('  - compared: ' + c.since.file + ' (' + c.since.date.slice(0, 10) + ') → this reading (' + reading.generated.slice(0, 10) + '); evidence above is from this reading');
-    if (c.adjust) out.push('  - mirror: ' + c.adjust);
-    if (c.judged) out.push('  - you answered ' + c.judged.answer + ' on ' + c.judged.date + ' (same line, same evidence)');
+    const interp = c.kind === 'interpretation';
+    const out = [zh
+      ? '- **' + (interp ? '詮釋' : '觀察') + '：** ' + (c.confirmed ? '**你曾確認此類解讀。** ' : '') + claimText(c, true) + (c.restsOn ? ' _（依據：' + c.restsOn.join(', ') + '）_' : '')
+      : '- **' + (interp ? 'Interpretation' : 'Observation') + ':** ' + (c.confirmed ? '**You confirmed this kind of reading before.** ' : '') + c.text + (c.restsOn ? ' _(rests on: ' + c.restsOn.join(', ') + ')_' : ''),
+      '  - ' + (zh ? '證據：' : 'evidence: ') + c.evidence.map(e => (e.note ? 'note:' + e.note + ':' + e.line : e.chat ? 'chat:' + e.chat + ':' + e.line : e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
+    if (c.window) out.push(zh
+      ? '  - 時段：' + c.window.from.slice(0, 10) + ' → ' + c.window.mid.slice(0, 10) + '（之前 30 日）及 ' + c.window.mid.slice(0, 10) + ' → ' + c.window.to.slice(0, 10) + '（近 30 日）；上列證據先列近 30 日，後列之前 30 日'
+      : '  - windows: ' + c.window.from.slice(0, 10) + ' → ' + c.window.mid.slice(0, 10) + ' (the 30 days before) and ' + c.window.mid.slice(0, 10) + ' → ' + c.window.to.slice(0, 10) + ' (the last 30 days); evidence above is from the last 30 days first, then the 30 before');
+    if (c.since) out.push(zh
+      ? '  - 對比：' + c.since.file + '（' + c.since.date.slice(0, 10) + '）→ 本次解讀（' + reading.generated.slice(0, 10) + '）；上列證據出自本次解讀'
+      : '  - compared: ' + c.since.file + ' (' + c.since.date.slice(0, 10) + ') → this reading (' + reading.generated.slice(0, 10) + '); evidence above is from this reading');
+    if (c.adjust) out.push('  - ' + (zh ? '鏡：' + c.adjustZh : 'mirror: ' + c.adjust));
+    if (c.judged) out.push(zh ? '  - 你曾於 ' + c.judged.date + ' 答 ' + c.judged.answer + '（同一行、同一證據）' : '  - you answered ' + c.judged.answer + ' on ' + c.judged.date + ' (same line, same evidence)');
     const box = a => '[' + (c.judged && c.judged.answer === a ? 'x' : ' ') + '] ' + a;
-    out.push('  - your answer: ' + box('true') + ' · ' + box('not-me') + ' <!-- om:claim ' +
+    out.push('  - ' + (zh ? '答覆：' : 'your answer: ') + box('true') + ' · ' + box('not-me') + ' <!-- om:claim ' +
       JSON.stringify({ key: c.key || claimKey(c), id: c.id, facet: c.facet, kind: c.kind }) + ' -->');
     return out;
   };
   for (const f of FACETS) {
     const cs = reading.claims.filter(c => c.facet === f && !c.held);
-    if (f === 'window' && reading.window) { lines.push(...windowIntro(reading.window)); cs.forEach(c => lines.push(...line(c))); lines.push(''); continue; }
-    if (f === 'change' && reading.compare) { lines.push(...movedIntro(reading.compare)); cs.forEach(c => lines.push(...line(c))); lines.push(''); continue; }
+    if (f === 'window' && reading.window) { lines.push(...windowIntro(reading.window, zh)); cs.forEach(c => lines.push(...line(c))); lines.push(''); continue; }
+    if (f === 'change' && reading.compare) { lines.push(...movedIntro(reading.compare, zh)); cs.forEach(c => lines.push(...line(c))); lines.push(''); continue; }
     if (!cs.length) continue;
-    lines.push('## ' + f, '');
+    lines.push('## ' + (zh ? FACET_ZH[f] + ' (' + f + ')' : f), '');
     cs.forEach(c => lines.push(...line(c)));
     lines.push('');
   }
   const held = reading.claims.filter(c => c.held);
   if (held.length) {
-    lines.push('## held back', '', held.length + ' line' + (held.length === 1 ? '' : 's') + ' of a kind you have marked not-me before. Shown last, not hidden: answer `true` to bring a kind back.', '');
+    lines.push(...(zh ? ['## 暫緩 (held back)', '', held.length + ' 行屬你曾標為 not-me 的類別。列於最後，並未隱藏：答 `true` 即可讓該類回復。', '']
+      : ['## held back', '', held.length + ' line' + (held.length === 1 ? '' : 's') + ' of a kind you have marked not-me before. Shown last, not hidden: answer `true` to bring a kind back.', '']));
     held.forEach(c => lines.push(...line(c)));
     lines.push('');
   }
-  if (reading.claims.some(c => c.facet === 'learn' || c.facet === 'love')) lines.push('## bridges', '',
-    'OpenAcademy (how you learn) can start from your learn lines; OpenLove (how you love) from your love lines. A bridge is a hand-off you make yourself: copy a section across if you choose. The mirror sends nothing, and your notes and messages are never copied to any server.', '');
+  if (reading.claims.some(c => c.facet === 'learn' || c.facet === 'love')) lines.push(...(zh ? ['## 橋接 (bridges)', '',
+    'OpenAcademy（你如何學習）可由你的學習行開始；OpenLove（你如何愛）可由你的愛行開始。橋接由你親手交出：如你願意，自行複製某一節過去。鏡從不傳送任何東西，你的筆記與訊息從不複製至任何伺服器。', '']
+    : ['## bridges', '',
+    'OpenAcademy (how you learn) can start from your learn lines; OpenLove (how you love) from your love lines. A bridge is a hand-off you make yourself: copy a section across if you choose. The mirror sends nothing, and your notes and messages are never copied to any server.', '']));
   // The numbers behind this reading, for the next one to compare against. Numbers only: no name, tag, project or sentence.
+  // The same in every language: a reading in one language compares with a reading in another.
   lines.push('<!-- om:numbers ' + JSON.stringify(numbersOf(reading)) + ' -->', '');
   return lines.join('\n');
 }
-function windowIntro(w) {
+// Why the last reading was not compared, in 繁中 (the English reasons come from previousReading / readingNumbers).
+function problemZh(p) {
+  if (p === 'could not be read') return '無法讀取';
+  if (/before step 7/.test(p)) return '產生於解讀附帶數字之前（step 7 之前）';
+  return '其數字行有問題（' + p + '）';
+}
+function windowIntro(w, zh) {
+  if (zh) {
+    const n = s => s.commits + ' 個 commits、' + s.events + ' 個事件、' + s.notes + ' 則筆記、' + s.messages + ' 則訊息';
+    const out = ['## 30 日之間 (over 30 days)', '', '於本次解讀之內：近 ' + w.days + ' 日（' + w.mid.slice(0, 10) + ' → ' + w.to.slice(0, 10) + '：' + n(w.recent) + '）對比之前 ' + w.days + ' 日（' +
+      w.from.slice(0, 10) + ' → ' + w.mid.slice(0, 10) + '：' + n(w.before) + '），同一來源、同一數字，逐類比較。' +
+      '某類只於兩個時段各有 ' + w.min + '+ 筆其來源紀錄時才比較。' +
+      '數字變動達 5+ 個百分點（佔比）、每週 1+ h、任何數目改變，或回覆時間相差 25%+ 且 5+ min，即為**已變**；否則為**持平**。' +
+      '只於 15+ 個百分點、每週 5+ h，或回覆時間倍增或減半（且 30+ min）時才加一個詮釋；那是問題，不是判決。'];
+    if (w.thin.length) out.push('', '未比較，其中一個時段的來源紀錄少於 ' + w.min + ' 筆：' + w.thin.join(', ') + '。');
+    if (w.only.length) out.push('', '只見於一個時段（另一邊合適紀錄太少）：' + w.only.join(', ') + '。');
+    if (w.careKinds && w.careKinds.length) out.push('', '兩個時段以同一字詞表（' + (w.careZh || w.care) + '）計算關懷，故此處 ' + w.careKinds.join(' 或 ') + ' 的變化，是你所寫的變化，並非字詞表的變化。');
+    out.push('');
+    return out;
+  }
   const out = ['## over 30 days', ''];
   const n = s => s.commits + ' commits, ' + s.events + ' events, ' + s.notes + ' note entries, ' + s.messages + ' messages';
   out.push('Within this reading: the last ' + w.days + ' days (' + w.mid.slice(0, 10) + ' → ' + w.to.slice(0, 10) + ': ' + n(w.recent) + ') against the ' + w.days + ' before (' +
@@ -1378,7 +1497,22 @@ function windowIntro(w) {
   out.push('');
   return out;
 }
-function movedIntro(cmp) {
+function movedIntro(cmp, zh) {
+  if (zh) {
+    const out = ['## 有何變化 (what moved)', ''];
+    if (!cmp.prev) return out.concat(['此為你於此處首次解讀：尚無可比。下次解讀會與此次對比，說明何者已變、何者持平。', '']);
+    if (cmp.prev.problem) return out.concat(['你上次解讀（' + cmp.prev.file + '）' + problemZh(cmp.prev.problem) + '，故未作比較。下次解讀會與此次對比。', '']);
+    out.push('與你上次解讀（' + cmp.prev.file + '，產生於 ' + when(cmp.prev.generated) + '）逐類（claim id）對比。兩次解讀各自涵蓋你當時所給紀錄；兩者語言可以不同，數字相同。' +
+      '數字變動達 5+ 個百分點（佔比）、每週 1+ h、任何數目改變，或回覆時間相差 25%+ 且 5+ min，即為**已變**；否則為**持平**。' +
+      '只於 15+ 個百分點、每週 5+ h，或回覆時間倍增或減半（且 30+ min）時才加一個詮釋；那是問題，不是判決。');
+    if (cmp.gone.length) out.push('', '見於上次而不見於此次（此次未給該來源，或紀錄太少）：' + cmp.gone.join(', ') + '。');
+    if (cmp.added.length) out.push('', '此次新增：' + cmp.added.join(', ') + '。');
+    const cc = cmp.careChanged;
+    if (cc) out.push('', '你的關懷字詞表自上次解讀後已改（上次用' + (cc.prevBuiltin ? '內置字詞表' : '你另一份字詞表') + '；此次用' + (cc.nowZh || cc.now) + '）' +
+      (cc.kinds.length ? '，故 ' + cc.kinds.join(' 及 ') + ' 背後數字於兩次解讀計算不同字詞，不作比較：該處變化屬字詞表，不屬你。' : '。兩次解讀並無共同關懷行，故比較未有扣起任何項目。'));
+    out.push('');
+    return out;
+  }
   const out = ['## what moved', ''];
   if (!cmp.prev) return out.concat(['This is your first reading here: nothing to compare yet. The next reading will compare itself with this one and say what moved and what held.', '']);
   if (cmp.prev.problem) return out.concat(['Your last reading (' + cmp.prev.file + ') ' + cmp.prev.problem + ', so nothing was compared. The next reading will compare itself with this one.', '']);
@@ -1466,7 +1600,7 @@ function mergeAnswers(store, answers, now) {
   }
   return { store: Array.from(by.values()), added, changed, unchanged };
 }
-function listDates(as) { const d = as.map(a => a.date).sort(); return d.length > 1 ? d.slice(0, -1).join(', ') + ' and ' + d[d.length - 1] : d[0]; }
+function listDates(as, zh) { const d = as.map(a => a.date).sort(); return d.length > 1 ? d.slice(0, -1).join(zh ? '、' : ', ') + (zh ? ' 及 ' : ' and ') + d[d.length - 1] : d[0]; }
 // The mirror learns the person. Every adjustment is written on the claim it changes: no silent filtering.
 function learn(reading, answers) {
   answers = answers || [];
@@ -1481,9 +1615,11 @@ function learn(reading, answers) {
     if (notMe.length >= HOLD_AFTER && notMe.length > yes.length) {
       c.held = true; fb.held++;
       c.adjust = 'held back because you marked this kind of line (' + c.id + ') not-me on ' + listDates(notMe) + '.';
+      c.adjustZh = '暫緩，因你曾於 ' + listDates(notMe, true) + ' 將此類行（' + c.id + '）標為 not-me。';
     } else if (c.kind === 'interpretation' && yes.length && yes.length >= notMe.length) {
       c.confirmed = true; fb.confirmed++;
       c.adjust = 'confidence raised because you marked this interpretation (' + c.id + ') true on ' + listDates(yes) + '.';
+      c.adjustZh = '信心已提高，因你曾於 ' + listDates(yes, true) + ' 將此詮釋（' + c.id + '）標為 true。';
     }
     return c;
   });
@@ -1528,6 +1664,11 @@ const GUIDE = [
   '  --answers <dir>     where your answers live (default: ~/.openmirror/answers)',
   '  --since <reading>   compare with this earlier reading (default: your newest one in the readings folder)',
   '  --care <file>       your own words of care (default: ~/.openmirror/care-words.txt, if it exists)',
+  '  --lang <en|zh>      the language of the reading: en (default) or zh (繁中)',
+  '',
+  'Your language: --lang zh writes the reading in 繁中（以 --lang zh 寫成繁中解讀）. Only the words change:',
+  'claim ids, numbers and evidence are the same, so a line you answered in English is pre-ticked in 繁中,',
+  'and "what moved" compares a 繁中 reading with an English one number by number.',
   '',
   'Words of care: the love lines count words of care. Keep your own (any language, pet names, emoji),',
   'one per line, added to the built-in English + 繁中 list. Start the file with',
@@ -1543,7 +1684,7 @@ const GUIDE = [
   '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
-const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--out', '--tz', '--answers', '--since', '--care'];
+const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--out', '--tz', '--answers', '--since', '--care', '--lang'];
 // `node mirror.js care [--care <file>]`: writes a starter care list (mode 600). Never overwrites, never inside a git tree.
 function careMain(argv) {
   let file = null;
@@ -1565,7 +1706,7 @@ function main(argv) {
   if (argv[0] === 'answer') return answerMain(argv.slice(1));
   if (argv[0] === 'care') return careMain(argv.slice(1));
   const me = [], repos = [], cals = [], notes = [], chats = [];
-  let out = null, tz = null, adir = null, since = null, careFile = null;
+  let out = null, tz = null, adir = null, since = null, careFile = null, lang = 'en';
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (VALUE_FLAGS.includes(a) && (i + 1 >= argv.length || argv[i + 1].startsWith('--'))) throw new Error(a + ' needs a value. Run `node mirror.js` with no arguments for the guide.');
@@ -1578,6 +1719,7 @@ function main(argv) {
     else if (a === '--answers') adir = argv[++i];
     else if (a === '--since') since = argv[++i];
     else if (a === '--care') careFile = argv[++i];
+    else if (a === '--lang') { lang = argv[++i]; if (LANGS.indexOf(lang) === -1) throw new Error('--lang must be one of ' + LANGS.join(', ') + ' (got ' + lang + '). Nothing was read.'); }
     else if (a.startsWith('-')) throw new Error('unknown option ' + a + '. Run `node mirror.js` with no arguments for the guide.');
     else repos.push(a);
   }
@@ -1613,16 +1755,16 @@ function main(argv) {
   const bad = reading.claims.map(c => claimProblems(c, reading.claims)).filter(p => p.length);
   if (bad.length) throw new Error('reading broke its own rules: ' + JSON.stringify(bad));
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = writeReading(dir, reading.generated, render(reading, { othersDropped, eventsDropped, notesDropped, chatsDropped }));
+  const file = writeReading(dir, reading.generated, render(reading, { othersDropped, eventsDropped, notesDropped, chatsDropped, lang }));
   const nm = ch.claims.filter(c => /^moved-/.test(c.id)).length, nh = ch.claims.filter(c => /^held-/.test(c.id)).length;
   const wm = win.claims.filter(c => /^win-moved-/.test(c.id)).length, wh = win.claims.filter(c => /^win-held-/.test(c.id)).length;
   if (ch.compare.careChanged) console.error('your care list changed since ' + path.basename(prev.file) + (ch.compare.careChanged.kinds.length ? ': ' + ch.compare.careChanged.kinds.join(', ') + ' not compared' : ' (no care line in both readings)'));
-  console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records; care words: ' + (care.list.builtin ? 'built-in' : 'yours') + '; over 30 days: ' + wm + ' moved, ' + wh + ' held; ' +
+  console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records; care words: ' + (care.list.builtin ? 'built-in' : 'yours') + '; language: ' + lang + '; over 30 days: ' + wm + ' moved, ' + wh + ' held; ' +
     (prev && !prev.problem ? 'since ' + path.basename(prev.file) + ': ' + nm + ' moved, ' + nh + ' held' : 'nothing to compare yet') + '): ' + file);
   return file;
 }
 
-module.exports = { main, GUIDE, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }

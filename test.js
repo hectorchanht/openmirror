@@ -59,7 +59,7 @@ const noWk = throws(() => M.read(wkdays, { tz: 'UTC', now: '2026-12-09T00:00:00Z
 ok(noWk && noWk.claims.find(c => c.id === 'weekend').evidence[0].sha === wkdays[1].sha.slice(0, 12), 'two weekday commits and no weekend one: the reading still forms (weekend line cites the newest commit)');
 
 // claimProblems catches each broken rule
-const obs = { id: 'o', facet: 'rhythm', kind: 'observation', text: 't', evidence: [{ repo: 'a', sha: 'abcdef123456', date: '2026-01-01T00:00:00Z' }] };
+const obs = { id: 'o', facet: 'rhythm', kind: 'observation', text: 't', zh: '字', evidence: [{ repo: 'a', sha: 'abcdef123456', date: '2026-01-01T00:00:00Z' }] };
 ok(M.claimProblems(obs, [obs]).length === 0, 'well-formed observation passes');
 ok(M.claimProblems(Object.assign({}, obs, { evidence: [] }), []).length > 0, 'claim without evidence rejected');
 ok(M.claimProblems(Object.assign({}, obs, { kind: 'fact' }), []).length > 0, 'unlabelled kind rejected');
@@ -799,8 +799,12 @@ ok(/<li data-en="What moved over a window[^"]*Shipped/.test(page) && /[Ss]tep 9 
   'ROADMAP and STATUS mark step 9 (what moved over a window; every run kept) shipped: ' + status);
 ok(/<li data-en="Care in your own words[^"]*Shipped/.test(page) && /Step 10 shipped: care in your own words/.test(status) && /care-words\.txt/.test(status),
   'ROADMAP and STATUS mark step 10 (care in your own words) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Care in your own words/.test(page) && /<li data-en="Care in your own words[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 10');
+ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.test(page) && /Step 11 shipped: your reading in your own language/.test(status) && /--lang zh/.test(status) && /pre-ticked/.test(status) && /compares across languages/.test(status),
+  'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Your reading in your own language/.test(page) && /<li data-en="Your reading in your own language[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 11');
+ok(/<li data-en="Language: [^"]*--lang zh[^"]*pre-ticked[^"]*" data-zh="語言：/.test(page) && /<li data-en="Your language: add --lang zh/.test(page), 'page method and run steps state the language rule (--lang zh; ids, numbers, answers carry across)');
+ok(!/^# OpenMirror 解讀|\*\*觀察：\*\*|\*\*詮釋：\*\*|答覆：\[|已變：由|持平：由/m.test(page), 'page carries no 繁中 reading output');
 ok(/<li data-en="Care: [^"]*care-words\.txt[^"]*never printed[^"]*" data-zh="關懷：/.test(page) && !/zqx|錫晒你/.test(page), 'page method states the care list rule (yours, local, never printed)');
 ok(/<li data-en="Window: each reading also compares your last 30 days with the 30 days before[^"]*5 or more[^"]*" data-zh="時段：/.test(page) && /\(date\)-\(time\)-work\.md/.test(page) && !/\(date\)-work\.md/.test(page) && /Every run is kept as its own file/.test(page),
   'page method states the window (30 days vs the 30 before, 5+ records) and the per-run file name');
@@ -829,6 +833,8 @@ ok(/## Over a window \(step 9\)/.test(brief) && /Whole history against whole his
 ok(/Iron rules/.test(brief) && /Roadmap/.test(brief), 'BRIEF.md has rules and roadmap');
 ok(/## Care in your own words \(step 10\)/.test(brief) && /Adds to the built-in list/.test(brief) && /fingerprint/.test(brief) && /never a fake move|not a fake move|never reported as a move/.test(brief) &&
   /10\. Care in your own words[^\n]*Shipped/.test(brief) && /^11\. /m.test(brief), 'BRIEF.md says how the care list is kept and why (adds, not replaces), how a changed list is handled, marks step 10 shipped and names step 11');
+ok(/## Your reading in your own language \(step 11\)/.test(brief) && /A flag, not a config file/.test(brief) && /--lang zh/.test(brief) && /language-free/.test(brief) && /pre-ticks/.test(brief) &&
+  /11\. Your reading in your own language[^\n]*Shipped/.test(brief) && /^12\. /m.test(brief), 'BRIEF.md says why a flag (not a config file), what stays language-free, marks step 11 shipped and names step 12');
 ok(/Owner feedback \(step 3\)/.test(brief) && /answers\.json/.test(brief) && /held back/.test(brief), 'BRIEF.md states the owner-feedback rules');
 ok(/Calendar consent rule/.test(brief) && /ACCEPTED/.test(brief), 'BRIEF.md states the calendar consent rule');
 ok(/Notes consent rule/.test(brief) && /opaque id/.test(brief) && /--notes/.test(brief), 'BRIEF.md states the notes consent rule');
@@ -970,6 +976,82 @@ const noMe10 = cli10(['--care', path.join(h10, 'nope.txt'), '--notes', n10]);
 ok(noMe10.status !== 0 && /consent gate/.test(noMe10.stderr) && !/no such file/.test(noMe10.stderr), 'consent gate first: without --me even the care list is not opened');
 ok(['--care <file>', 'node mirror.js care', 'never leave this machine'].every(w => M.GUIDE.includes(w)), 'first-run guide explains words of care, --care and `node mirror.js care`');
 fs.rmSync(h10, { recursive: true, force: true });
+
+// --- step 11: your reading in your own language (--lang zh) ---------------------------------------------------
+// Only the words change. Claim ids, om:numbers, evidence, claim keys and the answer markers are language-free.
+const meta11 = { othersDropped: all4.othersDropped, eventsDropped: all4.eventsDropped, notesDropped: all4.notesDropped, chatsDropped: all4.chatsDropped };
+// One reading that carries every kind of line: all four sources, what moved (moved, held, questions), the window, held back, confirmed.
+const chZ = M.changeClaims(r6, mkPrev(n => { n['meet-load'].hw = cur6('meet-load').hw - 6; n.peak.share = cur6('peak').share - 4; n['msg-reply'].median = Math.max(1, Math.floor(rmed / 2) - 15); }));
+const wZ = M.windowClaims(own9, { tz: 'Asia/Hong_Kong', now: NOW9 });
+const full11 = Object.assign({}, r6, { claims: r6.claims.concat(wZ.claims, chZ.claims), compare: chZ.compare, window: wZ.window });
+const answersZ = [{ key: 'a1', id: 'late', facet: 'rhythm', kind: 'observation', answer: 'not-me', date: '2026-12-01' }, { key: 'a2', id: 'late', facet: 'rhythm', kind: 'observation', answer: 'not-me', date: '2026-12-02' },
+  { key: 'a3', id: 'i-msg-wait', facet: 'love', kind: 'interpretation', answer: 'true', date: '2026-12-03' }];
+const l11 = M.learn(full11, answersZ);
+const en11 = M.render(l11, meta11), zh11 = M.render(l11, Object.assign({ lang: 'zh' }, meta11));
+const kinds11 = new Set(l11.claims.map(c => c.id.replace(/^(i-)?(win-)?(moved-|held-)?/, '$1$2$3')));
+ok(l11.claims.length >= 40 && l11.claims.some(c => c.held) && l11.claims.some(c => c.confirmed) && ['moved-', 'held-', 'i-moved-', 'win-moved-', 'win-held-', 'i-win-'].every(p => l11.claims.some(c => c.id.startsWith(p))),
+  'step 11 fixture holds every kind of line: facets, what moved, the window, held back, confirmed (' + l11.claims.length + ' lines)');
+ok(l11.claims.every(c => typeof c.zh === 'string' && c.zh.trim() && /[一-鿿]/.test(c.zh)), 'every line carries its 繁中 text: ' + l11.claims.filter(c => !c.zh || !/[一-鿿]/.test(c.zh)).map(c => c.id).join(', '));
+ok(M.claimProblems(Object.assign({}, obs, { zh: '' }), [obs]).some(p => /繁中/.test(p)), 'a line without its 繁中 text is refused (no silent English line in a 繁中 reading)');
+const om = md => (md.match(/<!-- om:claim \{[^\n]*?\} -->/g) || []).join('\n'), omNum = md => (/<!-- om:numbers \{[^\n]*?\} -->/.exec(md) || [''])[0];
+ok(om(zh11) && om(zh11) === om(en11), 'claim keys, ids, facets and kinds are the same in a 繁中 and an English reading (' + (om(zh11).match(/om:claim/g) || []).length + ' lines)');
+ok(omNum(zh11) && omNum(zh11) === omNum(en11), 'om:numbers is the same in a 繁中 and an English reading');
+const evid = md => md.split('\n').filter(l => /^  - (evidence: |證據：)/.test(l)).map(l => l.replace(/^  - (evidence: |證據：)/, '')).join('\n');
+ok(evid(zh11) && evid(zh11) === evid(en11), 'evidence (file, line, commit, uid, date) is the same in both languages');
+ok((zh11.match(/答覆：\[ \] true · \[ \] not-me <!-- om:claim /g) || []).length === l11.claims.length, 'answer markers stay `[ ] true · [ ] not-me` in 繁中');
+const bul11 = zh11.split('\n').filter(l => /^- /.test(l));
+ok(bul11.length === l11.claims.length && bul11.every(l => /^- \*\*(觀察|詮釋)：\*\* /.test(l)), 'every 繁中 line is labelled 觀察 or 詮釋');
+ok(l11.claims.every(c => !zh11.includes(c.text)) && !/Worth asking|of your commits|You (wrote|started|organised|committed)|Within the threshold|Moved since|Held since|went from|evidence: |your answer: |rests on|held back because|confidence raised/.test(zh11),
+  'a 繁中 reading carries no English claim sentence: ' + (l11.claims.find(c => zh11.includes(c.text)) || {}).id);
+ok(['## 節奏 (rhythm)', '## 時間 (time)', '## 學習 (learn)', '## 愛 (love)', '## 30 日之間 (over 30 days)', '## 有何變化 (what moved)', '## 暫緩 (held back)', '## 橋接 (bridges)'].every(h => zh11.includes(h + '\n')) && /^# OpenMirror 解讀/.test(zh11),
+  '繁中 section headings keep the English facet name beside them');
+ok(/鏡：暫緩，因你曾於 2026-12-01 及 2026-12-02 將此類行（late）標為 not-me。/.test(zh11) && /\*\*你曾確認此類解讀。\*\*/.test(zh11) && /鏡：信心已提高/.test(zh11), 'held back and confirmed are said in 繁中, with dates and claim id');
+ok(/已變：由 [^\n]* 解讀 → 本次（[^\n]*），meet-load（time）：每週會議時數 [-\d.]+ h → [-\d.]+ h（\+6 h）。/.test(zh11) && /持平：[^\n]*變化未過門檻，故為持平。/.test(zh11) && /\*\*詮釋：\*\* [^\n]*值得一問：期間有何改變，是否出於你的選擇？/.test(zh11),
+  'what moved in 繁中: moved, held and the question, with the same numbers');
+ok(/最忙 4 小時內 commits 佔比 \d+% → \d+%（[+-]?\d+ 個百分點）/.test(zh11) && /回覆時間 median [\d.]+ (min|h) → [\d.]+ (min|h)/.test(zh11), 'what moved in 繁中 shows the same numbers and units');
+// Register: concise written Chinese, HK wording, no Simplified characters or Mainland terms (same rule as the page).
+const SIMP = /[们这说时对发经过问题视频认数据库会议记录关怀词读写爱学习专势间观诠释证变让现应计开启复与较币户络页内]|信息|屏幕|服务器|质量|支持|登录|默認|視頻/;
+const zhOnly11 = zh11.replace(/`[^`]*`/g, '');
+ok(!SIMP.test(zhOnly11), 'a 繁中 reading has no Simplified characters or Mainland terms' + (SIMP.exec(zhOnly11) ? ': "' + SIMP.exec(zhOnly11)[0] + '" in ' + zhOnly11.slice(Math.max(0, SIMP.exec(zhOnly11).index - 40), SIMP.exec(zhOnly11).index + 10) : ''));
+const srcZh = (src.match(/'[^'\n]*[一-鿿][^'\n]*'/g) || []).join('\n');
+ok(srcZh.length > 2000 && !SIMP.test(srcZh), 'no Simplified characters in any 繁中 string of mirror.js');
+ok(!/[们这]|的的/.test(zhOnly11) && (zhOnly11.match(/的/g) || []).length < l11.claims.length, 'concise register: few 的 (' + (zhOnly11.match(/的/g) || []).length + ' in ' + l11.claims.length + ' lines)');
+ok(!new RegExp(CHAT_SECRETS.join('|'), 'i').test(zh11.replace(/@…/g, '')) && !/Alice|Bob|Carol|QUOTED-SECRET|PRIVATE-SENTENCE/.test(zh11), 'a 繁中 reading holds nobody else and none of your sentences');
+ok(/關懷字詞：內置字詞表（English \+ 繁中，32 個字詞）/.test(zh11) && /`node mirror\.js care`/.test(zh11), '繁中 reading names the care list in 繁中, never its words');
+const zhOwn = M.render(M.learn(Object.assign({}, r10, { compare: M.changeClaims(r10, null).compare }), []), { lang: 'zh' });
+ok(/你自己的字詞表（[^\n]*）：於內置字詞表外加入你的字詞 \d+ 個/.test(zhOwn) && !/zqx|錫晒你/.test(zhOwn), '繁中 reading names your own care list by counts only');
+// Answers carry across languages: an English reading answered → the 繁中 reading pre-ticks the same lines; and back.
+const enAns = M.parseAnswers(tick(tick(en11, 'peak', 'true'), 'i-msg-wait', 'not-me')).answers;
+const st11 = M.mergeAnswers([], enAns, '2026-12-07T00:00:00Z').store;
+const zhNext = M.render(M.learn(full11, st11), { lang: 'zh' });
+const ticked11 = zhNext.split('\n').filter(l => /\[x\] (true|not-me)[^\n]*<!-- om:claim/.test(l)).map(l => JSON.parse(/om:claim (\{.*?\}) -->/.exec(l)[1]).id + ':' + (/\[x\] true/.test(l) ? 'true' : 'not-me'));
+ok(enAns.length === 2 && ticked11.sort().join() === ['i-msg-wait:not-me', 'peak:true'].join() && /你曾於 2026-12-07 答 true（同一行、同一證據）/.test(zhNext), 'an English reading answered, then a 繁中 reading pre-ticks the same lines: ' + ticked11.join());
+const zhAns = M.parseAnswers(tick(tick(zh11, 'peak', 'true'), 'i-msg-wait', 'not-me')).answers;
+ok(JSON.stringify(zhAns) === JSON.stringify(enAns), 'ticks in a 繁中 reading store exactly the answers the same ticks store in English');
+// What moved carries across languages: an English reading compares with a 繁中 one, and the other way round.
+const prevEn = Object.assign({ file: '/x/en-work.md' }, M.readingNumbers(en11)), prevZh = Object.assign({ file: '/x/zh-work.md' }, M.readingNumbers(zh11));
+const strip = cs => JSON.stringify(cs.map(c => [c.id, c.text, c.zh]));
+ok(prevZh.numbers && strip(M.changeClaims(r6, prevZh).claims) === strip(M.changeClaims(r6, prevEn).claims) && M.changeClaims(r6, prevZh).claims.length > 10,
+  'an English reading compares with a 繁中 one exactly as with an English one (' + M.changeClaims(r6, prevZh).claims.length + ' lines)');
+// CLI: --lang zh end to end; EN → zh → EN compares each time; a bad --lang fails before anything is read.
+const h11 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-lang-')), o11 = path.join(h11, 'out'), a11 = path.join(h11, 'ans'), nd11 = path.join(h11, 'notes');
+fs.mkdirSync(nd11);
+for (let d = 1; d <= 6; d++) fs.writeFileSync(path.join(nd11, '2026-11-0' + d + '.md'), (d % 2 ? 'thanks @amy #home' : 'why this? #study') + '\n');
+const cli11 = args => require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'UTC', '--out', o11, '--answers', a11, '--notes', nd11].concat(args), { encoding: 'utf8', env: Object.assign({}, process.env, { HOME: h11, USERPROFILE: h11 }) });
+const newest11 = () => { const f = fs.readdirSync(o11).filter(x => /-work\.md$/.test(x)).sort(M.readingOrder); return path.join(o11, f[f.length - 1]); };
+const run11a = cli11([]), fA11 = newest11();
+fs.writeFileSync(fA11, tick(fs.readFileSync(fA11, 'utf8'), 'note-topics', 'true'));
+const ans11 = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), 'answer', fA11, '--answers', a11], { encoding: 'utf8' });
+const run11b = cli11(['--lang', 'zh']), zhB = fs.readFileSync(newest11(), 'utf8');
+ok(run11a.status === 0 && ans11.status === 0 && run11b.status === 0 && /language: zh/.test(run11b.stdout) && /language: en/.test(run11a.stdout) && /since \S+-work\.md: \d+ moved, \d+ held/.test(run11b.stdout), 'CLI: --lang zh writes a reading and compares it with the English one before: ' + run11b.stdout.trim() + run11b.stderr);
+ok(/^# OpenMirror 解讀/.test(zhB) && /持平：由 /.test(zhB) && /\[x\] true · \[ \] not-me <!-- om:claim \{[^\n]*"id":"note-topics"/.test(zhB) && /你曾於 \d{4}-\d\d-\d\d 答 true/.test(zhB), 'CLI: the 繁中 reading pre-ticks the line answered in English and says what held since the English reading');
+const run11c = cli11([]), enC = fs.readFileSync(newest11(), 'utf8');
+ok(run11c.status === 0 && /Held since your reading of/.test(enC) && !/nothing was compared/.test(enC) && /^# OpenMirror reading/.test(enC), 'CLI: an English reading compares with the 繁中 one before it');
+const n11 = fs.readdirSync(o11).length;
+const bad11 = cli11(['--lang', 'fr']), bare11 = cli11(['--lang']);
+ok(bad11.status !== 0 && /--lang must be one of en, zh/.test(bad11.stderr) && bare11.status !== 0 && /--lang needs a value/.test(bare11.stderr) && fs.readdirSync(o11).length === n11, 'CLI: an unknown or missing --lang fails loudly and writes nothing');
+ok(['--lang <en|zh>', '--lang zh', '繁中', 'pre-ticked'].every(w => M.GUIDE.includes(w)), 'first-run guide explains --lang and that answers and comparisons carry across languages');
+fs.rmSync(h11, { recursive: true, force: true });
 
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
