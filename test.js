@@ -869,8 +869,13 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="More of your own words, from more apps/.test(page) && /<li data-en="More of your own words, from more apps[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 15');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest: a fifth source/.test(page) && /<li data-en="How you rest: a fifth source[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 16');
+ok(/<li data-en="More of your own words, from more apps[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest: a fifth source[^"]*Shipped[^"]*export\.xml, streamed[^"]*never read/.test(page) &&
+  /Step 16 shipped: how you rest/.test(status) && /--health/.test(status) && /only from the devices and apps you name with --me/.test(status) && /never loaded whole/.test(status) && /Next: how you rest, from more devices/.test(status) &&
+  /第十六步已上線：你如何休息/.test(page) && /下一步：你如何休息，出自更多裝置/.test(page) && /A health record counts only if its source is a device or app you name/.test(page) && /健康紀錄只在其來源為你指明之裝置或 app 時方計入/.test(page) &&
+  /<li data-en="How you rest: in the Health app tap your picture[^"]*--health apple_health_export[^"]*" data-zh="你如何休息：於健康 app/.test(page) && /health export and line/.test(page),
+  'ROADMAP, STATUS, consent gate, count, cite and run steps mark step 16 (how you rest: Apple Health) shipped, in both languages, and name step 17: ' + status);
 ok(/<li data-en="Where you were: when you travel[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="More of your own words, from more apps[^"]*Shipped[^"]*imessage-exporter[^"]*signal-export[^"]*never opens chat\.db/.test(page) &&
   /Step 15 shipped: more of your own words, from more apps/.test(status) && /never opens their databases/.test(status) && /imessage-exporter/.test(status) && /signal-export/.test(status) && /Apple Messages, Signal\)/.test(status) &&
   /第十五步已上線：更多你自己的話，出自更多 app/.test(page) && /<li data-en="Apple Messages and Signal: neither exports your chats[^"]*" data-zh="Apple 訊息及 Signal：/.test(page) &&
@@ -886,6 +891,9 @@ ok(/## Where you were \(step 14\)/.test(brief14) && /A commit carries its zone/.
 ok(/## More of your own words, from more apps \(step 15\)/.test(brief14) && /Full Disk Access/.test(brief14) && /never opens/.test(brief14) && /imessage-exporter/.test(brief14) && /signal-export/.test(brief14) &&
   /What is not read, and why/.test(brief14) && /15\. More of your own words, from more apps[^\n]*Shipped/.test(brief14) && /^16\. /m.test(brief14) && /from more apps \(step 15\) keeps no state/.test(brief14),
   'BRIEF.md says why neither app is read directly, what is read instead and what is not read, marks step 15 shipped and names step 16');
+ok(/## How you rest \(step 16\)/.test(brief14) && /Health consent rule/.test(brief14) && /What is not read yet, and why/.test(brief14) && /What is never read/.test(brief14) && /export_cda\.xml/.test(brief14) && /streamed/.test(brief14) &&
+  /higher count is used, never the sum/.test(brief14) && /16\. How you rest[^\n]*Shipped/.test(brief14) && /^17\. /m.test(brief14) && /How you rest \(step 16\) keeps no state/.test(brief14) && /Eight facets/.test(brief14),
+  'BRIEF.md says why Apple Health first, what is not read yet and never read, the health consent rule, marks step 16 shipped and names step 17');
 ok(/<li data-en="Your window and your dates: choose[^"]*Shipped[^"]*--date-order fails loudly/.test(page) && /Step 12 shipped: your window and your dates/.test(status) && /--window 7/.test(status) && /--date-order mdy/.test(status) && /contradict/.test(status) &&
   /第十二步已上線：你的時段與日期格式/.test(page), 'ROADMAP and STATUS mark step 12 (your window and your dates) shipped, in both languages: ' + status);
 ok(/<li data-en="Your window and your dates: add --window 7[^"]*--date-order mdy[^"]*" data-zh="你的時段與日期格式：/.test(page) && /Choose another length with --window \(7 to 365 days\)[^"]*at any length/.test(page),
@@ -904,8 +912,9 @@ ok(!/## what moved|om:numbers|Moved since your reading|Held since your reading/.
 ok(/A message counts only if you sent it/.test(page) && /--chat/.test(page) && /WhatsApp/.test(page), 'page states the messages consent rule and the --chat source');
 ok(!/chat:[^\s"<]+:\d+/.test(page) && !/\d{1,2}\/\d{1,2}\/\d{2,4},? \d{1,2}:\d\d (-|\[)/.test(page), 'page carries no chat citations or chat lines');
 ok(/id="bridges" data-en="(?=[^"]*OpenAcademy)(?=[^"]*OpenLove)(?=[^"]*never a copy of your notes on a server)/.test(page) && /href="https:\/\/openacademy\.dawnstudio\.app\/"/.test(page) && /href="https:\/\/openlove\.dawnstudio\.app\/"/.test(page), 'page names the bridges (OpenAcademy, OpenLove) as a hand-off, never a copy');
-ok(/seven facets \(rhythm, focus, arc, blind spots, time, learn, love\)/.test(page) && /A note counts when it sits in the folder you name/.test(page), 'page states the seven facets and the notes consent rule');
-ok(!/note:[^\s"<]+:\d+/.test(page) && !/## (learn|love)\b/.test(page), 'page carries no note citations or reading sections');
+ok(/eight facets \(rhythm, focus, arc, blind spots, time, learn, love, rest\)/.test(page) && /A note counts when it sits in the folder you name/.test(page), 'page states the eight facets and the notes consent rule');
+ok(!/note:[^\s"<]+:\d+/.test(page) && !/## (learn|love|rest)\b/.test(page), 'page carries no note citations or reading sections');
+ok(!/health:export\.xml~|HKCategoryValue|HKQuantityTypeIdentifier|<Record /.test(page), 'page carries no health citations or health records');
 ok(/<li data-en="Answer: [^"]*not-me[^"]*" data-zh="回應：/.test(page), 'page method explains the answer step');
 ok(!/om:claim|answers\.json"?\s*[:{[]/.test(page) && !/you answered (true|not-me) on/.test(page), 'page carries no answers or answer markers');
 ok(/property="og:image" content="https:\/\/openmirror\.dawnstudio\.app\/og\.png"/.test(page) && fs.existsSync(path.join(__dirname, 'og.png')), 'media card present');
@@ -1508,6 +1517,181 @@ fs.rmSync(h14, { recursive: true, force: true });
   ok(body15 && !leak15, 'end-to-end: nobody else, no media name, no sentence in the reading' + (leak15 ? ' (found "' + leak15[0] + '")' : ''));
   ok(/Apple Messages/.test(M.GUIDE) && /imessage-exporter/.test(M.GUIDE) && /signal-export/.test(M.GUIDE) && /Full Disk Access/.test(M.GUIDE), 'guide: names the Apple Messages and Signal exporters, and that the mirror never opens their databases');
   fs.rmSync(t15, { recursive: true, force: true });
+}
+
+// --- step 16: how you rest (your own Apple Health export, streamed; only sources you name pass) -------------------
+{
+  const W = 'Hector&#8217;s Apple Watch', P = 'Hector’s iPhone', AMY = 'Amy&apos;s Apple Watch';
+  const dev = '&lt;&lt;HKDevice: 0x1&gt;, name:Apple Watch, manufacturer:Apple Inc.&gt;';
+  const HEAD = ['<?xml version="1.0" encoding="UTF-8"?>', '<!DOCTYPE HealthData [', '<!ELEMENT HealthData (ExportDate,Me,(Record|Correlation|Workout|ActivitySummary|ClinicalRecord)*)>',
+    '<!ATTLIST Record', '  type CDATA #REQUIRED', '  sourceName CDATA #REQUIRED', '>', ']>', '<HealthData locale="en_HK">', ' <ExportDate value="2026-11-30 09:00:00 +0800"/>',
+    ' <Me HKCharacteristicTypeIdentifierDateOfBirth="1990-01-01" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale" HKCharacteristicTypeIdentifierBloodType="HKBloodTypeAPositive"/>'];
+  const p2 = x => String(x).padStart(2, '0');
+  const at = (d, t) => '2026-11-' + p2(d) + ' ' + t + ' +0800';
+  const sl = (src, s, e, v) => ' <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="' + src + '" sourceVersion="10.1" device="' + dev + '" creationDate="' + e + '" startDate="' + s + '" endDate="' + e + '" value="HKCategoryValueSleepAnalysis' + v + '"/>';
+  const st = (src, s, e, v) => [' <Record type="HKQuantityTypeIdentifierStepCount" sourceName="' + src + '" sourceVersion="10.1" unit="count" creationDate="' + e + '" startDate="' + s + '" endDate="' + e + '" value="' + v + '">', '  <MetadataEntry key="HKWasUserEntered" value="0"/>', ' </Record>'];
+  const hrL = s => ' <Record type="HKQuantityTypeIdentifierHeartRate" sourceName="' + W + '" unit="count/min" creationDate="' + s + '" startDate="' + s + '" endDate="' + s + '" value="61"/>';
+  // 12 nights, Nov 1–12 (the evening each belongs to). Nights 1–4: asleep 02:00–06:00 (4 h, short, late). Others: the watch
+  // writes stages 23:30–02:00 core, 02:00–02:30 REM, 02:30–02:40 awake, 02:40–06:30 core (6 h 50 asleep), and the
+  // phone writes an overlapping 23:40–02:20 asleep: counted once. In bed 23:00–07:00 is not sleep. Amy's watch is dropped.
+  const body = [];
+  for (let d = 1; d <= 12; d++) {
+    body.push(sl(P, at(d, '23:00:00'), at(d + 1, '07:00:00'), 'InBed'));
+    if (d <= 4) body.push(sl(W, at(d + 1, '02:00:00'), at(d + 1, '06:00:00'), 'AsleepCore'));
+    else body.push(sl(W, at(d, '23:30:00'), at(d + 1, '02:00:00'), 'AsleepCore'), sl(W, at(d + 1, '02:00:00'), at(d + 1, '02:30:00'), 'AsleepREM'),
+      sl(W, at(d + 1, '02:30:00'), at(d + 1, '02:40:00'), 'Awake'), sl(W, at(d + 1, '02:40:00'), at(d + 1, '06:30:00'), 'AsleepCore'), sl(P, at(d, '23:40:00'), at(d + 1, '02:20:00'), 'AsleepUnspecified'));
+    body.push(sl(AMY, at(d, '21:00:00'), at(d + 1, '09:00:00'), 'AsleepCore'));
+    body.push(...st(W, at(d, '12:00:00'), at(d, '12:30:00'), 3000), ...st(P, at(d, '09:00:00'), at(d, '09:30:00'), 2000), ...st(P, at(d, '18:00:00'), at(d, '18:30:00'), 2000), ...st(AMY, at(d, '10:00:00'), at(d, '11:00:00'), 20000));
+    body.push(hrL(at(d, '10:00:00')));
+  }
+  body.push(sl(W, at(13, '14:00:00'), at(13, '14:40:00'), 'AsleepCore')); // a nap: not a night
+  body.push(sl(W, '2027-01-02 23:00:00 +0800', '2027-01-03 07:00:00 +0800', 'AsleepCore')); // the future: not behaviour
+  body.push(' <Workout workoutActivityType="HKWorkoutActivityTypeRunning" duration="30" sourceName="' + W + '" startDate="' + at(5, '07:00:00') + '" endDate="' + at(5, '07:30:00') + '">', '  <WorkoutRoute sourceName="' + W + '"><FileReference path="/workout-routes/route_SECRETROUTE.gpx"/></WorkoutRoute>', ' </Workout>');
+  body.push(' <ClinicalRecord type="HKClinicalTypeIdentifierLabResultRecord" sourceName="Hospital SECRETCLINIC" fhirVersion="4.0.1" receivedDate="' + at(3, '10:00:00') + '" resourceFilePath="/clinical-records/SECRET.json"/>');
+  const xml = HEAD.concat(body, ['</HealthData>', '']).join('\n');
+  const t16 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step16-'));
+  const exDir = path.join(t16, 'apple_health_export');
+  fs.mkdirSync(exDir);
+  fs.writeFileSync(path.join(exDir, 'export.xml'), xml);
+  fs.writeFileSync(path.join(exDir, 'export_cda.xml'), '<ClinicalDocument>SECRET-CDA</ClinicalDocument>');
+  const WATCH = 'Hector\'s Apple Watch', PHONE = 'hector’s iphone'; // straight apostrophe, other case: the same source
+  const NOW16 = '2026-11-14T00:00:00Z';
+
+  // Parser: streamed, reads only sleep and steps; everything else counted, never parsed.
+  let raw16;
+  const realRead = fs.readFileSync;
+  fs.readFileSync = function (f) { if (String(f).indexOf(t16) === 0) throw new Error('export.xml must be streamed, never read whole'); return realRead.apply(fs, arguments); };
+  try { raw16 = M.readHealth(exDir)[0]; } catch (e) { raw16 = { error: e.message }; } finally { fs.readFileSync = realRead; }
+  ok(raw16 && raw16.samples && raw16.sources.length === 3 && raw16.sources.indexOf('Hector’s Apple Watch') !== -1 && raw16.sources.indexOf('Amy\'s Apple Watch') !== -1,
+    'health: export.xml read through the folder, streamed (never read whole), source names unescaped: ' + JSON.stringify(raw16.sources || raw16.error));
+  ok(raw16.samples && raw16.notRead === 14 && raw16.inBed === 20 && raw16.samples.every(x => x.k === 'sleep' || x.k === 'steps'),
+    'health: heart rate, workouts and clinical records are counted, never parsed; in bed and awake are not sleep: ' + JSON.stringify({ notRead: raw16.notRead, inBed: raw16.inBed }));
+  ok(/^export\.xml~[0-9a-f]{4}$/.test(raw16.file || ''), 'health: an export is cited as export.xml~<4 hex>: ' + raw16.file);
+  const xmlLines = xml.split('\n');
+  ok(raw16.samples && raw16.samples.every(x => /<Record type="HK(CategoryTypeIdentifierSleepAnalysis|QuantityTypeIdentifierStepCount)"/.test(xmlLines[x.line - 1])), 'health: every sample\'s line number is its own Record line in the file');
+  ok(throws(() => M.readHealth(path.join(t16, 'nope'))) && throws(() => M.readHealth(path.join(t16, 'export.zip'))) && throws(() => M.readHealth(fs.mkdtempSync(path.join(t16, 'empty-')))), 'health: a missing path, a zip or a folder without export.xml fails loudly');
+  fs.writeFileSync(path.join(t16, 'other.xml'), '<?xml version="1.0"?>\n<Record type="HKCategoryTypeIdentifierSleepAnalysis"/>\n');
+  ok(throws(() => M.parseHealth(path.join(t16, 'other.xml'))), 'health: a file that is not an Apple Health export fails loudly');
+
+  // Consent gate: only the sources you name pass; no source name, no raw value leaves.
+  const g16 = M.ownRecords([raw16], [ME, WATCH, PHONE], { now: NOW16 });
+  const nights16 = g16.own.filter(r => r.kind === 'night'), days16 = g16.own.filter(r => r.kind === 'steps');
+  ok(nights16.length === 12 && days16.length === 12, 'health gate: 12 nights and 12 days of steps pass from the sources you named: ' + nights16.length + '/' + days16.length);
+  ok(nights16.filter(r => r.mins === 410).length === 8 && nights16.filter(r => r.mins === 240).length === 4, 'health gate: two of your devices over one sleep are counted once (6 h 50 asleep, awake and in bed not counted): ' + nights16.map(r => r.mins).join());
+  ok(days16.every(r => r.steps === 4000), 'health gate: steps from two of your devices on one day take the higher count, never the sum (or Amy\'s): ' + days16.map(r => r.steps).join());
+  const hd16 = g16.healthDropped;
+  ok(hd16 && hd16.records === 24 && hd16.sources === 1 && hd16.naps === 1 && hd16.future === 1 && hd16.notRead === 14, 'health gate: another person\'s source dropped and counted; a nap and a future record not read as nights: ' + JSON.stringify(hd16));
+  const leak16 = /amy|hector|apple watch|iphone|sourceName|HKCategory|HKQuantity|heart|DateOfBirth|BloodType|SECRET|20000/i.exec(JSON.stringify(g16));
+  ok(!leak16, 'health gate: no source name, record type, profile or other value passes' + (leak16 ? ' (' + leak16[0] + ')' : ''));
+  ok(Object.keys(nights16[0]).sort().join() === 'date,end,health,kind,line,mins,off,source' && Object.keys(days16[0]).sort().join() === 'date,health,kind,line,off,source,steps',
+    'health gate: a night carries only start, wake and minutes asleep; a day only its step count');
+  ok(M.ownRecords([raw16], [ME], { now: NOW16 }).own.length === 0, 'health gate: an email alone names no device, so nothing passes');
+  ok(M.ownRecords([raw16, raw16], [ME, WATCH, PHONE], { now: NOW16 }).own.length === 24, 'health gate: the same export named twice counts once');
+
+  // Where you were: each record at the offset it carries (step 14), never --tz; --one-tz reads it in --tz.
+  const pl16 = M.placeRecords(g16.own, 'UTC');
+  ok(pl16.places.away.health === 24 && pl16.own.every(r => r.zone === '+08:00') && M.localParts(nights16[5].date, '+08:00').hour === 23, 'health: every record read at its own UTC offset (step 14), named as health: ' + JSON.stringify(pl16.places.away));
+  ok(!M.placeRecords(g16.own, 'UTC', true).own.some(r => r.zone), 'health: --one-tz reads health records in --tz');
+  const ph16 = M.render(Object.assign(M.read(pl16.own, { tz: 'UTC', now: NOW16 }), { places: pl16.places }), {});
+  ok(/24 health records \(sleep and steps\) at the UTC offset each carries/.test(ph16), 'health: the reading header says how many health records were read at their own offset');
+
+  // Claims: the rest facet, cross-source with commits, messages and meetings.
+  const c16 = [3, 4, 5, 6].map(d => rec('rest', 16000 + d, '2026-11-' + p2(d) + 'T01:30:00+08:00', ME, 'feat: late')).concat([rec('rest', 16100, '2026-11-05T23:00:00+08:00', ME, 'fix: x'), rec('rest', 16101, '2026-11-08T15:00:00+08:00', ME, 'fix: y')]);
+  // Nights 1–4 start on Nov 2–5 at 02:00; commits at 01:30 that night. Night 5 starts Nov 5 23:30; a commit at 23:00.
+  c16[0].date = '2026-11-02T01:30:00+08:00'; c16[1].date = '2026-11-03T01:30:00+08:00'; c16[2].date = '2026-11-04T01:30:00+08:00'; c16[3].date = '2026-11-05T01:30:00+08:00';
+  const ev16 = [];
+  for (let d = 1; d <= 4; d++) for (let h = 10; h < 14; h++) ev16.push({ source: 'calendar', cal: 'work.ics', uid: 'm' + d + h, date: '2026-11-' + p2(d) + 'T' + h + ':00:00+08:00', end: '2026-11-' + p2(d) + 'T' + h + ':45:00+08:00', mins: 45, others: 2, organised: false });
+  const own16 = M.placeRecords(g16.own.concat(c16, ev16), 'UTC').own;
+  const r16 = M.read(own16, { tz: 'UTC', now: NOW16 });
+  const cl = id => r16.claims.find(c => c.id === id);
+  r16.claims.forEach(c => { const pr = M.claimProblems(c, r16.claims); ok(pr.length === 0, 'step 16 claim ' + c.id + ' valid: ' + pr.join('; ')); });
+  ok(cl('sleep') && /12 nights \(2026-11-02 → 2026-11-12\) you slept a median 6\.8 h a night/.test(cl('sleep').text) && /4 of 12 \(33%\) were under 6 h, and 33% began between 01:00 and 06:00/.test(cl('sleep').text) &&
+    /fell asleep around 23:30 and woke around 06:30 \(median, UTC; 24 of 24 read in the zone you were in\)|fell asleep around 23:30 and woke around 06:30 \(median, UTC; 12 of 12 read in the zone you were in\)/.test(cl('sleep').text),
+    'sleep: median hours asleep, short and late nights, and the clock you fell asleep and woke at, where you were: ' + (cl('sleep') || {}).text);
+  ok(JSON.stringify(cl('sleep').n) === '{"hours":6.8,"short":33,"late":33}' && cl('sleep').facet === 'rest', 'sleep: its numbers (hours, short, late) for what moved');
+  ok(cl('steps') && /median day was 4000 steps; 12 of 12 \(100%\) were under 5,000/.test(cl('steps').text) && cl('steps').n.low === 100, 'steps: median day and days under 5,000: ' + (cl('steps') || {}).text);
+  ok(cl('rest-work') && /On 5 of 12 nights \(42%\) a commit or a message you sent came within the hour before you fell asleep; you slept a median 4 h on those nights and 6\.8 h on the others/.test(cl('rest-work').text) &&
+    cl('rest-work').evidence.some(e => e.health) && cl('rest-work').evidence.some(e => e.sha), 'rest-work: nights you worked up to sleep, cited by a night and a commit: ' + (cl('rest-work') || {}).text);
+  ok(cl('rest-meet') && /After 4 days with four or more meetings you slept a median 4 h; on the other 8 nights, 6\.8 h/.test(cl('rest-meet').text) && cl('rest-meet').evidence.some(e => e.uid) && cl('rest-meet').evidence.some(e => e.health),
+    'rest-meet: sleep after crowded meeting days against the rest, cited by a meeting and nights: ' + (cl('rest-meet') || {}).text);
+  ok(['i-short', 'i-still', 'i-rest-work', 'i-rest-meet'].every(id => cl(id) && cl(id).kind === 'interpretation' && /Worth asking/.test(cl(id).text) && /值得一問/.test(cl(id).zh)), 'rest: interpretations past their thresholds, phrased as questions, in both languages');
+  // Thresholds: under them, no interpretation.
+  const few16 = M.read(M.placeRecords(g16.own.filter(r => r.kind === 'night').slice(0, 9).concat(days16.slice(0, 9)), 'UTC').own, { tz: 'UTC', now: NOW16 });
+  ok(few16.claims.some(c => c.id === 'sleep') && !few16.claims.some(c => c.kind === 'interpretation'), 'rest: 9 nights and 9 days are too few for an interpretation (10+ needed)');
+  const fine16 = M.read(nights16.filter(r => r.mins === 410).concat(days16.map(r => Object.assign({}, r, { steps: 8000 }))), { tz: 'UTC', now: NOW16 });
+  ok(!fine16.claims.some(c => c.id === 'i-short' || c.id === 'i-still'), 'rest: no short nights and no low days raise no question');
+  ok(r16.claims.every(c => c.evidence.every(e => !e.health || (e.health === raw16.file && /<Record type="HK/.test(xmlLines[e.line - 1])))), 'rest: every health citation is a Record line of the export you gave');
+  const ev = cl('sleep').evidence[0];
+  ok(xmlLines[ev.line - 1].indexOf('startDate="' + ev.date.replace('T', ' ').replace(/([+-]\d\d):(\d\d)$/, ' $1$2') + '"') !== -1, 'rest: a night cites the line of its first asleep record, at that record\'s own start time (checkable with sed -n)');
+
+  // Numbers: new kinds stored, read back, compared (step 7) and windowed (step 9).
+  const n16 = M.numbersOf(r16);
+  ok(n16.numbers.sleep && n16.numbers.steps && n16.numbers['rest-work'] && n16.numbers['rest-meet'] && M.readingNumbers('<!-- om:numbers ' + JSON.stringify(n16) + ' -->').numbers.sleep.hours === 6.8,
+    'numbers: sleep, steps, rest-work and rest-meet are stored and read back: ' + JSON.stringify(n16.numbers.sleep));
+  const prev16 = { file: '/x/2026-11-01-000000-work.md', generated: '2026-11-01T00:00:00Z', numbers: { sleep: { hours: 7.5, short: 30, late: 33 }, steps: { low: 98 } } };
+  const ch16 = M.changeClaims(r16, prev16).claims;
+  ok(ch16.find(c => c.id === 'moved-sleep') && ch16.find(c => c.id === 'held-steps') && !ch16.find(c => c.id === 'i-moved-sleep') && /median hours asleep a night 7\.5 h → 6\.8 h \(-0\.7 h\)/.test(ch16.find(c => c.id === 'moved-sleep').text),
+    'what moved: 0.7 h less sleep moved (past 0.5 h), no question until 1.5 h; steps held: ' + ch16.map(c => c.id).join());
+  const ch16b = M.changeClaims(r16, Object.assign({}, prev16, { numbers: { sleep: { hours: 8.5, short: 33, late: 33 } } })).claims;
+  ok(ch16b.find(c => c.id === 'i-moved-sleep'), 'what moved: 1.7 h less sleep raises a question');
+  const cmp16 = M.changeClaims(r16, prev16), md16c = M.render(Object.assign({}, r16, { claims: r16.claims.concat(cmp16.claims), compare: cmp16.compare }), {});
+  ok(/Hours asleep moved at 0\.5 h a night and raise a question at 1\.5 h\./.test(md16c) && /or health export and line, with date/.test(md16c) && !/Hours asleep moved/.test(M.render(M.read(own.slice(0, 20), { tz: 'UTC', now: NOW16 }), {})),
+    'what moved: the intro states the hours-asleep thresholds and health citations only when a health export was given');
+  const w16 = M.windowClaims(own16, { tz: 'UTC', now: NOW16, days: 7 });
+  ok(w16.claims.find(c => c.id === 'win-moved-sleep') && w16.claims.find(c => c.id === 'i-win-sleep') && w16.window.recent.nights === 6 && w16.window.before.nights === 6 && w16.window.recent.days === 6,
+    'window: 6 nights on each side are compared; 4.0 h → 6.8 h of sleep moved and asks: ' + JSON.stringify({ ids: w16.claims.map(c => c.id), recent: w16.window.recent, before: w16.window.before }));
+  ok(/6 nights, 6 days of steps/.test(M.render(Object.assign({}, r16, { claims: w16.claims, window: w16.window }), {})), 'window: its intro counts nights and days of steps when a health export was given');
+  const w16b = M.windowClaims(own16, { tz: 'UTC', now: '2026-11-13T12:00:00Z', days: 7 });
+  ok(w16b.window.before.nights >= 5 && w16b.window.recent.nights >= 5 ? !!w16b.claims.find(c => c.of === 'sleep') : w16b.window.thin.indexOf('sleep') !== -1, 'window: the 5+ rule counts nights for sleep: ' + JSON.stringify([w16b.window.recent, w16b.window.before]));
+  w16.claims.concat(w16b.claims).forEach(c => { const pr = M.claimProblems(c, w16.claims.concat(w16b.claims)); ok(pr.length === 0, 'step 16 window claim ' + c.id + ' valid: ' + pr.join('; ')); });
+  ok(M.claimKey(cl('sleep')) === M.claimKey(JSON.parse(JSON.stringify(cl('sleep')))) && M.claimProblems(Object.assign({}, cl('sleep'), { evidence: [{ health: 'export.xml~0000', date: '2026-11-01' }] }), []).length > 0,
+    'claim rules: a health citation needs its file, a line and a date');
+
+  // Render, both languages: the rest facet, its citations, and nothing of anyone else.
+  const md16 = M.render(M.learn(r16, []), { healthDropped: hd16 }), zh16 = M.render(M.learn(r16, []), { healthDropped: hd16, lang: 'zh' });
+  ok(/^## rest$/m.test(md16) && /^## 休息 \(rest\)$/m.test(zh16) && /health:export\.xml~[0-9a-f]{4}:\d+ 2026-11-/.test(md16) && /your own health export \(12 nights of sleep and 12 days of steps; at the consent gate 24 records from 1 source you did not name/.test(md16) &&
+    /你自己的健康匯出檔（12 晚睡眠、12 日步數；consent gate 剔除你未以 --me 指明之 1 個來源/.test(zh16), 'render: ## rest / ## 休息 (rest), health citations, and the header names what the gate dropped and what was never read');
+  ok(!/[们这说时对发经过问题视频默认数据库]/.test(zh16), 'render: the 繁中 rest lines carry no Simplified characters');
+
+  // A large export: streamed in chunks, memory bounded, a multi-byte name across chunk edges still matches.
+  const big = path.join(t16, 'big', 'export.xml');
+  fs.mkdirSync(path.dirname(big));
+  const fdb = fs.openSync(big, 'w');
+  fs.writeSync(fdb, HEAD.join('\n') + '\n');
+  const filler = [];
+  for (let i = 0; i < 2000; i++) filler.push(hrL(at(1 + (i % 28), '10:00:00')).replace('Hector&#8217;s', 'Hector’s ’’’ ' + i));
+  const block = filler.join('\n') + '\n';
+  for (let i = 0; i < 160; i++) fs.writeSync(fdb, block);
+  fs.writeSync(fdb, body.join('\n') + '\n</HealthData>\n');
+  fs.closeSync(fdb);
+  const bigSize = fs.statSync(big).size;
+  // Retained memory, not garbage: collect after every chunk read, then measure what the parser still holds.
+  require('v8').setFlagsFromString('--expose-gc');
+  const gc16 = require('vm').runInNewContext('gc');
+  gc16();
+  const heap0 = process.memoryUsage().heapUsed;
+  let rawBig, peak = 0, chunks = 0;
+  const realRS = fs.readSync;
+  fs.readSync = function () { const n = realRS.apply(fs, arguments); chunks++; gc16(); peak = Math.max(peak, process.memoryUsage().heapUsed - heap0); return n; };
+  const tBig = Date.now();
+  try { rawBig = M.parseHealth(big); } catch (e) { rawBig = { error: e.message }; } finally { fs.readSync = realRS; }
+  const gBig = rawBig.samples ? M.ownRecords([rawBig], [ME, WATCH, PHONE], { now: NOW16 }) : { own: [] };
+  ok(bigSize > 50e6 && rawBig.notRead === 320000 + 14 && gBig.own.filter(r => r.kind === 'night').length === 12 && gBig.own.filter(r => r.kind === 'steps').length === 12,
+    'large export (' + Math.round(bigSize / 1e6) + ' MB, 320,000 heart-rate lines): streamed to the end, the same nights and days: ' + JSON.stringify({ notRead: rawBig.notRead, err: rawBig.error, ms: Date.now() - tBig }));
+  ok(chunks > 50 && peak < 16e6, 'large export: read in ' + chunks + ' chunks, retained memory stays small while reading (peak ' + Math.round(peak / 1e6) + ' MB held for a ' + Math.round(bigSize / 1e6) + ' MB file)');
+
+  // End to end: the CLI with --health; the gate's failure is loud.
+  const o16 = path.join(t16, 'out'), a16 = path.join(t16, 'ans');
+  const run16 = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', 'UTC', '--out', o16, '--answers', a16, '--me', ME, '--me', WATCH, '--me', PHONE, '--health', exDir], { encoding: 'utf8' });
+  const f16 = run16.status === 0 ? fs.readdirSync(o16).filter(f => /-work\.md$/.test(f)) : [], b16 = f16.length ? fs.readFileSync(path.join(o16, f16[0]), 'utf8') : '';
+  ok(run16.status === 0 && /^## rest$/m.test(b16) && /health:export\.xml~[0-9a-f]{4}:\d+ /.test(b16) && /1 source\(s\) you did not name/.test(run16.stderr), 'end-to-end: a reading from a health export alone, with the dropped source named on stderr (as a count): ' + run16.stderr);
+  const leakE = /amy|hector|apple watch|iphone|heart ?rate[^,]|SECRET|DateOfBirth|20000/i.exec(b16.replace('heart rate, workouts and routes', ''));
+  ok(b16 && !leakE, 'end-to-end: no source name, other person, clinical record, route or profile in the reading' + (leakE ? ' (found "' + leakE[0] + '")' : ''));
+  const o16b = path.join(t16, 'out2');
+  const run16b = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', 'UTC', '--out', o16b, '--answers', a16, '--me', ME, '--health', path.join(exDir, 'export.xml')], { encoding: 'utf8' });
+  ok(run16b.status === 1 && /none of the sleep or step records in the health export comes from a source you named/.test(run16b.stderr) && /sourceName/.test(run16b.stderr) && !fs.existsSync(o16b), 'end-to-end: no named source → fails loudly, says how to list the names, writes nothing');
+  ok(/--health <path>/.test(M.GUIDE) && /export_cda\.xml is never opened/.test(M.GUIDE) && /Heart rate, workouts/.test(M.GUIDE) && /sourceName/.test(M.GUIDE), 'guide: names --health, what is read, what never is, and how to name your devices');
+  fs.rmSync(t16, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');

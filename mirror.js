@@ -51,6 +51,12 @@
  * replies, tapbacks, quotes, reactions and attachment names never count; the file or folder name (someone else's name)
  * never reaches a citation. Both are wall clock in --tz (a Signal date with an offset is read at it).
  *
+ * How you rest (step 16): `--health <export.xml|folder>` streams the owner's own Apple Health export (never read whole). Only
+ * sleep (asleep spans) and step counts are read, and only from sources (devices / apps, sourceName) the owner names with
+ * --me; other sources are dropped and counted, no source name leaves the gate, and heart rate, workouts, routes, clinical
+ * records and export_cda.xml are never read. Each record is read at its own UTC offset. The rest facet: sleep, steps, and
+ * beside your work (rest-work) and meetings (rest-meet).
+ *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
  * or held. Interpretations only past a higher threshold, as questions. A reading stores its own numbers in one
@@ -81,7 +87,7 @@
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|data.json|folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|data.json|folder> ...] [--health <export.xml|folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`   `node mirror.js care [--care <file>]`
  */
 'use strict';
@@ -92,7 +98,7 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const KINDS = ['observation', 'interpretation'];
-const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time', 'learn', 'love', 'window', 'change'];  // window = '## over N days' (step 9; N = --window, step 12): the last N days vs the N before; change = '## what moved' (step 7): a comparison with your last reading, not a facet of you
+const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time', 'learn', 'love', 'rest', 'window', 'change'];  // window = '## over N days' (step 9; N = --window, step 12): the last N days vs the N before; change = '## what moved' (step 7): a comparison with your last reading, not a facet of you
 const SEP = '\x1f';
 const ANSWERS = ['true', 'not-me'];
 const HOLD_AFTER = 2; // a claim kind marked not-me this many times (and more often than true) is held back
@@ -922,6 +928,137 @@ function ownChat(r, me, drop, care) {
   return out;
 }
 
+// ---- record source: how you rest (step 16): your own Apple Health export ------------------------------------
+// Apple Health (Health app → your picture → Export All Health Data) writes export.zip; unzipped, `export.xml` holds every
+// record as one `<Record …>` start tag per line, each with its own UTC offset (`2026-11-03 23:41:05 +0800`). It can be
+// hundreds of MB, so it is streamed in chunks, line by line, and never held whole. Only two kinds are read: sleep
+// (HKCategoryTypeIdentifierSleepAnalysis, the asleep values only; in bed and awake are not sleep) and step counts.
+// Everything else (heart rate, HRV, blood oxygen, workouts and their routes, ECGs, clinical records, the <Me> profile)
+// is counted and never parsed; export_cda.xml (a clinical document) is never opened. Sources stay inside the gate.
+const HEALTH_SLEEP = 'HKCategoryTypeIdentifierSleepAnalysis', HEALTH_STEPS = 'HKQuantityTypeIdentifierStepCount';
+const HEALTH_ASLEEP = /^HKCategoryValueSleepAnalysis(Asleep|AsleepUnspecified|AsleepCore|AsleepDeep|AsleepREM)$/;
+const HEALTH_OTHER = /^\s*<(Record|Workout|ActivitySummary|ClinicalRecord|Correlation|Audiogram|VisionPrescription)\b/;
+const HEALTH_DATE = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) ([+-])(\d\d)(\d\d)$/;
+const NIGHT_GAP = 90 * 6e4, NIGHT_MIN = 180; // asleep spells less than 90 min apart are one sleep; 3 h+ asleep is a night
+function xmlUnescape(s) {
+  return String(s).replace(/&(lt|gt|quot|apos|amp|#x[0-9a-f]+|#\d+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1))
+    : { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[e.toLowerCase()]);
+}
+function healthNorm(s) { return chatNorm(String(s || '').replace(/[’‘ʼ`´]/g, "'")); }
+// Streams a file line by line: fixed-size chunks, never the whole file in memory. onLine(text, lineNo) → false stops.
+function eachLine(file, onLine) {
+  // A newline byte never occurs inside a multi-byte UTF-8 character, so each chunk is cut at its last newline and
+  // only whole lines are decoded; the tail waits for the next chunk.
+  const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(1 << 20);
+  let rest = Buffer.alloc(0), n = 0, stop = false;
+  try {
+    for (let got; !stop && (got = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) {
+      const chunk = rest.length ? Buffer.concat([rest, buf.subarray(0, got)]) : buf.subarray(0, got), cut = chunk.lastIndexOf(10);
+      if (cut < 0) { rest = Buffer.from(chunk); continue; }
+      rest = Buffer.from(chunk.subarray(cut + 1));
+      for (const p of chunk.toString('utf8', 0, cut).split('\n')) if (onLine(p.replace(/\r$/, ''), ++n) === false) { stop = true; break; }
+    }
+    if (!stop && rest.length) onLine(rest.toString('utf8').replace(/\r$/, ''), ++n);
+  } finally { fs.closeSync(fd); }
+  return n;
+}
+function healthTime(v) { // "2026-11-03 23:41:05 +0800" → { ms, off: '+08:00' }; null if unreadable
+  const m = HEALTH_DATE.exec(String(v || '').trim());
+  if (!m) return null;
+  const off = m[3] + m[4] + ':' + m[5], ms = Date.parse(m[1] + 'T' + m[2] + off);
+  return isNaN(ms) ? null : { ms, off };
+}
+function isoAt(ms, off) { return new Date(ms + offsetAt(0, off) * 6e4).toISOString().slice(0, 19) + off; }
+// Reads one export.xml into raw samples. Raw samples still carry an index into the export's source names;
+// ownHealth() is the only place that sees those names, and it drops them.
+function parseHealth(file) {
+  const raw = { source: 'health', key: 'health|' + fs.realpathSync(file), samples: [], sources: [], notRead: 0, inBed: 0, unreadable: 0, exportDate: null };
+  const srcIx = new Map();
+  let isHealth = false;
+  eachLine(file, (line, n) => {
+    if (!isHealth) {
+      if (/<!DOCTYPE HealthData\b|<HealthData\b/.test(line)) isHealth = true;
+      else if (/<Record\b/.test(line) || n > 5000) return false; // a Record before HealthData, or no HealthData in the head: not an Apple Health export
+      return;
+    }
+    if (!raw.exportDate) { const e = /<ExportDate value="([^"]*)"/.exec(line); if (e) raw.exportDate = e[1]; }
+    const t = /^\s*<Record type="(HKCategoryTypeIdentifierSleepAnalysis|HKQuantityTypeIdentifierStepCount)"/.exec(line);
+    if (!t) { if (HEALTH_OTHER.test(line)) raw.notRead++; return; }
+    const a = {};
+    line.replace(/(\w+)="([^"]*)"/g, (m, k, v) => { a[k] = v; return m; });
+    const s = healthTime(a.startDate), e = healthTime(a.endDate);
+    if (!s || !e || e.ms < s.ms) { raw.unreadable++; return; }
+    let v;
+    if (t[1] === HEALTH_SLEEP) { if (!HEALTH_ASLEEP.test(a.value || '')) { raw.inBed++; return; } v = 1; }
+    else { v = Number(a.value); if (!(v >= 0) || !isFinite(v)) { raw.unreadable++; return; } }
+    const name = xmlUnescape(a.sourceName || '');
+    if (!srcIx.has(name)) { srcIx.set(name, raw.sources.length); raw.sources.push(name); }
+    raw.samples.push({ k: t[1] === HEALTH_SLEEP ? 'sleep' : 'steps', src: srcIx.get(name), a: s.ms, b: e.ms, off: s.off, offEnd: e.off, v, line: n });
+  });
+  if (!isHealth) throw new Error(file + ': not an Apple Health export.xml (no <HealthData> in its head). Export it from the Health app (your picture → Export All Health Data), unzip export.zip, and pass --health the export.xml or its folder.');
+  // Cited as export.xml~<4 hex of the export's own date>: the same export cites the same way wherever it sits.
+  raw.file = path.basename(file) + '~' + crypto.createHash('sha256').update('health|' + (raw.exportDate || raw.key)).digest('hex').slice(0, 4);
+  return raw;
+}
+// --health <export.xml | folder>: a folder is the unzipped export (apple_health_export/), read for export.xml only;
+// export_cda.xml (a clinical document), workout routes and ECG files beside it are never opened.
+function readHealth(p) {
+  if (!fs.existsSync(p)) throw new Error('--health: ' + p + ' does not exist. Nothing was written.');
+  if (/\.zip$/i.test(p)) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the apple_health_export folder or its export.xml. Nothing was written.');
+  let f = p;
+  if (fs.statSync(p).isDirectory()) {
+    f = [path.join(p, 'export.xml'), path.join(p, 'apple_health_export', 'export.xml')].find(x => fs.existsSync(x));
+    if (!f) throw new Error('--health: no export.xml in ' + p + ' (export_cda.xml and other files are never read). Nothing was written.');
+  }
+  return [parseHealth(f)];
+}
+// Consent gate for a health export. A record passes only when its source (the device or app the export names,
+// sourceName) is one the owner names with --me, matched exactly as chat senders are (case, spaces and the kind of
+// apostrophe aside). Any other source (someone else's watch you wore, a family scale, an app syncing another person)
+// is dropped and counted; no source name leaves the gate. What leaves: nights (sleep start, wake, minutes asleep) and
+// days (step count): nothing else. Sleep from two of your devices is merged (overlaps counted once); steps from two
+// of your devices on one day take the higher count, never the sum (both count the same walk).
+function ownHealth(r, me, drop, nowMs) {
+  const meNames = new Set(Array.from(me).map(healthNorm));
+  const mine = r.sources.map(s => meNames.has(healthNorm(s)));
+  drop.exports++; drop.notRead += r.notRead; drop.inBed += r.inBed; drop.unreadable += r.unreadable;
+  const sleep = [], days = new Map(), droppedSrc = new Set();
+  for (const x of r.samples) {
+    if (!mine[x.src]) { drop.records++; droppedSrc.add(x.src); continue; }
+    if (x.a > nowMs) { drop.future++; continue; }
+    if (x.k === 'sleep') { sleep.push(x); continue; }
+    const day = isoAt(x.a, x.off).slice(0, 10), d = days.get(day) || new Map(); days.set(day, d);
+    const t = d.get(x.src) || { steps: 0, line: x.line, a: x.a, off: x.off }; d.set(x.src, t);
+    t.steps += x.v;
+    if (x.a < t.a) { t.a = x.a; t.line = x.line; t.off = x.off; }
+  }
+  drop.sources += droppedSrc.size;
+  const out = [];
+  sleep.sort((p, q) => p.a - q.a);
+  let cur = null;
+  const close = () => {
+    if (!cur) return;
+    if (cur.mins >= NIGHT_MIN) out.push({ source: 'health', kind: 'night', health: r.file, line: cur.line, date: isoAt(cur.a, cur.off), end: isoAt(cur.b, cur.offEnd), mins: Math.round(cur.mins), off: cur.off });
+    else drop.naps++;
+  };
+  for (const x of sleep) {
+    if (cur && x.a - cur.b <= NIGHT_GAP) { // the same sleep: count only the time not already counted
+      if (x.b > cur.b) { cur.mins += (x.b - Math.max(x.a, cur.b)) / 6e4; cur.b = x.b; cur.offEnd = x.offEnd; }
+      continue;
+    }
+    close();
+    cur = { a: x.a, b: x.b, off: x.off, offEnd: x.offEnd, line: x.line, mins: (x.b - x.a) / 6e4 };
+  }
+  close();
+  for (const [, d] of days) {
+    let best = null;
+    for (const [, t] of d) if (!best || t.steps > best.steps) best = t;
+    out.push({ source: 'health', kind: 'steps', health: r.file, line: best.line, date: isoAt(best.a, best.off), steps: Math.round(best.steps), off: best.off });
+  }
+  if (!out.length) drop.exportsWithoutYou++;
+  return out;
+}
+
 // Consent gate. Returns only the owner's records; others are counted, never kept.
 function ownRecords(records, ownerEmails, opts) {
   const care = (opts && opts.care) || CARE_DEFAULT;
@@ -931,6 +1068,8 @@ function ownRecords(records, ownerEmails, opts) {
   let others = 0, eventsDropped = 0;
   const notesDropped = { passages: 0, emails: 0 };
   const chatDrop = { chats: 0, messages: 0, media: 0, system: 0, chatsWithoutYou: 0, ambiguous: 0, told: 0, peopleIds: new Set() };
+  const healthDrop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0 };
+  const nowMs = opts && opts.now ? Date.parse(opts.now) : Date.now();
   const names = new Set(); // every @name in the owner's notes: used only inside the gate, never returned
   records.forEach(r => { if (r.source === 'notes') r.lines.forEach(l => l.text.replace(MENTION, (m, a, n) => { names.add(mentionName(n)); return m; })); });
   for (const r of records) {
@@ -948,6 +1087,12 @@ function ownRecords(records, ownerEmails, opts) {
       if (r.ambiguousDates) chatDrop.ambiguous++;
       if (r.dateOrderTold) chatDrop.told++;
       own.push(...ownChat(r, me, chatDrop, care));
+      continue;
+    }
+    if (r.source === 'health') { // step 16: only the sources the owner names pass; no source name leaves
+      if (seen.has(r.key)) continue;
+      seen.add(r.key);
+      own.push(...ownHealth(r, me, healthDrop, nowMs));
       continue;
     }
     if (r.source === 'calendar') {
@@ -972,7 +1117,7 @@ function ownRecords(records, ownerEmails, opts) {
   own.forEach(r => r.source === 'notes' && r.people.forEach(x => people.add(x)));
   const chatsDropped = chatDrop.chats ? { chats: chatDrop.chats, messages: chatDrop.messages, media: chatDrop.media, system: chatDrop.system,
     chatsWithoutYou: chatDrop.chatsWithoutYou, ambiguous: chatDrop.ambiguous, told: chatDrop.told, people: chatDrop.peopleIds.size } : null;
-  return { own, othersDropped: others, eventsDropped, notesDropped: Object.assign(notesDropped, { people: people.size }), chatsDropped };
+  return { own, othersDropped: others, eventsDropped, notesDropped: Object.assign(notesDropped, { people: people.size }), chatsDropped, healthDropped: healthDrop.exports ? healthDrop : null };
 }
 
 // ---- reading ------------------------------------------------------------------
@@ -1003,7 +1148,7 @@ function localParts(iso, tz) {
 // - notes are dated by day only and stay on that day.
 // oneTz (--one-tz) reads every record in --tz, as before step 14. Only `zone` is added: dates, ids and evidence are unchanged.
 function placeRecords(own, tz, oneTz) {
-  const places = { tz, oneTz: !!oneTz, journeys: 0, away: { commits: 0, mail: 0, chat: 0, journey: 0 }, zones: {} };
+  const places = { tz, oneTz: !!oneTz, journeys: 0, away: { commits: 0, mail: 0, chat: 0, journey: 0, health: 0 }, zones: {} };
   if (oneTz) return { own, places };
   const journeys = own.filter(r => r.source === 'calendar' && r.move).map(r => ({ at: Date.parse(r.end), to: r.move.to, from: r.move.from, start: Date.parse(r.date) }))
     .sort((a, b) => a.at - b.at);
@@ -1013,6 +1158,7 @@ function placeRecords(own, tz, oneTz) {
     let zone = null, how = null;
     if (!r.source) { const o = /([+-]\d\d:\d\d|Z)$/.exec(r.date); if (o) { zone = o[1] === 'Z' ? '+00:00' : o[1]; how = 'commits'; } }
     else if (r.source === 'chat' && r.zone) { zone = r.zone; how = r.mail ? 'mail' : 'chat'; } // step 15: a chat export carrying its own offset
+    else if (r.source === 'health') { zone = r.off; how = 'health'; } // step 16: every Apple Health record carries its own offset
     else if (r.source === 'calendar' && r.floating) zone = null;
     else if (r.source === 'calendar' || r.source === 'chat') {
       if (r.move) { zone = r.move.from; how = 'journey'; } // a journey itself starts where you were when it began
@@ -1034,6 +1180,7 @@ function zoneLabel(L, tz, zh) {
 function cite(r, line) {
   if (r.source === 'notes') return { note: r.note, line: line || r.line, date: r.date };
   if (r.source === 'chat') return { chat: r.chat, line: r.line, date: r.date };
+  if (r.source === 'health') return { health: r.health, line: r.line, date: r.date };
   return r.source === 'calendar' ? { cal: r.cal, uid: r.uid, date: r.date } : { repo: r.repo, sha: r.sha.slice(0, 12), date: r.date }; }
 function sample(rs, n) { // spread samples across the range, not just the newest
   if (rs.length <= n) return rs.map(r => cite(r));
@@ -1053,6 +1200,8 @@ function read(own, opts) {
   const events = own.filter(r => r.source === 'calendar').sort(byDate);
   const notes = own.filter(r => r.source === 'notes' && r.words > 0).sort(byDate);
   const sent = own.filter(r => r.source === 'chat').sort(byDate);
+  const nights = own.filter(r => r.source === 'health' && r.kind === 'night').sort(byDate);
+  const stepDays = own.filter(r => r.source === 'health' && r.kind === 'steps').sort(byDate);
   const claims = [];
   if (commits.length) gitClaims(commits, tz, now, claims);
   if (events.length) timeClaims(events, tz, claims, opts.weeks);
@@ -1060,7 +1209,10 @@ function read(own, opts) {
   const care = opts.care || CARE_DEFAULT;
   if (notes.length) { learnClaims(notes, claims); loveClaims(notes, claims, care); }
   if (sent.length) messageClaims(sent, tz, claims, care);
-  return { care: { fp: care.fp, desc: care.desc, descZh: care.descZh, builtin: care.builtin }, tz, records: own.length, commits: commits.length, events: events.length, notes: notes.length, messages: sent.length, claims, generated: now.toISOString() };
+  if (nights.length || stepDays.length) restClaims({ nights, stepDays, commits, sent, events }, tz, claims);
+  const o = { care: { fp: care.fp, desc: care.desc, descZh: care.descZh, builtin: care.builtin }, tz, records: own.length, commits: commits.length, events: events.length, notes: notes.length, messages: sent.length, claims, generated: now.toISOString() };
+  if (nights.length || stepDays.length) { o.nights = nights.length; o.days = stepDays.length; } // step 16; absent otherwise, so earlier readings are unchanged
+  return o;
 }
 
 function gitClaims(rs, tz, now, claims) {
@@ -1377,6 +1529,84 @@ function messageClaims(ms, tz, claims, care) {
     zh: '你多數 chat 由對方開口、你回覆。值得一問：若容易，你會先寫給誰？',
     restsOn: ['msg-start'], evidence: claims.find(c => c.id === 'msg-start').evidence.slice(0, 2) });
 }
+// rest (step 16): how you sleep and move, from your own health export, and beside when you work and write. Only
+// nights (sleep start, wake, minutes asleep) and days (step counts) reach here; every line cites export file + line.
+function clockMin(iso, zone) { const ms = Date.parse(iso), w = new Date(ms + offsetAt(ms, zone) * 6e4); return w.getUTCHours() * 60 + w.getUTCMinutes(); }
+function hhmm(m) { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+function hrs(mins) { return mins === null ? null : Math.round(mins / 6) / 10; }
+const SHORT_NIGHT = 360, LOW_STEPS = 5000, WORK_BEFORE_SLEEP = 60 * 6e4;
+function restClaims(src, tz, claims) {
+  const { nights, stepDays, commits, sent, events } = src;
+  if (nights.length) {
+    const N = nights.length, short = nights.filter(r => r.mins < SHORT_NIGHT);
+    const onset = r => clockMin(r.date, r.zone || tz), late = nights.filter(r => onset(r) >= 60 && onset(r) < 360);
+    // Clock medians on a day that turns at noon, so 23:30 and 00:30 sit beside each other.
+    const sleepAt = hhmm(median(nights.map(r => (onset(r) + 720) % 1440)) - 720), wakeAt = hhmm(median(nights.map(r => clockMin(r.end, r.zone || tz))));
+    const h = hrs(median(nights.map(r => r.mins)));
+    claims.push({ id: 'sleep', facet: 'rest', kind: 'observation',
+      text: 'Across ' + N + ' night' + (N === 1 ? '' : 's') + ' (' + span(nights) + ') you slept a median ' + h + ' h a night (asleep, not time in bed); ' + short.length + ' of ' + N + ' (' + pct(short.length, N) + '%) were under 6 h, and ' + pct(late.length, N) + '% began between 01:00 and 06:00. You fell asleep around ' + sleepAt + ' and woke around ' + wakeAt + ' (median, ' + zoneLabel(nights, tz) + ').',
+      zh: N + ' 晚（' + span(nights) + '）你每晚睡眠 median ' + h + ' h（實際入睡，非臥床時間）；當中 ' + short.length + ' 晚（' + pct(short.length, N) + '%）少於 6 h，' + pct(late.length, N) + '% 於 01:00 至 06:00 之間方入睡。你約於 ' + sleepAt + ' 入睡、' + wakeAt + ' 醒來（median，' + zoneLabel(nights, tz, true) + '）。',
+      evidence: sample(short.length ? short : nights, 3), n: { hours: h, short: pct(short.length, N), late: pct(late.length, N) } });
+    if (N >= 10 && short.length / N >= 0.3) claims.push({ id: 'i-short', facet: 'rest', kind: 'interpretation',
+      text: 'About one night in three or more, you sleep under six hours. Worth asking whether that is chosen, and what keeps those nights short.',
+      zh: '約每三晚便有一晚或更多，你睡不足六小時。值得一問：此為自選，抑或有事令那些夜晚變短？',
+      restsOn: ['sleep'], evidence: sample(short, 2) });
+  }
+  if (stepDays.length) {
+    const D = stepDays.length, low = stepDays.filter(r => r.steps < LOW_STEPS), med = median(stepDays.map(r => r.steps));
+    claims.push({ id: 'steps', facet: 'rest', kind: 'observation',
+      text: 'Across ' + D + ' day' + (D === 1 ? '' : 's') + ' with steps counted (' + span(stepDays) + '), your median day was ' + med + ' steps; ' + low.length + ' of ' + D + ' (' + pct(low.length, D) + '%) were under 5,000. (When two of your devices counted one day, the higher count is used, never the sum.)',
+      zh: D + ' 個有步數紀錄之日（' + span(stepDays) + '），你每日步數 median 為 ' + med + ' 步；當中 ' + low.length + ' 日（' + pct(low.length, D) + '%）少於 5,000 步。（同一日兩部你的裝置均有計數時，取較高者，從不相加。）',
+      evidence: sample(low.length ? low : stepDays, 3), n: { low: pct(low.length, D) } });
+    if (D >= 10 && low.length / D >= 0.5) claims.push({ id: 'i-still', facet: 'rest', kind: 'interpretation',
+      text: 'Most of your days stay under 5,000 steps. Worth asking whether you move as much as you would like to, and what would make it easy.',
+      zh: '你多數日子少於 5,000 步。值得一問：你的活動量是否如你所願，怎樣可令走動變得容易？',
+      restsOn: ['steps'], evidence: sample(low, 2) });
+  }
+  // Cross-source: a night whose last commit or sent message came within the hour before you fell asleep.
+  const work = commits.concat(sent).map(r => ({ r, t: Date.parse(r.date) })).sort((a, b) => a.t - b.t);
+  if (nights.length && work.length) {
+    const on = [], off = [], pairs = [];
+    for (const n of nights) {
+      const t = Date.parse(n.date);
+      let w = null;
+      for (const x of work) { if (x.t >= t) break; if (x.t >= t - WORK_BEFORE_SLEEP) w = x; }
+      if (w) { on.push(n); pairs.push([n, w.r]); } else off.push(n);
+    }
+    const mOn = hrs(median(on.map(r => r.mins))), mOff = hrs(median(off.map(r => r.mins)));
+    const picked = pairs.length <= 2 ? pairs : [pairs[0], pairs[pairs.length - 1]];
+    claims.push({ id: 'rest-work', facet: 'rest', kind: 'observation',
+      text: 'On ' + on.length + ' of ' + nights.length + ' nights (' + pct(on.length, nights.length) + '%) a commit or a message you sent came within the hour before you fell asleep' +
+        (on.length && off.length ? '; you slept a median ' + mOn + ' h on those nights and ' + mOff + ' h on the others.' : '.'),
+      zh: nights.length + ' 晚中，有 ' + on.length + ' 晚（' + pct(on.length, nights.length) + '%）你入睡前一小時內仍有 commit 或發出訊息' +
+        (on.length && off.length ? '；該等夜晚睡眠 median ' + mOn + ' h，其餘夜晚 ' + mOff + ' h。' : '。'),
+      evidence: pairs.length ? [].concat(...picked.map(([n, w]) => [cite(n), cite(w)])) : sample(nights, 1), n: { share: pct(on.length, nights.length) } });
+    if (nights.length >= 10 && on.length >= 5 && off.length >= 5 && on.length / nights.length >= 0.3 && mOn <= mOff - 0.5) claims.push({ id: 'i-rest-work', facet: 'rest', kind: 'interpretation',
+      text: 'Work often runs right up to sleep, and those nights are shorter. Worth asking whether the work could stop earlier, or whether it is what keeps you up.',
+      zh: '工作常延至臨睡之前，而那些夜晚睡得較少。值得一問：工作可否早些停下，抑或正是它令你遲睡？',
+      restsOn: ['rest-work', 'sleep'], evidence: claims.find(c => c.id === 'rest-work').evidence.slice(0, 2) });
+  }
+  // Cross-source: nights after a day with 4+ of your meetings (the day a night belongs to turns at noon).
+  const meetings = events.filter(r => r.others > 0 && r.mins > 0);
+  if (nights.length && meetings.length) {
+    const perDay = {};
+    meetings.forEach(r => { const d = localParts(r.date, r.zone || tz).day; (perDay[d] = perDay[d] || []).push(r); });
+    const heavy = new Set(Object.keys(perDay).filter(d => perDay[d].length >= 4));
+    const eveOf = n => localParts(new Date(Date.parse(n.date) - 12 * 36e5).toISOString(), n.zone || tz).day;
+    const after = nights.filter(n => heavy.has(eveOf(n))), rest = nights.filter(n => !heavy.has(eveOf(n)));
+    if (after.length >= 3 && rest.length >= 3) {
+      const mA = hrs(median(after.map(r => r.mins))), mR = hrs(median(rest.map(r => r.mins)));
+      claims.push({ id: 'rest-meet', facet: 'rest', kind: 'observation',
+        text: 'After ' + after.length + ' days with four or more meetings you slept a median ' + mA + ' h; on the other ' + rest.length + ' nights, ' + mR + ' h.',
+        zh: '於 ' + after.length + ' 個有四個或以上會議之日後，你睡眠 median ' + mA + ' h；其餘 ' + rest.length + ' 晚則為 ' + mR + ' h。',
+        evidence: [cite(perDay[eveOf(after[after.length - 1])][0]), cite(after[after.length - 1]), cite(rest[rest.length - 1])], n: { after: mA } });
+      if (mA <= mR - 0.75) claims.push({ id: 'i-rest-meet', facet: 'rest', kind: 'interpretation',
+        text: 'Crowded meeting days are followed by shorter nights. Worth asking what those days leave unfinished, and whether it follows you to bed.',
+        zh: '會議擠滿之日，其後夜晚睡得較少。值得一問：那些日子留下甚麼未完，又是否隨你上床？',
+        restsOn: ['rest-meet'], evidence: claims.find(c => c.id === 'rest-meet').evidence.slice(0, 2) });
+    }
+  }
+}
 
 // ---- change over time (step 7) ---------------------------------------------------
 // Each reading compares itself with the owner's previous reading. What is compared: the numbers behind each kind
@@ -1411,12 +1641,17 @@ const MEASURES = {
   'msg-reply': { median: ['median answer time', 'min', '回覆時間 median'], fast: ['answers within an hour', 'pct', '一小時內回覆'] },
   'msg-start': { started: ['chats where you started at least once', 'pct', '你至少開啟過一次的 chat'] },
   'msg-care': { share: ['messages written with care', 'pct', '帶關懷的訊息'] },
+  sleep: { hours: ['median hours asleep a night', 'h', '每晚睡眠 median'], short: ['nights under 6 h asleep', 'pct', '睡眠少於 6 h 之夜'], late: ['nights asleep only between 01:00 and 06:00', 'pct', '01:00 至 06:00 方入睡之夜'] },
+  steps: { low: ['days under 5,000 steps', 'pct', '少於 5,000 步之日'] },
+  'rest-work': { share: ['nights with a commit or message in the hour before sleep', 'pct', '入睡前一小時內有 commit 或訊息之夜'] },
+  'rest-meet': { after: ['median sleep after days with 4+ meetings', 'h', '4+ 會議日後之睡眠 median'] },
 };
-const MOVE = { pct: 5, hw: 1, min: 1.25, minFloor: 5, count: 1 };   // past these, a number moved; below, it held
-const ASK = { pct: 15, hw: 5, min: 2, minFloor: 30 };               // past these, an interpretation (a question) is added
+const MEASURES_H = ['sleep', 'rest-meet']; // kinds measured in hours asleep (unit h)
+const MOVE = { pct: 5, hw: 1, min: 1.25, minFloor: 5, count: 1, h: 0.5 };   // h: hours asleep a night (step 16)   // past these, a number moved; below, it held
+const ASK = { pct: 15, hw: 5, min: 2, minFloor: 30, h: 1.5 };               // past these, an interpretation (a question) is added
 const NUM_RE = /<!-- om:numbers (\{[^\n]*?\}) -->/;
-function fmtNum(v, unit) { return v === null ? 'n/a' : unit === 'pct' ? v + '%' : unit === 'hw' ? v + ' h' : unit === 'min' ? mins(v) : String(v); }
-function fmtDelta(a, b, unit, zh) { if (unit === 'min') return ''; const d = Math.round(10 * (b - a)) / 10; return zh ? '（' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' 個百分點' : unit === 'hw' ? ' h' : '') + '）' : ' (' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' points' : unit === 'hw' ? ' h' : '') + ')'; }
+function fmtNum(v, unit) { return v === null ? 'n/a' : unit === 'pct' ? v + '%' : unit === 'hw' || unit === 'h' ? v + ' h' : unit === 'min' ? mins(v) : String(v); }
+function fmtDelta(a, b, unit, zh) { if (unit === 'min') return ''; const d = Math.round(10 * (b - a)) / 10; return zh ? '（' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' 個百分點' : unit === 'hw' || unit === 'h' ? ' h' : '') + '）' : ' (' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' points' : unit === 'hw' || unit === 'h' ? ' h' : '') + ')'; }
 // One measure, both languages (step 11): the same numbers on both sides, only the words differ.
 function measureParts(id, k, a, b) {
   const [label, unit, zhLabel] = MEASURES[id][k], na = fmtNum(a, unit), nb = fmtNum(b, unit), both = a !== null && b !== null;
@@ -1513,6 +1748,7 @@ function changeClaims(reading, prev) {
   if (careNow !== carePrev) cmp.careChanged = { kinds: careKinds, prevBuiltin: carePrev === CARE_DEFAULT.fp, now: (reading.care || CARE_DEFAULT).desc, nowZh: (reading.care || CARE_DEFAULT).descZh };
   cmp.gone = Object.keys(prev.numbers).filter(id => !now[id]).sort();
   cmp.added = Object.keys(now).filter(id => !prev.numbers[id]).sort();
+  if (MEASURES_H.some(id => now[id] && prev.numbers[id])) cmp.rest = true; // step 16: the intro then states the hours-asleep threshold
   for (const c of reading.claims) {
     if (!now[c.id] || !prev.numbers[c.id] || out.some(x => x.of === c.id) || careKinds.indexOf(c.id) !== -1) continue;
     const parts = [], partsZh = [], movedParts = [], askParts = [], askZh = [];
@@ -1561,6 +1797,8 @@ function windowDays(v) {
 // Which source a kind of line is counted from (its records decide whether a window holds enough).
 function kindSource(id) {
   if (/^msg-/.test(id)) return 'messages';
+  if (id === 'sleep' || /^rest-/.test(id)) return 'nights'; // step 16
+  if (id === 'steps') return 'days';
   if (/^note-/.test(id) || id === 'people' || id === 'care') return 'notes';
   if (['meet-load', 'meet-hours', 'heavy-days', 'organised', 'focus-blocks'].indexOf(id) !== -1) return 'events';
   return 'commits'; // git kinds, and `during` (a share of commits)
@@ -1587,7 +1825,7 @@ function windowClaims(own, opts) {
   const recsB = inW(mid, to), recsA = inW(from, mid);
   const recent = read(recsB, { tz: opts.tz, now: iso(to), weeks: D / 7, care });
   const before = read(recsA, { tz: opts.tz, now: iso(mid), weeks: D / 7, care });
-  const size = r => ({ commits: r.commits, events: r.events, notes: r.notes, messages: r.messages });
+  const size = r => ({ commits: r.commits, events: r.events, notes: r.notes, messages: r.messages, nights: r.nights || 0, days: r.days || 0 });
   win.recent = size(recent); win.before = size(before);
   const nA = numbersOf(before).numbers, nB = numbersOf(recent).numbers;
   const out = [], thin = [], only = [], short = [];
@@ -1600,7 +1838,7 @@ function windowClaims(own, opts) {
     if (!a0 || !b0) { only.push(id); continue; }
     nA[id] = a0; nB[id] = b0;
     // A zero side has no line of its own: it cites the newest record of the kind's source in that window.
-    const newest = (rs, r) => { const of = rs.filter(x => (x.source === 'calendar' ? 'events' : x.source === 'notes' ? 'notes' : x.source === 'chat' ? 'messages' : 'commits') === kindSource(id))
+    const newest = (rs, r) => { const of = rs.filter(x => (x.source === 'calendar' ? 'events' : x.source === 'notes' ? 'notes' : x.source === 'chat' ? 'messages' : x.source === 'health' ? (x.kind === 'night' ? 'nights' : 'days') : 'commits') === kindSource(id))
       .sort((x, y) => Date.parse(x.date) - Date.parse(y.date)); return { evidence: [cite(of[of.length - 1])], facet: r.claims.length ? r.claims[0].facet : '' }; };
     const cB = recent.claims.find(c => c.id === id) || newest(recsB, recent), cA = before.claims.find(c => c.id === id) || newest(recsA, before);
     const facet = (recent.claims.find(c => c.id === id) || before.claims.find(c => c.id === id)).facet;
@@ -1649,7 +1887,8 @@ function claimProblems(c, all) {
     const cal = e && typeof e.uid === 'string' && e.uid && typeof e.cal === 'string' && e.cal;
     const note = e && typeof e.note === 'string' && e.note && Number.isInteger(e.line) && e.line >= 1;
     const chat = e && typeof e.chat === 'string' && e.chat && Number.isInteger(e.line) && e.line >= 1;
-    if (!(git || cal || note || chat) || isNaN(Date.parse(e && e.date))) p.push('evidence ' + i + ' needs repo+sha, cal+uid, note+line or chat+line, and a date');
+    const health = e && typeof e.health === 'string' && e.health && Number.isInteger(e.line) && e.line >= 1;
+    if (!(git || cal || note || chat || health) || isNaN(Date.parse(e && e.date))) p.push('evidence ' + i + ' needs repo+sha, cal+uid, note+line, chat+line or health+line, and a date');
   });
   if (c.facet === 'window') {
     const w = c.window || {}, f = Date.parse(w.from), m = Date.parse(w.mid), t = Date.parse(w.to);
@@ -1671,7 +1910,7 @@ function claimProblems(c, all) {
 // (om:numbers), evidence, claim keys and the answer markers (`[ ] true · [ ] not-me`, om:claim) are the same in both,
 // so answers and comparisons carry across a language switch.
 const LANGS = ['en', 'zh'];
-const FACET_ZH = { rhythm: '節奏', focus: '專注', arc: '走勢', 'blind-spot': '盲點', time: '時間', learn: '學習', love: '愛', window: '時段之間', change: '有何變化' };
+const FACET_ZH = { rhythm: '節奏', focus: '專注', arc: '走勢', 'blind-spot': '盲點', time: '時間', learn: '學習', love: '愛', rest: '休息', window: '時段之間', change: '有何變化' };
 function claimText(c, zh) { return zh ? c.zh : c.text; }
 function render(reading, meta) {
   meta = meta || {};
@@ -1680,8 +1919,9 @@ function render(reading, meta) {
   const src = [];
   const notes = reading.notes || 0, nd = meta.notesDropped;
   const msgs = reading.messages || 0, cd = meta.chatsDropped;
+  const rest = (reading.nights || 0) + (reading.days || 0), hd = meta.healthDropped;
   if (zh) {
-    if (commits || (!events && !notes && !msgs)) src.push('你自己的 git commits（' + commits + ' 筆' +
+    if (commits || (!events && !notes && !msgs && !rest)) src.push('你自己的 git commits（' + commits + ' 筆' +
       (meta.othersDropped ? '；他人 ' + meta.othersDropped + ' 個 commits 已於 consent gate 剔除' : '') + '）');
     if (events || meta.eventsDropped) src.push('你自己的日曆事件（' + events + ' 筆' +
       (meta.eventsDropped ? '；' + meta.eventsDropped + ' 個非你主辦或接受的事件已於 consent gate 剔除' : '') + '）');
@@ -1689,8 +1929,10 @@ function render(reading, meta) {
       (cd ? '；consent gate 剔除他人訊息 ' + cd.messages + ' 則、媒體名稱 ' + cd.media + ' 個、系統訊息 ' + cd.system + ' 行，並只計人數 ' + cd.people + ' 人，從不具名' : '') + '）');
     if (notes) src.push('你自己的筆記（' + notes + ' 則，讀自你指定的資料夾' +
       (nd ? '；consent gate 剔除引述或貼上段落 ' + nd.passages + ' 段、電郵地址 ' + nd.emails + ' 個，並只計人數 ' + nd.people + ' 人，從不具名' : '') + '）');
+    if (rest) src.push('你自己的健康匯出檔（' + (reading.nights || 0) + ' 晚睡眠、' + (reading.days || 0) + ' 日步數' +
+      (hd ? '；consent gate 剔除你未以 --me 指明之 ' + hd.sources + ' 個來源的紀錄 ' + hd.records + ' 筆，只計數目，從不具名；其他類別紀錄 ' + hd.notRead + ' 筆（心率、體能訓練及路線、臨床紀錄等）從不讀取；臥床或清醒時段 ' + hd.inBed + ' 筆不算睡眠；少於 3 h 之睡眠 ' + hd.naps + ' 段不算一晚' : '') + '）');
   } else {
-    if (commits || (!events && !notes && !msgs)) src.push('your own git commits (' + commits + ' records' +
+    if (commits || (!events && !notes && !msgs && !rest)) src.push('your own git commits (' + commits + ' records' +
       (meta.othersDropped ? '; ' + meta.othersDropped + ' commits by other people were dropped at the consent gate' : '') + ')');
     if (events || meta.eventsDropped) src.push('your own calendar events (' + events + ' records' +
       (meta.eventsDropped ? '; ' + meta.eventsDropped + ' events you did not organise or accept were dropped at the consent gate' : '') + ')');
@@ -1698,6 +1940,8 @@ function render(reading, meta) {
       (cd ? '; at the consent gate ' + cd.messages + ' messages by other people, ' + cd.media + ' media names and ' + cd.system + ' system lines were dropped, and ' + cd.people + ' people were counted, never named' : '') + ')');
     if (notes) src.push('your own notes (' + notes + ' entries, read in the folder you named' +
       (nd ? '; at the consent gate ' + nd.passages + ' quoted or pasted passages and ' + nd.emails + ' email addresses were dropped, and ' + nd.people + ' people were counted, never named' : '') + ')');
+    if (rest) src.push('your own health export (' + (reading.nights || 0) + ' nights of sleep and ' + (reading.days || 0) + ' days of steps' +
+      (hd ? '; at the consent gate ' + hd.records + ' records from ' + hd.sources + ' source' + (hd.sources === 1 ? '' : 's') + ' you did not name with --me were dropped and counted, never named; ' + hd.notRead + ' records of other kinds (heart rate, workouts and routes, clinical records and the rest) were never read; ' + hd.inBed + ' in-bed or awake spans are not sleep; ' + hd.naps + ' sleeps under 3 h were not read as nights' : '') + ')');
   }
   const compared = reading.compare && reading.compare.prev && !reading.compare.prev.problem;
   const careOn = reading.care && (notes || msgs);
@@ -1707,14 +1951,14 @@ function render(reading, meta) {
     ...placesIntro(reading.places, true),
     ...(careOn ? ['關懷字詞：' + (reading.care.descZh || reading.care.desc) + '。解讀從不印出字詞本身；只保留字詞表的 fingerprint（' + reading.care.fp + '），以便下次得知字詞表已改。' +
       (reading.care.builtin ? '加入你自己的字詞（任何語言，emoji 亦可）：`node mirror.js care`。' : '字詞表可隨時修改；改動會被指明，從不當作你的變化。'), ''] : []),
-    '每行均引述其所據紀錄（commit id、日曆事件 uid、筆記檔案及行號，或 chat 檔案及行號，連日期）。**觀察** = 由你的紀錄計算所得。**詮釋** = 對該等數字的一種解讀；請視之為問題，而非判決。', '']
+    '每行均引述其所據紀錄（commit id、日曆事件 uid、筆記檔案及行號，或 chat 檔案及行號' + (rest ? '，或健康匯出檔及行號' : '') + '，連日期）。**觀察** = 由你的紀錄計算所得。**詮釋** = 對該等數字的一種解讀；請視之為問題，而非判決。', '']
     : ['# OpenMirror reading — how you work, spend time, learn and love', '',
     'Private. This file exists only on your machine. Sources: ' + src.join(' and ') + '.',
     'Timezone: ' + reading.tz + '. Generated ' + reading.generated + '.' + (compared ? ' Compared with your last reading, ' + reading.compare.prev.file + ': see "what moved".' : ''), '',
     ...placesIntro(reading.places, false),
     ...(careOn ? ['Words of care: ' + reading.care.desc + '. The words themselves are never printed in a reading; it keeps only the list\'s fingerprint (' + reading.care.fp + '), so the next reading can tell when the list changed. ' +
       (reading.care.builtin ? 'Add your own words (any language, emoji too): `node mirror.js care`.' : 'Edit the list any time; a changed list is named, never read as a change in you.'), ''] : []),
-    'Every line cites the records it rests on (commit id, calendar event uid, note file and line, or chat file and line, with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
+    'Every line cites the records it rests on (commit id, calendar event uid, note file and line, or chat file and line' + (rest ? ', or health export and line' : '') + ', with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
   const fb = reading.feedback;
   if (zh) {
     lines.push('回應：於任何一行下剔 `[x] true` 或 `[x] not-me`（兩格留空即略過），然後執行 `node mirror.js answer <此檔案>`。答案只存於本機 ~/.openmirror/answers；從不外傳。英文或中文解讀的答案通用。');
@@ -1729,7 +1973,7 @@ function render(reading, meta) {
     const out = [zh
       ? '- **' + (interp ? '詮釋' : '觀察') + '：** ' + (c.confirmed ? '**你曾確認此類解讀。** ' : '') + claimText(c, true) + (c.restsOn ? ' _（依據：' + c.restsOn.join(', ') + '）_' : '')
       : '- **' + (interp ? 'Interpretation' : 'Observation') + ':** ' + (c.confirmed ? '**You confirmed this kind of reading before.** ' : '') + c.text + (c.restsOn ? ' _(rests on: ' + c.restsOn.join(', ') + ')_' : ''),
-      '  - ' + (zh ? '證據：' : 'evidence: ') + c.evidence.map(e => (e.note ? 'note:' + e.note + ':' + e.line : e.chat ? 'chat:' + e.chat + ':' + e.line : e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
+      '  - ' + (zh ? '證據：' : 'evidence: ') + c.evidence.map(e => (e.note ? 'note:' + e.note + ':' + e.line : e.chat ? 'chat:' + e.chat + ':' + e.line : e.health ? 'health:' + e.health + ':' + e.line : e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
     const wd = c.window && Math.round((Date.parse(c.window.mid) - Date.parse(c.window.from)) / 864e5); // the line's own window length
     if (c.window) out.push(zh
       ? '  - 時段：' + c.window.from.slice(0, 10) + ' → ' + c.window.mid.slice(0, 10) + '（之前 ' + wd + ' 日）及 ' + c.window.mid.slice(0, 10) + ' → ' + c.window.to.slice(0, 10) + '（近 ' + wd + ' 日）；上列證據先列近 ' + wd + ' 日，後列之前 ' + wd + ' 日'
@@ -1775,13 +2019,13 @@ function render(reading, meta) {
 function placesIntro(pl, zh) {
   if (!pl) return [];
   if (pl.oneTz) return [zh ? '你身在何處：已加 --one-tz，每項記錄均以 ' + pl.tz + ' 讀取（同第十四步之前）。' : 'Where you were: --one-tz given, so every record is read in ' + pl.tz + ' (as before step 14).', ''];
-  const a = pl.away, n = a.commits + a.mail + (a.chat || 0) + a.journey;
+  const a = pl.away, n = a.commits + a.mail + (a.chat || 0) + (a.health || 0) + a.journey;
   if (!n && !pl.journeys) return [];
   const zones = Object.keys(pl.zones).sort().map(z => z + ' (' + pl.zones[z] + ')').join(', ');
   return [zh
-    ? '你身在何處：' + n + ' 項記錄不按 ' + pl.tz + ' 讀取，而按其來源本身所載時區：' + a.commits + ' 個 commits 按其 UTC offset、' + a.mail + ' 封已寄電郵按其 Date 標頭、' + (a.chat ? a.chat + ' 則 chat 訊息按其匯出所載 UTC offset、' : '') + a.journey + ' 項按你日曆上 ' + pl.journeys + ' 段行程（於一時區開始、另一時區結束之事件，如航班）。' +
+    ? '你身在何處：' + n + ' 項記錄不按 ' + pl.tz + ' 讀取，而按其來源本身所載時區：' + a.commits + ' 個 commits 按其 UTC offset、' + a.mail + ' 封已寄電郵按其 Date 標頭、' + (a.chat ? a.chat + ' 則 chat 訊息按其匯出所載 UTC offset、' : '') + (a.health ? a.health + ' 項健康紀錄（睡眠及步數）按其所載 UTC offset、' : '') + a.journey + ' 項按你日曆上 ' + pl.journeys + ' 段行程（於一時區開始、另一時區結束之事件，如航班）。' +
       (zones ? '所用時區：' + zones + '。' : '') + '其餘（無行程時之 chat 訊息及日曆事件、浮動時間、筆記）以 ' + pl.tz + ' 讀取。若想全部以 ' + pl.tz + ' 讀取：加 --one-tz。'
-    : 'Where you were: ' + n + ' record' + (n === 1 ? '' : 's') + ' read not in ' + pl.tz + ' but in the zone their own source carries: ' + a.commits + ' commits at their own UTC offset, ' + a.mail + ' sent mails at their Date header\'s offset, ' + (a.chat ? a.chat + ' chat messages at the UTC offset their export carries, ' : '') + a.journey + ' placed by ' + pl.journeys + ' journey' + (pl.journeys === 1 ? '' : 's') + ' on your calendar (an event that starts in one zone and ends in another, such as a flight).' +
+    : 'Where you were: ' + n + ' record' + (n === 1 ? '' : 's') + ' read not in ' + pl.tz + ' but in the zone their own source carries: ' + a.commits + ' commits at their own UTC offset, ' + a.mail + ' sent mails at their Date header\'s offset, ' + (a.chat ? a.chat + ' chat messages at the UTC offset their export carries, ' : '') + (a.health ? a.health + ' health records (sleep and steps) at the UTC offset each carries, ' : '') + a.journey + ' placed by ' + pl.journeys + ' journey' + (pl.journeys === 1 ? '' : 's') + ' on your calendar (an event that starts in one zone and ends in another, such as a flight).' +
       (zones ? ' Zones used: ' + zones + '.' : '') + ' Everything else (chat messages and events with no journey before them, floating times, notes) is read in ' + pl.tz + '. To read all of it in ' + pl.tz + ': add --one-tz.', ''];
 }
 function problemZh(p) {
@@ -1790,14 +2034,15 @@ function problemZh(p) {
   return '其數字行有問題（' + p + '）';
 }
 function windowIntro(w, zh) {
+  const hasRest = !!(w.recent.nights || w.recent.days || w.before.nights || w.before.days); // step 16: said only when a health export was given
   if (zh) {
-    const n = s => s.commits + ' 個 commits、' + s.events + ' 個事件、' + s.notes + ' 則筆記、' + s.messages + ' 則訊息';
+    const n = s => s.commits + ' 個 commits、' + s.events + ' 個事件、' + s.notes + ' 則筆記、' + s.messages + ' 則訊息' + (hasRest ? '、' + s.nights + ' 晚睡眠、' + s.days + ' 日步數' : '');
     const out = ['## ' + w.days + ' 日之間 (over ' + w.days + ' days)', '', '於本次解讀之內：近 ' + w.days + ' 日（' + w.mid.slice(0, 10) + ' → ' + w.to.slice(0, 10) + '：' + n(w.recent) + '）對比之前 ' + w.days + ' 日（' +
       w.from.slice(0, 10) + ' → ' + w.mid.slice(0, 10) + '：' + n(w.before) + '），同一來源、同一數字，逐類比較。' +
       '時段長短由你以 --window 選定（預設 30 日）；此等數字不存入解讀，亦不與另一份解讀比較。' +
       '某類只於兩個時段各有 ' + w.min + '+ 筆其來源紀錄時才比較，任何時段長短皆同。' +
       '數字變動達 5+ 個百分點（佔比）、每週 1+ h、任何數目改變，或回覆時間相差 25%+ 且 5+ min，即為**已變**；否則為**持平**。' +
-      '只於 15+ 個百分點、每週 5+ h，或回覆時間倍增或減半（且 30+ min）時才加一個詮釋；那是問題，不是判決。'];
+      '只於 15+ 個百分點、每週 5+ h，或回覆時間倍增或減半（且 30+ min）時才加一個詮釋；那是問題，不是判決。' + (hasRest ? '每晚睡眠時數變動達 0.5 h 即為已變，達 1.5 h 方加詮釋。' : '')];
     if (w.thin.length) out.push('', '未比較，其中一個時段的來源紀錄少於 ' + w.min + ' 筆：' + w.thin.join(', ') + '。');
     if (w.only.length) out.push('', '只見於一個時段（另一邊合適紀錄太少）：' + w.only.join(', ') + '。');
     if (w.short && w.short.length) out.push('', '未比較，' + w.days + ' 日時段容不下（須跨 14+ 日方可見）：' + w.short.join(', ') + '。');
@@ -1806,13 +2051,13 @@ function windowIntro(w, zh) {
     return out;
   }
   const out = ['## over ' + w.days + ' days', ''];
-  const n = s => s.commits + ' commits, ' + s.events + ' events, ' + s.notes + ' note entries, ' + s.messages + ' messages';
+  const n = s => s.commits + ' commits, ' + s.events + ' events, ' + s.notes + ' note entries, ' + s.messages + ' messages' + (hasRest ? ', ' + s.nights + ' nights, ' + s.days + ' days of steps' : '');
   out.push('Within this reading: the last ' + w.days + ' days (' + w.mid.slice(0, 10) + ' → ' + w.to.slice(0, 10) + ': ' + n(w.recent) + ') against the ' + w.days + ' before (' +
     w.from.slice(0, 10) + ' → ' + w.mid.slice(0, 10) + ': ' + n(w.before) + '), the same numbers from the same sources, kind of line by kind of line. ' +
     'You choose the length with --window (30 days by default); these numbers are not stored, and never compared with another reading. ' +
     'A kind is compared only when each window holds ' + w.min + '+ records of its source, at any length. ' +
     'A number **moved** when it changed by 5+ points (a share), 1+ h a week, any count, or an answer time 25%+ and 5+ min apart; otherwise it **held**. ' +
-    'An interpretation is added only at 15+ points, 5+ h a week, or an answer time doubled or halved (and 30+ min); it is a question, not a verdict.');
+    'An interpretation is added only at 15+ points, 5+ h a week, or an answer time doubled or halved (and 30+ min); it is a question, not a verdict.' + (hasRest ? ' Hours asleep moved at 0.5 h a night and raise a question at 1.5 h.' : ''));
   if (w.thin.length) out.push('', 'Not compared, fewer than ' + w.min + ' records of their source in one window: ' + w.thin.join(', ') + '.');
   if (w.only.length) out.push('', 'In one window only (too few of the right records on the other side): ' + w.only.join(', ') + '.');
   if (w.short && w.short.length) out.push('', 'Not compared, a ' + w.days + '-day window cannot hold them (they need 14+ days to be seen): ' + w.short.join(', ') + '.');
@@ -1827,7 +2072,7 @@ function movedIntro(cmp, zh) {
     if (cmp.prev.problem) return out.concat(['你上次解讀（' + cmp.prev.file + '）' + problemZh(cmp.prev.problem) + '，故未作比較。下次解讀會與此次對比。', '']);
     out.push('與你上次解讀（' + cmp.prev.file + '，產生於 ' + when(cmp.prev.generated) + '）逐類（claim id）對比。兩次解讀各自涵蓋你當時所給紀錄；兩者語言可以不同，數字相同。' +
       '數字變動達 5+ 個百分點（佔比）、每週 1+ h、任何數目改變，或回覆時間相差 25%+ 且 5+ min，即為**已變**；否則為**持平**。' +
-      '只於 15+ 個百分點、每週 5+ h，或回覆時間倍增或減半（且 30+ min）時才加一個詮釋；那是問題，不是判決。');
+      '只於 15+ 個百分點、每週 5+ h，或回覆時間倍增或減半（且 30+ min）時才加一個詮釋；那是問題，不是判決。' + (cmp.rest ? '每晚睡眠時數變動達 0.5 h 即為已變，達 1.5 h 方加詮釋。' : ''));
     if (cmp.gone.length) out.push('', '見於上次而不見於此次（此次未給該來源，或紀錄太少）：' + cmp.gone.join(', ') + '。');
     if (cmp.added.length) out.push('', '此次新增：' + cmp.added.join(', ') + '。');
     const cc = cmp.careChanged;
@@ -1841,7 +2086,7 @@ function movedIntro(cmp, zh) {
   if (cmp.prev.problem) return out.concat(['Your last reading (' + cmp.prev.file + ') ' + cmp.prev.problem + ', so nothing was compared. The next reading will compare itself with this one.', '']);
   out.push('Compared with your last reading (' + cmp.prev.file + ', generated ' + when(cmp.prev.generated) + '), kind of line by kind of line (claim id). Both readings cover the records you gave each time. ' +
     'A number **moved** when it changed by 5+ points (a share), 1+ h a week, any count, or an answer time 25%+ and 5+ min apart; otherwise it **held**. ' +
-    'An interpretation is added only at 15+ points, 5+ h a week, or an answer time doubled or halved (and 30+ min); it is a question, not a verdict.');
+    'An interpretation is added only at 15+ points, 5+ h a week, or an answer time doubled or halved (and 30+ min); it is a question, not a verdict.' + (cmp.rest ? ' Hours asleep moved at 0.5 h a night and raise a question at 1.5 h.' : ''));
   if (cmp.gone.length) out.push('', 'In your last reading but not in this one (a source not given this time, or too few records): ' + cmp.gone.join(', ') + '.');
   if (cmp.added.length) out.push('', 'New in this reading: ' + cmp.added.join(', ') + '.');
   const cc = cmp.careChanged;
@@ -1873,7 +2118,7 @@ function safeAnswersDir(dir) { return safeOutDir(dir || path.join(os.homedir(), 
 // ~/.openmirror/answers/answers.json (mode 600, refused inside git trees, never sent anywhere).
 // Stable identity of one claim: its id + facet + the exact evidence it cites.
 function claimKey(c) {
-  const ev = c.evidence.map(e => e.note ? 'note:' + e.note + ':' + e.line + '@' + e.date : e.chat ? 'chat:' + e.chat + ':' + e.line + '@' + e.date : e.uid ? 'cal:' + e.cal + '#' + e.uid + '@' + e.date : e.repo + '@' + e.sha).sort().join(',');
+  const ev = c.evidence.map(e => e.note ? 'note:' + e.note + ':' + e.line + '@' + e.date : e.chat ? 'chat:' + e.chat + ':' + e.line + '@' + e.date : e.health ? 'health:' + e.health + ':' + e.line + '@' + e.date : e.uid ? 'cal:' + e.cal + '#' + e.uid + '@' + e.date : e.repo + '@' + e.sha).sort().join(',');
   return crypto.createHash('sha256').update(c.id + '|' + c.facet + '|' + ev).digest('hex').slice(0, 16);
 }
 function answersFile(dir) { return path.join(dir, 'answers.json'); }
@@ -1970,7 +2215,7 @@ function answerMain(argv) {
 const GUIDE = [
   'OpenMirror: a private reading of you, from your own records. Nothing leaves this machine.',
   '',
-  '  node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt>] [<repo> ...]',
+  '  node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt>] [--health <export.xml>] [<repo> ...]',
   '',
   'Sources (name at least one; only records that are yours pass the consent gate):',
   '  <repo> ...          a git repository: your own commits (author email = --me)',
@@ -1981,6 +2226,11 @@ const GUIDE = [
   '                      result.json, your sent mail as .mbox, an Apple Messages .txt (imessage-exporter)',
   '                      or a Signal data.json (signal-export), or a folder of them. Add --me with your',
   '                      name as the export shows it (or your number, Telegram user id, or mail address)',
+  '  --health <path>     how you rest: your Apple Health export.xml (Health app, your picture, Export All',
+  '                      Health Data; unzip export.zip). Only sleep and step counts are read, and only from',
+  '                      sources you name: add --me with each of your devices or apps as the export names',
+  '                      them (sourceName), e.g. --me "Your Name\'s Apple Watch". Heart rate, workouts,',
+  '                      routes and clinical records are never read; export_cda.xml is never opened',
   '',
   'Options:',
   '  --me <who>          who you are: email, or your name / number in a chat export (repeatable). Required',
@@ -2030,7 +2280,7 @@ const GUIDE = [
   '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
-const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--out', '--tz', '--answers', '--since', '--care', '--lang', '--window', '--date-order'];
+const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--health', '--out', '--tz', '--answers', '--since', '--care', '--lang', '--window', '--date-order'];
 // `node mirror.js care [--care <file>]`: writes a starter care list (mode 600). Never overwrites, never inside a git tree.
 function careMain(argv) {
   let file = null;
@@ -2051,7 +2301,7 @@ function main(argv) {
   if (!argv.length || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') { console.log(GUIDE); return null; }
   if (argv[0] === 'answer') return answerMain(argv.slice(1));
   if (argv[0] === 'care') return careMain(argv.slice(1));
-  const me = [], repos = [], cals = [], notes = [], chats = [];
+  const me = [], repos = [], cals = [], notes = [], chats = [], healths = [];
   let out = null, tz = null, adir = null, since = null, careFile = null, lang = 'en', days = WINDOW_DAYS, dateOrder = null, oneTz = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -2060,6 +2310,7 @@ function main(argv) {
     else if (a === '--ics') cals.push(argv[++i]);
     else if (a === '--notes') notes.push(argv[++i]);
     else if (a === '--chat') chats.push(argv[++i]);
+    else if (a === '--health') healths.push(argv[++i]);
     else if (a === '--out') out = argv[++i];
     else if (a === '--tz') { tz = argv[++i]; if (!validTz(tz)) throw new Error('--tz must be a timezone this machine knows, e.g. Asia/Hong_Kong (got ' + tz + '). Nothing was read.'); }
     else if (a === '--one-tz') oneTz = true;
@@ -2074,7 +2325,7 @@ function main(argv) {
   }
   // Consent gate first: without --me nothing is opened, not even the sources named.
   if (!me.length) throw new Error('consent gate: name yourself with --me <email>; the mirror reads only your own records. Run `node mirror.js` with no arguments for the guide.');
-  if (!repos.length && !cals.length && !notes.length && !chats.length) throw new Error('name at least one source (a git repo, --ics <file>, --notes <folder>, or --chat <export.txt>).\n\n' + GUIDE);
+  if (!repos.length && !cals.length && !notes.length && !chats.length && !healths.length) throw new Error('name at least one source (a git repo, --ics <file>, --notes <folder>, --chat <export.txt>, or --health <export.xml>).\n\n' + GUIDE);
   const dir = safeOutDir(out);
   const care = loadCare(careFile); // throws on a named file that is missing, a list inside a git tree, or a broken list: nothing written
   if (care.warn) console.error(care.warn);
@@ -2088,8 +2339,9 @@ function main(argv) {
   }
   for (const d of notes) all.push(...readNotes(d, { tz })); // throws on a missing or empty folder
   for (const c of chats) all.push(...readChats(c, { tz, dateOrder })); // throws on a missing file, an empty folder, or a file that is not a chat export
+  for (const h of healths) all.push(...readHealth(h)); // step 16: streamed; throws on a missing path, a zip, or a file that is not an Apple Health export
   const gate = ownRecords(all, me, { care: care.list });
-  const { othersDropped, eventsDropped, notesDropped, chatsDropped } = gate;
+  const { othersDropped, eventsDropped, notesDropped, chatsDropped, healthDropped } = gate;
   // Where you were (step 14): after the gate, so only the owner's own records can place them.
   const { own, places } = placeRecords(gate.own, tz || Intl.DateTimeFormat().resolvedOptions().timeZone, oneTz);
   if (chats.length) {
@@ -2098,6 +2350,11 @@ function main(argv) {
     if (chatsDropped.chatsWithoutYou) console.error(chatsDropped.chatsWithoutYou + ' chat export(s) had no message from --me and gave nothing to the reading');
     if (chatsDropped.told) console.error(chatsDropped.told + ' chat export(s) had only dates like 03/04: read ' + DATE_ORDER_SAY[dateOrder] + ', as --date-order ' + dateOrder + ' says');
     if (chatsDropped.ambiguous - chatsDropped.told) console.error((chatsDropped.ambiguous - chatsDropped.told) + ' chat export(s) had only dates like 03/04: read day-first (03 = day); if they are month-first, run again with --date-order mdy');
+  }
+  if (healths.length) {
+    // No silent breakage: a health export with no record from a source you named means --me does not name your devices.
+    if (!own.some(r => r.source === 'health')) throw new Error('none of the sleep or step records in the health export comes from a source you named: pass --me with each of your own devices and apps exactly as the export names them (its sourceName), e.g. --me "Your Name\'s Apple Watch" --me "Your Name\'s iPhone". To list the names in your export: grep -o \'sourceName="[^"]*"\' export.xml | sort | uniq -c. Nothing was written.');
+    if (healthDropped.records) console.error('health export: ' + healthDropped.records + ' sleep or step record(s) from ' + healthDropped.sources + ' source(s) you did not name with --me were dropped (add --me "<source name>" if one of them is yours)');
   }
   const base = read(own, { tz, care: care.list });
   // Change over time (step 7): read the last reading before this one replaces any file. Never silent: a problem is said.
@@ -2109,7 +2366,7 @@ function main(argv) {
   const bad = reading.claims.map(c => claimProblems(c, reading.claims)).filter(p => p.length);
   if (bad.length) throw new Error('reading broke its own rules: ' + JSON.stringify(bad));
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = writeReading(dir, reading.generated, render(reading, { othersDropped, eventsDropped, notesDropped, chatsDropped, lang }));
+  const file = writeReading(dir, reading.generated, render(reading, { othersDropped, eventsDropped, notesDropped, chatsDropped, healthDropped, lang }));
   const nm = ch.claims.filter(c => /^moved-/.test(c.id)).length, nh = ch.claims.filter(c => /^held-/.test(c.id)).length;
   const wm = win.claims.filter(c => /^win-moved-/.test(c.id)).length, wh = win.claims.filter(c => /^win-held-/.test(c.id)).length;
   if (ch.compare.careChanged) console.error('your care list changed since ' + path.basename(prev.file) + (ch.compare.careChanged.kinds.length ? ': ' + ch.compare.careChanged.kinds.join(', ') + ' not compared' : ' (no care line in both readings)'));
@@ -2118,7 +2375,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { parseHealth, readHealth, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
