@@ -1323,5 +1323,74 @@ ok(run14c.status !== 0 && /--tz must be a timezone this machine knows/.test(run1
 ok(['--one-tz', 'Where you were', 'UTC offset', 'flight'].every(w => M.GUIDE.includes(w)), 'first-run guide explains where you were and --one-tz');
 fs.rmSync(h14, { recursive: true, force: true });
 
+// --- coverage burn 2026-12-07: direct truth tables for exported paths only reached indirectly before ----
+// calendar gate (ownsEvent): cancelled never; organiser unless declined; no people → own; invitee only when ACCEPTED
+{
+  const me = new Set([ME]), ev = (o) => Object.assign({ status: 'CONFIRMED', organizer: null, attendees: [] }, o);
+  const att = ps => [{ email: ME, partstat: ps }];
+  ok(M.ownsEvent(ev({}), me) === true, 'ownsEvent: an event with no organiser and no attendees is the owner\'s');
+  ok(M.ownsEvent(ev({ status: 'CANCELLED' }), me) === false, 'ownsEvent: a cancelled event is never the owner\'s');
+  ok(M.ownsEvent(ev({ status: 'CANCELLED', organizer: ME }), me) === false, 'ownsEvent: cancelled wins over being the organiser');
+  ok(M.ownsEvent(ev({ organizer: ME }), me) === true, 'ownsEvent: organiser owns it');
+  ok(M.ownsEvent(ev({ organizer: ME, attendees: att('DECLINED') }), me) === false, 'ownsEvent: organiser who declined does not own it');
+  ok(M.ownsEvent(ev({ organizer: 'boss@example.com', attendees: att('ACCEPTED') }), me) === true, 'ownsEvent: invitee who accepted owns it');
+  ['NEEDS-ACTION', 'TENTATIVE', 'DECLINED', 'DELEGATED'].forEach(ps =>
+    ok(M.ownsEvent(ev({ organizer: 'boss@example.com', attendees: att(ps) }), me) === false, 'ownsEvent: invitee ' + ps + ' does not own it'));
+  ok(M.ownsEvent(ev({ organizer: 'boss@example.com', attendees: [{ email: 'x@example.com', partstat: 'ACCEPTED' }] }), me) === false, 'ownsEvent: someone else\'s accepted event is not the owner\'s');
+  ok(M.ownsEvent(ev({ attendees: att('ACCEPTED') }), me) === true && M.ownsEvent(ev({ attendees: att('NEEDS-ACTION') }), me) === false, 'ownsEvent: attendees without organiser still need ACCEPTED');
+}
+// care matcher: whole words vs substrings, prefix stars, emoji variation selector, regex metacharacters
+{
+  const t = M.careMatcher(['bb', 'love*', '錫', '❤️', 'c++', 'a.b']);
+  ok(t('Love you') && t('lovely day') && !t('glove box'), 'careMatcher: love* matches love/lovely, not glove');
+  ok(t('bb') && !t('bbq tonight'), 'careMatcher: whole word bb, not bbq');
+  ok(t('錫晒你') && t('好錫'), 'careMatcher: Han matches anywhere in a line');
+  ok(t('❤') && t('ok ❤️ ok'), 'careMatcher: emoji with or without variation selector');
+  ok(t('I like c++') && !t('I like c'), 'careMatcher: + is literal, not a regex quantifier');
+  ok(t('a.b') && !t('axb'), 'careMatcher: . is literal');
+  ok(M.careMatcher([])('love') === false && M.careMatcher(['', '*'])('love') === false, 'careMatcher: an empty list matches nothing');
+}
+// zoneLabel: names --tz alone when nothing was read elsewhere, and counts when something was
+{
+  const L = [{ date: '2026-11-01T10:00:00Z', zone: 'Europe/London' }, { date: '2026-11-02T10:00:00Z', zone: 'Asia/Hong_Kong' }, { date: '2026-11-03T10:00:00Z' }];
+  ok(M.zoneLabel(L.slice(1), 'Asia/Hong_Kong') === 'Asia/Hong_Kong', 'zoneLabel: nothing away → just the zone');
+  ok(M.zoneLabel(L, 'Asia/Hong_Kong') === 'Asia/Hong_Kong; 1 of 3 read in the zone you were in', 'zoneLabel: counts records read elsewhere');
+  ok(M.zoneLabel(L, 'Asia/Hong_Kong', true) === 'Asia/Hong_Kong；3 項中 1 項按你當時所在時區', 'zoneLabel: 繁中 wording');
+  ok(M.zoneLabel([{ date: '2026-11-01T10:00:00Z', zone: '+08:00' }], 'Asia/Hong_Kong') === 'Asia/Hong_Kong', 'zoneLabel: a zone with the same offset is not away');
+}
+// insideGitTree, gitLog, loadCare against a real temp git repo
+{
+  const h = fs.mkdtempSync(path.join(os.tmpdir(), 'om-cov-')), repo = path.join(h, 'r'), deep = path.join(repo, 'a', 'b');
+  fs.mkdirSync(deep, { recursive: true });
+  const g = (args, env) => execFileSync('git', args, { cwd: repo, stdio: 'ignore', env: Object.assign({}, process.env, { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, env || {}) });
+  ok(!M.insideGitTree(deep), 'insideGitTree: a plain temp folder is not in a git tree');
+  g(['init', '-q']);
+  ok(M.insideGitTree(deep) && M.insideGitTree(repo) && M.insideGitTree(path.join(deep, 'not-yet')), 'insideGitTree: any folder under a repo (even one not made yet) is in the tree');
+  g(['-c', 'user.email=Me@Example.COM', '-c', 'user.name=Me', 'commit', '-q', '--allow-empty', '-m', 'feat: first'], { GIT_AUTHOR_DATE: '2026-11-01T10:00:00+08:00', GIT_COMMITTER_DATE: '2026-11-01T10:00:00+08:00' });
+  g(['checkout', '-q', '-b', 'side']);
+  g(['-c', 'user.email=other@example.com', '-c', 'user.name=O', 'commit', '-q', '--allow-empty', '-m', 'fix: on a side branch'], { GIT_AUTHOR_DATE: '2026-11-02T10:00:00+00:00', GIT_COMMITTER_DATE: '2026-11-02T10:00:00+00:00' });
+  g(['checkout', '-q', '-']);
+  const log = M.gitLog(repo);
+  ok(log.length === 2, 'gitLog: reads every branch (--all): ' + log.length);
+  ok(log.every(r => r.repo === 'r' && /^[0-9a-f]{40}$/.test(r.sha)), 'gitLog: repo name is the folder name, sha is full');
+  const mine = log.find(r => /first/.test(r.subject));
+  ok(mine && mine.email === 'me@example.com', 'gitLog: author email lower-cased so the gate matches it');
+  ok(mine && mine.date === '2026-11-01T10:00:00+08:00', 'gitLog: author date keeps its own offset: ' + (mine && mine.date));
+  ok(throws(() => M.gitLog(h)), 'gitLog: a folder that is not a repo throws');
+  // loadCare: refuses a list inside a repo, refuses a named missing file, warns on a list others can read
+  const inRepo = path.join(repo, 'care.txt'); fs.writeFileSync(inRepo, 'sweet*\n');
+  ok(throws(() => M.loadCare(inRepo)), 'loadCare: a care list inside a git repo is refused');
+  ok(throws(() => M.loadCare(path.join(h, 'missing.txt'))), 'loadCare: a named list that does not exist is refused');
+  const cf = path.join(h, 'care.txt'); fs.writeFileSync(cf, 'sweet*\n-miss*\n'); fs.chmodSync(cf, 0o644);
+  const lc = M.loadCare(cf);
+  ok(lc.list.test('sweetie') && !lc.list.test('missed you') && lc.list.test('love'), 'loadCare: own words added, -miss* removed, built-in kept');
+  ok(lc.warn && /chmod 600/.test(lc.warn), 'loadCare: a list others can read is warned about');
+  fs.chmodSync(cf, 0o600);
+  ok(M.loadCare(cf).warn === null, 'loadCare: a list only the owner can read gives no warning');
+  fs.mkdirSync(path.join(h, 'dir.txt'));
+  ok(throws(() => M.loadCare(path.join(h, 'dir.txt'))), 'loadCare: a folder is not a care list');
+  fs.rmSync(h, { recursive: true, force: true });
+}
+
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
