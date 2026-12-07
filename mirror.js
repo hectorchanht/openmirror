@@ -145,7 +145,9 @@ function parseDT(value, params, defTz) {
   let tz = m[7] ? 'UTC' : (params && params.TZID) || defTz;
   if (!validTz(tz)) tz = defTz; // e.g. Windows zone names: read in the owner's timezone
   const w = { y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5], s: +m[6] };
-  return { w, tz, ms: wallToUtc(w, tz) };
+  // zoneFrom (step 14): 'utc' (…Z), 'tzid' (a TZID this machine knows), or 'floating' (no zone: a wall clock wherever you are)
+  const zoneFrom = m[7] ? 'utc' : params && params.TZID && validTz(params.TZID) ? 'tzid' : params && params.TZID ? 'unknown' : 'floating';
+  return { w, tz, ms: wallToUtc(w, tz), zoneFrom };
 }
 function parseDuration(v) {
   const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(String(v || '').trim());
@@ -336,11 +338,15 @@ function parseICS(text, name, opts) {
       if (bad) gap(bad);
       occ.list.sort((a, b) => a - b);
     }
+    // A journey (step 14): an event that starts in one named zone and ends in another, as Google, Outlook and Apple
+    // write a flight. It is the only calendar signal of where you were; any other event's TZID is whoever set it up.
+    const move = start.zoneFrom === 'tzid' && endP && endP.zoneFrom === 'tzid' && endP.ms !== undefined && tzOffset(start.ms, start.tz) !== tzOffset(endP.ms, endP.tz) && start.tz !== endP.tz
+      ? { from: start.tz, to: endP.tz } : null;
     for (const ms of occ.list) {
       if (ms > nowMs) { stats.future++; continue; } // not behaviour yet
-      records.push({ source: 'calendar', cal: name, uid: e.uid, date: new Date(ms).toISOString(),
+      records.push(Object.assign({ source: 'calendar', cal: name, uid: e.uid, date: new Date(ms).toISOString(),
         end: new Date(ms + Math.max(0, len)).toISOString(), mins: Math.max(0, Math.round(len / 6e4)),
-        status, organizer, attendees });
+        status, organizer, attendees }, move ? { move } : {}, start.zoneFrom === 'floating' ? { floating: true } : {}));
     }
   }
   return { records, stats };
@@ -715,11 +721,14 @@ function parseMbox(text, rel, opts) {
   starts.forEach((s, k) => {
     const block = lines.slice(s + 1, k + 1 < starts.length ? starts[k + 1] : lines.length).map(l => l.replace(/^>(>*From )/, '$1')).join('\n');
     const { h, body } = mailHeaders(block);
-    const from = mailAddrs(h.from)[0], ms = Date.parse(String(h.date || '').replace(/\s*\([^)]*\)\s*$/, ''));
+    const dateH = String(h.date || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+    const from = mailAddrs(h.from)[0], ms = Date.parse(dateH);
+    const off = /([+-])(\d\d)(\d\d)$/.exec(dateH); // -0000 means "zone unknown" (RFC 5322 3.3): never read as UTC
+    const zone = off && dateH.slice(-5) !== '-0000' ? off[1] + off[2] + ':' + off[3] : null;
     if (!from || isNaN(ms)) { system++; return; } // no sender or no date: not a message anyone can be credited with
     const refs = mailIds(h.references), irt = mailIds(h['in-reply-to']);
     const t = mailText(h, body, 0);
-    messages.push({ line: s + 1, ms, sender: from, mail: { id: mailIds(h['message-id'])[0] || null, parent: irt[0] || refs[refs.length - 1] || null,
+    messages.push({ line: s + 1, ms, zone, sender: from, mail: { id: mailIds(h['message-id'])[0] || null, parent: irt[0] || refs[refs.length - 1] || null,
       root: refs[0] || irt[0] || null, to: mailAddrs([h.to, h.cc, h.bcc].join(', ')) }, text: mailOwnWords(t.text), media: t.media > 0 });
   });
   messages.sort((x, y) => x.ms - y.ms);
@@ -803,7 +812,7 @@ function ownChat(r, me, drop, care) {
     } else if (!prev || m.ms - prev.ms >= CHAT_GAP) turn = 'start';
     else if (!prev.me) { turn = 'answer'; replyMins = Math.max(0, Math.round((m.ms - prev.ms) / 6e4)); }
     const t = media && !m.mail ? '' : m.text;
-    out.push({ source: 'chat', chat: label, chatId: id, group, line: m.line, date: new Date(m.ms).toISOString(), turn, replyMins, mail: !!m.mail,
+    out.push({ source: 'chat', chat: label, chatId: id, group, line: m.line, date: new Date(m.ms).toISOString(), turn, replyMins, mail: !!m.mail, ...(m.zone ? { zone: m.zone } : {}),
       care: care.test(t), words: (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).filter(w => !/\p{Script=Han}/u.test(w)).length + (t.match(/\p{Script=Han}/gu) || []).length });
     prev = { me: true, ms: m.ms };
   }
@@ -848,8 +857,8 @@ function ownRecords(records, ownerEmails, opts) {
       if (r.organizer && !me.has(r.organizer)) people.add(r.organizer);
       r.attendees.forEach(a => { if (!me.has(a.email) && a.cutype === 'INDIVIDUAL' && a.partstat !== 'DECLINED') people.add(a.email); });
       // Only counts leave the gate: no names, no emails, no titles of anyone else.
-      own.push({ source: 'calendar', cal: r.cal, uid: r.uid, date: r.date, end: r.end, mins: r.mins,
-        others: people.size, organised: !r.organizer || me.has(r.organizer) });
+      own.push(Object.assign({ source: 'calendar', cal: r.cal, uid: r.uid, date: r.date, end: r.end, mins: r.mins,
+        others: people.size, organised: !r.organizer || me.has(r.organizer) }, r.move ? { move: r.move } : {}, r.floating ? { floating: true } : {}));
       continue;
     }
     if (!me.has(r.email)) { others++; continue; }
@@ -865,13 +874,59 @@ function ownRecords(records, ownerEmails, opts) {
 }
 
 // ---- reading ------------------------------------------------------------------
+const FIXED = /^([+-])(\d\d):(\d\d)$/;
+const WDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// A zone is an IANA name (Asia/Hong_Kong) or a fixed UTC offset (+08:00) that a record carries itself.
+function offsetAt(ms, zone) { const f = FIXED.exec(zone); return f ? (f[1] === '-' ? -1 : 1) * (60 * +f[2] + +f[3]) : Math.round(tzOffset(ms, zone) / 6e4); }
 function localParts(iso, tz) {
-  const d = new Date(iso);
+  const d = new Date(iso), fx = FIXED.exec(tz);
+  if (fx) {
+    const w = new Date(d.getTime() + offsetAt(0, tz) * 6e4), p2 = x => String(x).padStart(2, '0');
+    return { day: w.getUTCFullYear() + '-' + p2(w.getUTCMonth() + 1) + '-' + p2(w.getUTCDate()), hour: w.getUTCHours(), weekday: WDAY[w.getUTCDay()] };
+  }
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', hourCycle: 'h23', weekday: 'short' });
   const p = {};
   for (const x of f.formatToParts(d)) p[x.type] = x.value;
   return { day: p.year + '-' + p.month + '-' + p.day, hour: Number(p.hour), weekday: p.weekday };
+}
+
+// Where you were (step 14). Each record is read at the zone its own source carries, else in --tz; never guessed:
+// - a commit: its author date's own UTC offset (git writes the clock of the machine it was made on);
+// - a sent mail: its Date header's own offset (-0000, "unknown", is not used);
+// - a journey on your calendar (an event of yours starting in one named zone and ending in another, e.g. a flight):
+//   from its end you are read in its end zone until the next journey; it moves your other events and chat messages,
+//   which carry no zone of their own (a chat export is the phone's wall clock; --tz says which clock that was);
+// - a floating calendar time (no TZID, no Z) is a wall clock wherever you were: it stays as written;
+// - notes are dated by day only and stay on that day.
+// oneTz (--one-tz) reads every record in --tz, as before step 14. Only `zone` is added: dates, ids and evidence are unchanged.
+function placeRecords(own, tz, oneTz) {
+  const places = { tz, oneTz: !!oneTz, journeys: 0, away: { commits: 0, mail: 0, journey: 0 }, zones: {} };
+  if (oneTz) return { own, places };
+  const journeys = own.filter(r => r.source === 'calendar' && r.move).map(r => ({ at: Date.parse(r.end), to: r.move.to, from: r.move.from, start: Date.parse(r.date) }))
+    .sort((a, b) => a.at - b.at);
+  places.journeys = journeys.length;
+  const placed = own.map(r => {
+    const ms = Date.parse(r.date);
+    let zone = null, how = null;
+    if (!r.source) { const o = /([+-]\d\d:\d\d|Z)$/.exec(r.date); if (o) { zone = o[1] === 'Z' ? '+00:00' : o[1]; how = 'commits'; } }
+    else if (r.source === 'chat' && r.zone) { zone = r.zone; how = 'mail'; }
+    else if (r.source === 'calendar' && r.floating) zone = null;
+    else if (r.source === 'calendar' || r.source === 'chat') {
+      if (r.move) { zone = r.move.from; how = 'journey'; } // a journey itself starts where you were when it began
+      else { let j = null; for (const x of journeys) { if (x.at <= ms) j = x; else break; } if (j) { zone = j.to; how = 'journey'; } }
+    }
+    if (!zone) return r;
+    if (offsetAt(ms, zone) !== offsetAt(ms, tz)) { places.away[how]++; places.zones[zone] = (places.zones[zone] || 0) + 1; }
+    return Object.assign({}, r, { zone });
+  });
+  return { own: placed, places };
+}
+// The zone named in a line's text: --tz, plus how many of its records were read elsewhere (only when any was).
+function zoneLabel(L, tz, zh) {
+  const away = L.filter(r => r.zone && offsetAt(Date.parse(r.date), r.zone) !== offsetAt(Date.parse(r.date), tz)).length;
+  if (!away) return tz;
+  return zh ? tz + '；' + L.length + ' 項中 ' + away + ' 項按你當時所在時區' : tz + '; ' + away + ' of ' + L.length + ' read in the zone you were in';
 }
 
 function cite(r, line) {
@@ -907,7 +962,7 @@ function read(own, opts) {
 }
 
 function gitClaims(rs, tz, now, claims) {
-  const L = rs.map(r => Object.assign({ at: localParts(r.date, tz) }, r));
+  const L = rs.map(r => Object.assign({ at: localParts(r.date, r.zone || tz) }, r));
 
   // rhythm: peak 4-hour window, late-night share, weekend share
   const byHour = new Array(24).fill(0);
@@ -920,8 +975,8 @@ function gitClaims(rs, tz, now, claims) {
   const inPeak = r => ((r.at.hour - bestStart + 24) % 24) < 4;
   const pad = h => String(h).padStart(2, '0') + ':00';
   claims.push({ id: 'peak', facet: 'rhythm', kind: 'observation',
-    text: pct(best, L.length) + '% of your commits land between ' + pad(bestStart) + ' and ' + pad((bestStart + 4) % 24) + ' (' + tz + ').',
-    zh: '你 ' + pct(best, L.length) + '% commits 落在 ' + pad(bestStart) + ' 至 ' + pad((bestStart + 4) % 24) + '（' + tz + '）。',
+    text: pct(best, L.length) + '% of your commits land between ' + pad(bestStart) + ' and ' + pad((bestStart + 4) % 24) + ' (' + zoneLabel(L, tz) + ').',
+    zh: '你 ' + pct(best, L.length) + '% commits 落在 ' + pad(bestStart) + ' 至 ' + pad((bestStart + 4) % 24) + '（' + zoneLabel(L, tz, true) + '）。',
     evidence: sample(L.filter(inPeak), 3), n: { share: pct(best, L.length) } });
   const late = L.filter(r => r.at.hour < 5);
   if (late.length) claims.push({ id: 'late', facet: 'rhythm', kind: 'observation',
@@ -998,7 +1053,7 @@ function gitClaims(rs, tz, now, claims) {
 
 // time: how you spend time, from the owner's own calendar events
 function timeClaims(es, tz, claims, spanWeeks) { // spanWeeks: a window's own length (step 9), else the events' span
-  const L = es.map(r => Object.assign({ at: localParts(r.date, tz) }, r));
+  const L = es.map(r => Object.assign({ at: localParts(r.date, r.zone || tz) }, r));
   const pad = h => String(h).padStart(2, '0') + ':00';
   const meetings = L.filter(r => r.others > 0 && r.mins > 0);
   const solo = L.filter(r => r.others === 0 && r.mins > 0);
@@ -1020,8 +1075,8 @@ function timeClaims(es, tz, claims, spanWeeks) { // spanWeeks: a window's own le
       if (s > best) { best = s; bestStart = h; }
     }
     claims.push({ id: 'meet-hours', facet: 'time', kind: 'observation',
-      text: pct(best, meetings.length) + '% of your meetings start between ' + pad(bestStart) + ' and ' + pad((bestStart + 3) % 24) + ' (' + tz + ').',
-      zh: '你 ' + pct(best, meetings.length) + '% 會議於 ' + pad(bestStart) + ' 至 ' + pad((bestStart + 3) % 24) + ' 開始（' + tz + '）。',
+      text: pct(best, meetings.length) + '% of your meetings start between ' + pad(bestStart) + ' and ' + pad((bestStart + 3) % 24) + ' (' + zoneLabel(meetings, tz) + ').',
+      zh: '你 ' + pct(best, meetings.length) + '% 會議於 ' + pad(bestStart) + ' 至 ' + pad((bestStart + 3) % 24) + ' 開始（' + zoneLabel(meetings, tz, true) + '）。',
       evidence: sample(meetings.filter(r => ((r.at.hour - bestStart + 24) % 24) < 3), 3), n: { share: pct(best, meetings.length) } });
     const perDay = {};
     meetings.forEach(r => (perDay[r.at.day] = perDay[r.at.day] || []).push(r));
@@ -1164,7 +1219,7 @@ function loveClaims(ns, claims, care) {
 function median(xs) { if (!xs.length) return null; const s = xs.slice().sort((a, b) => a - b), k = Math.floor(s.length / 2); return s.length % 2 ? s[k] : Math.round((s[k - 1] + s[k]) / 2); }
 function mins(m) { return m === null ? 'n/a' : m < 60 ? m + ' min' : (Math.round(m / 6) / 10) + ' h'; }
 function messageClaims(ms, tz, claims, care) {
-  const L = ms.map(r => Object.assign({ at: localParts(r.date, tz) }, r));
+  const L = ms.map(r => Object.assign({ at: localParts(r.date, r.zone || tz) }, r));
   const pad = h => String(h).padStart(2, '0') + ':00';
   const byHour = new Array(24).fill(0);
   L.forEach(r => byHour[r.at.hour]++);
@@ -1172,8 +1227,8 @@ function messageClaims(ms, tz, claims, care) {
   for (let h = 0; h < 24; h++) { const s = byHour[h] + byHour[(h + 1) % 24] + byHour[(h + 2) % 24]; if (s > best) { best = s; bestStart = h; } }
   const late = L.filter(r => r.at.hour < 5);
   claims.push({ id: 'msg-when', facet: 'love', kind: 'observation',
-    text: 'Across ' + L.length + ' messages you sent (' + span(L) + '), ' + pct(best, L.length) + '% went out between ' + pad(bestStart) + ' and ' + pad((bestStart + 3) % 24) + ' (' + tz + '); ' + pct(late.length, L.length) + '% between 00:00 and 05:00.',
-    zh: '你發出 ' + L.length + ' 則訊息（' + span(L) + '），' + pct(best, L.length) + '% 於 ' + pad(bestStart) + ' 至 ' + pad((bestStart + 3) % 24) + ' 發出（' + tz + '）；' + pct(late.length, L.length) + '% 於 00:00 至 05:00。',
+    text: 'Across ' + L.length + ' messages you sent (' + span(L) + '), ' + pct(best, L.length) + '% went out between ' + pad(bestStart) + ' and ' + pad((bestStart + 3) % 24) + ' (' + zoneLabel(L, tz) + '); ' + pct(late.length, L.length) + '% between 00:00 and 05:00.',
+    zh: '你發出 ' + L.length + ' 則訊息（' + span(L) + '），' + pct(best, L.length) + '% 於 ' + pad(bestStart) + ' 至 ' + pad((bestStart + 3) % 24) + ' 發出（' + zoneLabel(L, tz, true) + '）；' + pct(late.length, L.length) + '% 於 00:00 至 05:00。',
     evidence: sample(L.filter(r => ((r.at.hour - bestStart + 24) % 24) < 3), 3), n: { late: pct(late.length, L.length) } });
   const answers = L.filter(r => r.turn === 'answer'), starts = L.filter(r => r.turn === 'start');
   // Only answers with a measured time are timed: a mail answering a mail not in the file is an answer, never a fast one.
@@ -1547,12 +1602,14 @@ function render(reading, meta) {
   const lines = zh ? ['# OpenMirror 解讀：你如何工作、運用時間、學習與愛', '',
     '私人檔案，只存於你的機器。來源：' + src.join('及') + '。',
     '時區：' + reading.tz + '。產生於 ' + reading.generated + '。' + (compared ? '已與你上次解讀 ' + reading.compare.prev.file + ' 對比：見「有何變化」。' : ''), '',
+    ...placesIntro(reading.places, true),
     ...(careOn ? ['關懷字詞：' + (reading.care.descZh || reading.care.desc) + '。解讀從不印出字詞本身；只保留字詞表的 fingerprint（' + reading.care.fp + '），以便下次得知字詞表已改。' +
       (reading.care.builtin ? '加入你自己的字詞（任何語言，emoji 亦可）：`node mirror.js care`。' : '字詞表可隨時修改；改動會被指明，從不當作你的變化。'), ''] : []),
     '每行均引述其所據紀錄（commit id、日曆事件 uid、筆記檔案及行號，或 chat 檔案及行號，連日期）。**觀察** = 由你的紀錄計算所得。**詮釋** = 對該等數字的一種解讀；請視之為問題，而非判決。', '']
     : ['# OpenMirror reading — how you work, spend time, learn and love', '',
     'Private. This file exists only on your machine. Sources: ' + src.join(' and ') + '.',
     'Timezone: ' + reading.tz + '. Generated ' + reading.generated + '.' + (compared ? ' Compared with your last reading, ' + reading.compare.prev.file + ': see "what moved".' : ''), '',
+    ...placesIntro(reading.places, false),
     ...(careOn ? ['Words of care: ' + reading.care.desc + '. The words themselves are never printed in a reading; it keeps only the list\'s fingerprint (' + reading.care.fp + '), so the next reading can tell when the list changed. ' +
       (reading.care.builtin ? 'Add your own words (any language, emoji too): `node mirror.js care`.' : 'Edit the list any time; a changed list is named, never read as a change in you.'), ''] : []),
     'Every line cites the records it rests on (commit id, calendar event uid, note file and line, or chat file and line, with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
@@ -1611,6 +1668,20 @@ function render(reading, meta) {
   return lines.join('\n');
 }
 // Why the last reading was not compared, in 繁中 (the English reasons come from previousReading / readingNumbers).
+// Where you were (step 14): said in the header whenever any record was read away from --tz, a journey was found, or
+// --one-tz was given. Never silent: the counts per source and each zone used.
+function placesIntro(pl, zh) {
+  if (!pl) return [];
+  if (pl.oneTz) return [zh ? '你身在何處：已加 --one-tz，每項記錄均以 ' + pl.tz + ' 讀取（同第十四步之前）。' : 'Where you were: --one-tz given, so every record is read in ' + pl.tz + ' (as before step 14).', ''];
+  const a = pl.away, n = a.commits + a.mail + a.journey;
+  if (!n && !pl.journeys) return [];
+  const zones = Object.keys(pl.zones).sort().map(z => z + ' (' + pl.zones[z] + ')').join(', ');
+  return [zh
+    ? '你身在何處：' + n + ' 項記錄不按 ' + pl.tz + ' 讀取，而按其來源本身所載時區：' + a.commits + ' 個 commits 按其 UTC offset、' + a.mail + ' 封已寄電郵按其 Date 標頭、' + a.journey + ' 項按你日曆上 ' + pl.journeys + ' 段行程（於一時區開始、另一時區結束之事件，如航班）。' +
+      (zones ? '所用時區：' + zones + '。' : '') + '其餘（無行程時之 chat 訊息及日曆事件、浮動時間、筆記）以 ' + pl.tz + ' 讀取。若想全部以 ' + pl.tz + ' 讀取：加 --one-tz。'
+    : 'Where you were: ' + n + ' record' + (n === 1 ? '' : 's') + ' read not in ' + pl.tz + ' but in the zone their own source carries: ' + a.commits + ' commits at their own UTC offset, ' + a.mail + ' sent mails at their Date header\'s offset, ' + a.journey + ' placed by ' + pl.journeys + ' journey' + (pl.journeys === 1 ? '' : 's') + ' on your calendar (an event that starts in one zone and ends in another, such as a flight).' +
+      (zones ? ' Zones used: ' + zones + '.' : '') + ' Everything else (chat messages and events with no journey before them, floating times, notes) is read in ' + pl.tz + '. To read all of it in ' + pl.tz + ': add --one-tz.', ''];
+}
 function problemZh(p) {
   if (p === 'could not be read') return '無法讀取';
   if (/before step 7/.test(p)) return '產生於解讀附帶數字之前（step 7 之前）';
@@ -1810,7 +1881,9 @@ const GUIDE = [
   '',
   'Options:',
   '  --me <who>          who you are: email, or your name / number in a chat export (repeatable). Required',
-  "  --tz <zone>         your timezone, e.g. Asia/Hong_Kong (default: this machine's)",
+  "  --tz <zone>         your timezone, e.g. Asia/Hong_Kong (default: this machine's); records that carry",
+  '                      their own zone (a commit, a sent mail, a calendar journey) are read in that zone',
+  '  --one-tz            read every record in --tz, ignoring the zones records carry (as before step 14)',
   '  --out <dir>         where the reading goes (default: ~/.openmirror/readings, file mode 600)',
   '  --answers <dir>     where your answers live (default: ~/.openmirror/answers)',
   '  --since <reading>   compare with this earlier reading (default: your newest one in the readings folder)',
@@ -1841,6 +1914,10 @@ const GUIDE = [
   'Your dates: a WhatsApp export whose dates are all like 03/04 is read day-first (03 = day) unless you',
   'say --date-order mdy (03 = month). A file whose own dates contradict --date-order stops the run.',
   '',
+  'Where you were: a commit is read at the clock it was made on (its own UTC offset), a sent mail at its',
+  'Date header, and an event of yours that starts in one zone and ends in another (a flight) moves your',
+  'later events and chat messages to its end zone. Nothing is looked up; the reading says what moved where.',
+  '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
 const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--out', '--tz', '--answers', '--since', '--care', '--lang', '--window', '--date-order'];
@@ -1865,7 +1942,7 @@ function main(argv) {
   if (argv[0] === 'answer') return answerMain(argv.slice(1));
   if (argv[0] === 'care') return careMain(argv.slice(1));
   const me = [], repos = [], cals = [], notes = [], chats = [];
-  let out = null, tz = null, adir = null, since = null, careFile = null, lang = 'en', days = WINDOW_DAYS, dateOrder = null;
+  let out = null, tz = null, adir = null, since = null, careFile = null, lang = 'en', days = WINDOW_DAYS, dateOrder = null, oneTz = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (VALUE_FLAGS.includes(a) && (i + 1 >= argv.length || argv[i + 1].startsWith('--'))) throw new Error(a + ' needs a value. Run `node mirror.js` with no arguments for the guide.');
@@ -1874,7 +1951,8 @@ function main(argv) {
     else if (a === '--notes') notes.push(argv[++i]);
     else if (a === '--chat') chats.push(argv[++i]);
     else if (a === '--out') out = argv[++i];
-    else if (a === '--tz') tz = argv[++i];
+    else if (a === '--tz') { tz = argv[++i]; if (!validTz(tz)) throw new Error('--tz must be a timezone this machine knows, e.g. Asia/Hong_Kong (got ' + tz + '). Nothing was read.'); }
+    else if (a === '--one-tz') oneTz = true;
     else if (a === '--answers') adir = argv[++i];
     else if (a === '--since') since = argv[++i];
     else if (a === '--care') careFile = argv[++i];
@@ -1900,7 +1978,10 @@ function main(argv) {
   }
   for (const d of notes) all.push(...readNotes(d, { tz })); // throws on a missing or empty folder
   for (const c of chats) all.push(...readChats(c, { tz, dateOrder })); // throws on a missing file, an empty folder, or a file that is not a chat export
-  const { own, othersDropped, eventsDropped, notesDropped, chatsDropped } = ownRecords(all, me, { care: care.list });
+  const gate = ownRecords(all, me, { care: care.list });
+  const { othersDropped, eventsDropped, notesDropped, chatsDropped } = gate;
+  // Where you were (step 14): after the gate, so only the owner's own records can place them.
+  const { own, places } = placeRecords(gate.own, tz || Intl.DateTimeFormat().resolvedOptions().timeZone, oneTz);
   if (chats.length) {
     // No silent breakage: chats named but no line is yours means --me does not match how the export names you.
     if (!own.some(r => r.source === 'chat')) throw new Error('none of the messages in the chat export(s) is yours: pass --me with your name exactly as the export shows it (or your phone number, Telegram user id, or the address your mail is sent from). Nothing was written.');
@@ -1914,7 +1995,7 @@ function main(argv) {
   if (prev && prev.problem) console.error('last reading ' + prev.file + ' ' + prev.problem + ': nothing compared');
   const ch = changeClaims(base, prev);
   const win = windowClaims(own, { tz, now: base.generated, care: care.list, days }); // step 9 / 12: the last N days vs the N before, inside this reading
-  const reading = learn(Object.assign({}, base, { claims: base.claims.concat(win.claims, ch.claims), compare: ch.compare, window: win.window }), loadAnswers(safeAnswersDir(adir)));
+  const reading = learn(Object.assign({}, base, { claims: base.claims.concat(win.claims, ch.claims), compare: ch.compare, window: win.window, places }), loadAnswers(safeAnswersDir(adir)));
   const bad = reading.claims.map(c => claimProblems(c, reading.claims)).filter(p => p.length);
   if (bad.length) throw new Error('reading broke its own rules: ' + JSON.stringify(bad));
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -1927,7 +2008,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }

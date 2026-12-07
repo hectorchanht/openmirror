@@ -869,8 +869,15 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Your whole calendar: monthly/.test(page) && /<li data-en="Your whole calendar: monthly[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 13');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Where you were: when you travel/.test(page) && /<li data-en="Where you were: when you travel[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 14');
+ok(/<li data-en="Your whole calendar: monthly[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Where you were: when you travel[^"]*Shipped[^"]*--one-tz/.test(page) && /Step 14 shipped: where you were/.test(status) && /own UTC offset/.test(status) && /Date header/.test(status) && /--one-tz/.test(status) &&
+  /第十四步已上線：你身在何處/.test(page) && /<li data-en="Where you were: commits, sent mail and calendar flights[^"]*--one-tz[^"]*" data-zh="你身在何處：/.test(page),
+  'ROADMAP, STATUS and run steps mark step 14 (where you were) shipped, in both languages: ' + status);
+const brief14 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+ok(/## Where you were \(step 14\)/.test(brief14) && /A commit carries its zone/.test(brief14) && /whoever set it up, not where you were/.test(brief14) && /\*\*journey\*\*/.test(brief14) && /-0000/.test(brief14) && /Never silent/.test(brief14) &&
+  /byte-for-byte/.test(brief14) && /14\. Where you were[^\n]*Shipped/.test(brief14) && /13\. Your whole calendar[^\n]*Shipped/.test(brief14) && /^15\. /m.test(brief14) && /Where you were \(step 14\) keeps no state/.test(brief14),
+  'BRIEF.md says where each zone comes from and why (a TZID is not where you were), what stays in --tz, that it is never silent, marks steps 13 and 14 shipped and names step 15');
 ok(/<li data-en="Your window and your dates: choose[^"]*Shipped[^"]*--date-order fails loudly/.test(page) && /Step 12 shipped: your window and your dates/.test(status) && /--window 7/.test(status) && /--date-order mdy/.test(status) && /contradict/.test(status) &&
   /第十二步已上線：你的時段與日期格式/.test(page), 'ROADMAP and STATUS mark step 12 (your window and your dates) shipped, in both languages: ' + status);
 ok(/<li data-en="Your window and your dates: add --window 7[^"]*--date-order mdy[^"]*" data-zh="你的時段與日期格式：/.test(page) && /Choose another length with --window \(7 to 365 days\)[^"]*at any length/.test(page),
@@ -1210,6 +1217,111 @@ ok(bads12.every(r => r.status !== 0) && /--window must be a whole number of days
   'CLI: a bad --window or --date-order, or a file contradicting --date-order, fails loudly and writes nothing: ' + bads12.map(r => r.stderr.trim().split('\n')[0]).join(' | '));
 ok(['--window <days>', '7 to 365', '--date-order', 'dmy', 'mdy', 'ymd', 'contradict'].every(w => M.GUIDE.includes(w)), 'first-run guide explains --window and --date-order');
 fs.rmSync(h12, { recursive: true, force: true });
+
+// --- step 14: where you were (each record read in the zone its own source carries, else --tz) ------------------
+// localParts reads a fixed offset exactly as the IANA zone with that offset does
+ok(['2026-11-03T22:30:00Z', '2026-11-07T16:59:00Z', '2026-12-31T23:30:00Z'].every(t => JSON.stringify(M.localParts(t, '+08:00')) === JSON.stringify(M.localParts(t, 'Asia/Hong_Kong')) &&
+  JSON.stringify(M.localParts(t, '-05:00')) === JSON.stringify(M.localParts(t, 'Etc/GMT+5'))), 'step 14: a fixed offset (+08:00) reads the same hour, day and weekday as its zone');
+ok(M.offsetAt(Date.parse('2026-07-01T12:00:00Z'), 'Europe/London') === 60 && M.offsetAt(0, '-03:30') === -210, 'step 14: offsetAt knows DST and fixed offsets');
+// git: commits made in London (+00:00) and in Hong Kong (+08:00), read with --tz Asia/Hong_Kong
+const tr14 = [];
+for (let d = 1; d <= 10; d++) tr14.push(rec('trip', 5000 + d, '2026-11-' + String(d).padStart(2, '0') + 'T10:00:00+00:00', ME, 'fix: away'));
+for (let d = 11; d <= 20; d++) tr14.push(rec('trip', 5000 + d, '2026-11-' + String(d).padStart(2, '0') + 'T10:00:00+08:00', ME, 'fix: home'));
+const g14 = M.ownRecords(tr14, [ME]).own;
+const p14 = M.placeRecords(g14, 'Asia/Hong_Kong');
+ok(p14.places.away.commits === 10 && p14.places.zones['+00:00'] === 10 && p14.own.every((r, i) => r.date === g14[i].date && r.sha === g14[i].sha) && p14.own[0].zone === '+00:00',
+  'step 14: a commit is read at its own UTC offset; dates and shas unchanged: ' + JSON.stringify(p14.places));
+const r14 = M.read(p14.own, { tz: 'Asia/Hong_Kong', now: '2026-11-21T00:00:00Z' }), r14old = M.read(g14, { tz: 'Asia/Hong_Kong', now: '2026-11-21T00:00:00Z' });
+const pk14 = r14.claims.find(c => c.id === 'peak'), pk14old = r14old.claims.find(c => c.id === 'peak');
+ok(pk14.n.share === 100 && /between 07:00 and 11:00 \(Asia\/Hong_Kong; 10 of 20 read in the zone you were in\)/.test(pk14.text) && /20 項中 10 項按你當時所在時區/.test(pk14.zh) && pk14old.n.share === 50,
+  'step 14: every commit at 10:00 where it was made reads as one 10:00 peak (100%), and the line says how many were read away: ' + pk14.text + ' | before: ' + pk14old.text);
+r14.claims.forEach(c => { const pr = M.claimProblems(c, r14.claims); ok(pr.length === 0, 'step 14 claim ' + c.id + ' valid: ' + pr.join('; ')); });
+ok(r14.claims.map(c => c.id).join() === r14old.claims.map(c => c.id).join() && M.claimKey(r14.claims.find(c => c.id === 'arc')) === M.claimKey(r14old.claims.find(c => c.id === 'arc')),
+  'step 14: the same claim ids, and a line whose records did not move keeps its claim key');
+// --one-tz: as before step 14
+const o14 = M.placeRecords(g14, 'Asia/Hong_Kong', true);
+ok(o14.places.oneTz && o14.own === g14 && M.read(o14.own, { tz: 'Asia/Hong_Kong', now: '2026-11-21T00:00:00Z' }).claims.find(c => c.id === 'peak').text === pk14old.text, 'step 14: --one-tz reads every record in --tz, exactly as before');
+// someone who never travelled: nothing moves, not even a word
+const home14 = M.placeRecords(M.ownRecords(recs, [ME]).own, 'Asia/Hong_Kong');
+const rh = M.read(home14.own, { tz: 'Asia/Hong_Kong', now: '2026-11-21T00:00:00Z' }), rhOld = M.read(M.ownRecords(recs, [ME]).own, { tz: 'Asia/Hong_Kong', now: '2026-11-21T00:00:00Z' });
+ok(home14.places.away.commits === 0 && JSON.stringify(rh.claims) === JSON.stringify(rhOld.claims) && M.render(Object.assign({}, rh, { places: home14.places }), {}) === M.render(rhOld, {}),
+  'step 14: commits made in --tz read exactly as before (same claims, keys, text, reading)');
+// a reading made before step 14 still compares with one after: same om:numbers shape, the move named
+const prev14 = M.readingNumbers(M.render(r14old, {}));
+const ch14 = M.changeClaims(r14, Object.assign({ file: 'old.md' }, prev14));
+ok(prev14.numbers.peak && M.readingNumbers(M.render(Object.assign({}, r14, { places: p14.places }), {})).numbers.peak.share === 100 && ch14.claims.some(c => c.id === 'moved-peak'),
+  'step 14: a reading from before step 14 compares; the peak moved because the old one read London commits in Hong Kong time: ' + ch14.claims.map(c => c.id).join());
+// calendar: a flight of mine (Hong Kong → London) places my later events and chat messages in London; the flight itself starts in Hong Kong
+const ics14 = ['BEGIN:VCALENDAR', 'VERSION:2.0',
+  'BEGIN:VEVENT', 'UID:flight-1', 'DTSTART;TZID=Asia/Hong_Kong:20261110T090000', 'DTEND;TZID=Europe/London:20261110T160000', 'SUMMARY:Flight to London', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:flight-x', 'DTSTART;TZID=Asia/Hong_Kong:20261101T090000', 'DTEND;TZID=America/New_York:20261101T120000', 'ORGANIZER:mailto:' + BOSS, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + STRANGER, 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:before-2', 'DTSTART:20261105T020000Z', 'DTEND:20261105T030000Z', 'ORGANIZER:mailto:' + ME, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + STRANGER, 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:after-3', 'DTSTART;TZID=Asia/Hong_Kong:20261112T170000', 'DTEND;TZID=Asia/Hong_Kong:20261112T180000', 'ORGANIZER:mailto:' + BOSS, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + ME, 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:float-4', 'DTSTART:20261113T090000', 'DTEND:20261113T100000', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:same-5', 'DTSTART;TZID=Asia/Hong_Kong:20261114T090000', 'DTEND;TZID=Asia/Shanghai:20261114T100000', 'END:VEVENT',
+  'END:VCALENDAR'].join('\r\n');
+const c14 = M.parseICS(ics14, 'trip.ics', { tz: 'Asia/Hong_Kong', now: '2026-12-01T00:00:00Z' });
+const byUid14 = u => c14.records.find(r => r.uid === u);
+ok(byUid14('flight-1').move && byUid14('flight-1').move.to === 'Europe/London' && !byUid14('after-3').move && byUid14('float-4').floating && !byUid14('same-5').move,
+  'step 14: an event starting in one zone and ending in another is a journey; a floating time is marked; two names for one offset are no journey');
+const gc14 = M.ownRecords(c14.records, [ME]);
+ok(!gc14.own.some(r => r.uid === 'flight-x') && gc14.own.find(r => r.uid === 'flight-1').move.to === 'Europe/London', 'step 14: a journey must pass the consent gate first: someone else\'s flight places no one');
+const chatOwn14 = [{ source: 'chat', chat: 'c~ab12', line: 3, date: '2026-11-11T08:00:00Z' }, { source: 'chat', chat: 'c~ab12', line: 1, date: '2026-11-09T08:00:00Z' }];
+const pc14 = M.placeRecords(gc14.own.concat(chatOwn14), 'Asia/Hong_Kong');
+const z14 = u => (pc14.own.find(r => r.uid === u) || {}).zone;
+ok(z14('flight-1') === 'Asia/Hong_Kong' && z14('before-2') === undefined && z14('after-3') === 'Europe/London' && z14('float-4') === undefined &&
+  pc14.own.find(r => r.line === 3).zone === 'Europe/London' && pc14.own.find(r => r.line === 1).zone === undefined && pc14.places.journeys === 1,
+  'step 14: after the flight lands, my events and chat messages are read in London; before it, and a floating time, stay in --tz: ' + JSON.stringify(pc14.places));
+ok(M.localParts(pc14.own.find(r => r.uid === 'after-3').date, z14('after-3')).hour === 9, 'step 14: a 17:00 Hong Kong meeting I joined from London reads as 09:00, where I was');
+// meetings and messages are read where you were too: four London afternoon meetings are one heavy day in London,
+// two days in Hong Kong (they straddle Hong Kong midnight); the line names the zone it was read in
+const ldn14 = [14, 15, 16, 17].map((h, i) => ({ source: 'calendar', cal: 'trip.ics', uid: 'ldn-' + i, date: '2026-11-20T' + h + ':00:00.000Z', end: '2026-11-20T' + h + ':30:00.000Z', mins: 30, others: 2, organised: false }));
+const flight14 = gc14.own.find(r => r.uid === 'flight-1');
+const pl14 = M.placeRecords([flight14].concat(ldn14), 'Asia/Hong_Kong');
+const rl14 = M.read(pl14.own, { tz: 'Asia/Hong_Kong', now: '2026-11-21T00:00:00Z' }), rl14old = M.read([flight14].concat(ldn14), { tz: 'Asia/Hong_Kong', now: '2026-11-21T00:00:00Z' });
+const mh14 = rl14.claims.find(c => c.id === 'meet-hours');
+ok(rl14.claims.some(c => c.id === 'heavy-days') && !rl14old.claims.some(c => c.id === 'heavy-days') && /\(Asia\/Hong_Kong; 4 of 4 read in the zone you were in\)/.test(mh14.text) && /4 項中 4 項按你當時所在時區/.test(mh14.zh),
+  'step 14: four London meetings are one heavy day where you were (two Hong Kong days in --tz), and meet-hours names the zone: ' + mh14.text);
+const msgs14 = [8, 9, 10, 11, 12, 13].map((d, i) => ({ source: 'chat', chat: 'c~ab12', chatId: 'abc', line: i + 1, date: '2026-11-' + (10 + d) + 'T18:30:00.000Z', turn: 'start', replyMins: null, care: false, words: 3 }));
+const pmsg14 = M.placeRecords([flight14].concat(msgs14), 'Asia/Hong_Kong');
+const mw14 = M.read(pmsg14.own.filter(r => r.source === 'chat'), { tz: 'Asia/Hong_Kong', now: '2026-11-25T00:00:00Z' }).claims.find(c => c.id === 'msg-when');
+const mw14old = M.read(msgs14, { tz: 'Asia/Hong_Kong', now: '2026-11-25T00:00:00Z' }).claims.find(c => c.id === 'msg-when');
+ok(mw14.n.late === 0 && mw14old.n.late === 100 && /\(Asia\/Hong_Kong; 6 of 6 read in the zone you were in\)/.test(mw14.text) && /6 項中 6 項按你當時所在時區/.test(mw14.zh),
+  'step 14: messages sent at 18:30 in London are not late-night messages (02:30 in Hong Kong would have been): ' + mw14.text);
+// sent mail: the Date header's own offset; -0000 ("unknown") is never used
+const mbox14 = ['From me@example.com Mon Nov 16 10:00:00 2026', 'From: Me <' + ME + '>', 'To: a@example.com', 'Date: Mon, 16 Nov 2026 10:00:00 +0900', 'Message-ID: <m1@x>', '', 'hi', '',
+  'From me@example.com Tue Nov 17 10:00:00 2026', 'From: Me <' + ME + '>', 'To: a@example.com', 'Date: Tue, 17 Nov 2026 10:00:00 -0000', 'Message-ID: <m2@x>', '', 'hi again', ''].join('\n');
+const mb14 = M.parseMbox(mbox14, 'sent.mbox');
+const mo14 = M.ownRecords([mb14], [ME]).own;
+ok(mb14.messages[0].zone === '+09:00' && mb14.messages[1].zone === null && mo14[0].zone === '+09:00' && mo14[1].zone === undefined,
+  'step 14: a sent mail carries its Date header offset through the gate; -0000 is not a zone');
+const pm14 = M.placeRecords(mo14, 'Asia/Hong_Kong');
+ok(pm14.places.away.mail === 1 && M.localParts(pm14.own[0].date, pm14.own[0].zone).hour === 10, 'step 14: a mail sent at 10:00 in Tokyo reads as 10:00');
+// the header says where you were, in both languages, and the page never shows it
+const rr14 = Object.assign({}, r14, { places: p14.places });
+ok(/^Where you were: 10 records read not in Asia\/Hong_Kong but in the zone their own source carries: 10 commits at their own UTC offset[^\n]*Zones used: \+00:00 \(10\)\.[^\n]*add --one-tz\.$/m.test(M.render(rr14, {})) &&
+  /^你身在何處：10 項記錄不按 Asia\/Hong_Kong 讀取[^\n]*所用時區：\+00:00 \(10\)。[^\n]*加 --one-tz。$/m.test(M.render(rr14, { lang: 'zh' })) &&
+  /^Where you were: --one-tz given/m.test(M.render(Object.assign({}, r14old, { places: o14.places }), {})), 'step 14: the reading header names what was read where, and --one-tz, in English and 繁中');
+ok(!/Where you were: \d|你身在何處：\d/.test(page), 'page carries no where-you-were lines from a reading');
+// CLI: a real repo with commits made in London, read with --tz Asia/Hong_Kong; --one-tz; a bad --tz fails before reading
+const h14 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-where-')), repo14 = path.join(h14, 'repo'), o14d = path.join(h14, 'out');
+fs.mkdirSync(repo14);
+const git14 = (args, env) => execFileSync('git', args, { cwd: repo14, stdio: 'ignore', env: Object.assign({}, process.env, { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, env || {}) });
+git14(['init', '-q']);
+for (let d = 1; d <= 6; d++) git14(['-c', 'user.email=' + ME, '-c', 'user.name=Me', 'commit', '-q', '--allow-empty', '-m', 'fix: ' + d],
+  { GIT_AUTHOR_DATE: '2026-11-0' + d + 'T10:00:00+00:00', GIT_COMMITTER_DATE: '2026-11-0' + d + 'T10:00:00+00:00' });
+const cli14 = args => require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'Asia/Hong_Kong', '--out', o14d, '--answers', path.join(h14, 'a'), repo14].concat(args),
+  { encoding: 'utf8', env: Object.assign({}, process.env, { HOME: h14, USERPROFILE: h14 }) });
+const newest14 = () => { const f = fs.readdirSync(o14d).filter(x => /-work\.md$/.test(x)).sort(M.readingOrder); return fs.readFileSync(path.join(o14d, f[f.length - 1]), 'utf8'); };
+const run14a = cli14([]);
+ok(run14a.status === 0 && /Where you were: 6 records read not in Asia\/Hong_Kong/.test(newest14()) && /between 07:00 and 11:00 \(Asia\/Hong_Kong; 6 of 6 read in the zone you were in\)/.test(newest14()),
+  'CLI: commits made in London read at 10:00 London time, and the reading says so: ' + run14a.stderr.trim());
+const run14b = cli14(['--one-tz', '--lang', 'zh']);
+ok(run14b.status === 0 && /你身在何處：已加 --one-tz/.test(newest14()) && /15:00 至 19:00（Asia\/Hong_Kong）/.test(newest14()) && !/按你當時所在時區/.test(newest14()), 'CLI: --one-tz reads them in --tz (18:00 Hong Kong), as before step 14');
+const n14 = fs.readdirSync(o14d).length, run14c = cli14(['--tz', 'Mars/Olympus']);
+ok(run14c.status !== 0 && /--tz must be a timezone this machine knows/.test(run14c.stderr) && fs.readdirSync(o14d).length === n14, 'CLI: an unknown --tz fails loudly and writes nothing');
+ok(['--one-tz', 'Where you were', 'UTC offset', 'flight'].every(w => M.GUIDE.includes(w)), 'first-run guide explains where you were and --one-tz');
+fs.rmSync(h14, { recursive: true, force: true });
 
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

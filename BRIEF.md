@@ -172,6 +172,16 @@ node mirror.js --window 7 --me <your email> --notes ~/notes ~/repos/project-a
 node mirror.js --date-order mdy --me "<your name>" --chat ~/Downloads/chats
 ```
 
+## Where you were (step 14)
+Until step 14 every record was read in one `--tz` (default: the machine's zone) for the whole history. Someone who travelled read a skewed `peak`, `late`, `weekend`, `meet-hours`, `msg-when`, and wrong day boundaries for `heavy-days` and `switching`. Decided 2026-12-07, from base facts: a record's zone can come only from what the record itself carries (no new permission, no lookup online, no guess).
+- **A commit carries its zone.** `git log %aI` writes the author's own UTC offset: the clock of the machine the commit was made on. Each commit is now read at that offset. Known limit: a commit made on a machine set to UTC (a dev container, a server) reads at UTC; the reading names it, and `--one-tz` turns it off.
+- **A sent mail carries its zone.** The `Date:` header ends in the sender's offset (`+0900`). `-0000` means "zone unknown" (RFC 5322 §3.3) and is never read as UTC.
+- **A calendar event's TZID is whoever set it up, not where you were** (an invitation from New York carries New York). So a single TZID places no one. The one calendar signal of where you were is a **journey**: an event of yours (it passed the consent gate) that starts in one named zone and ends in another with a different offset, as Google, Outlook and Apple write a flight. From its end you are read in its end zone until the next journey; the journey itself starts where you were. Someone else's flight places no one.
+- **What a journey moves:** your other calendar events and your chat messages (WhatsApp and Telegram carry no zone of their own: their times are converted with `--tz`, so the instant is right and a journey only changes the local hour and day). Commits and mail keep their own offset, which is direct evidence.
+- **What stays in `--tz`:** everything with no journey before it; a floating calendar time (no TZID, no Z: a wall clock wherever you were, kept as written); notes (dated by day only, so they stay on their day).
+- **Never silent.** A line whose records were read away from `--tz` says so (`(Asia/Hong_Kong; 10 of 20 read in the zone you were in)`), and the header counts records per source and each zone used. A reading where nothing moved is byte-for-byte what it was before step 14. `--one-tz` reads every record in `--tz`, as before; an unknown `--tz` now fails before anything is read.
+- **Unchanged:** claim ids, `om:numbers`, evidence, claim keys and answer markers; record dates are not rewritten (only a zone is added after the consent gate). A reading made before step 14 still compares: a traveller's `peak` or `late` may show as moved the first time; that is the old one-zone reading being corrected, not a change in you.
+
 ## Your whole calendar (step 13)
 Until step 13 only daily and weekly repeats expanded; any other rule counted once. A monthly 1:1, a quarterly review or a yearly offsite is time given each time it happened, so `meet-load`, `meet-hours`, `heavy-days`, `organised`, `focus-blocks` and `during` undercounted for anyone with such repeats. Decided 2026-12-07, from base facts:
 - **Which rule parts, from how calendars really export them.** Google writes `FREQ=MONTHLY;BYDAY=2TU` or `BYMONTHDAY=15`, and `FREQ=YEARLY` with nothing else; Outlook writes `BYDAY=TU;BYSETPOS=2`, `BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1` (last weekday) and `FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=15`; Apple writes `BYDAY=-1FR` and `BYMONTH=3;BYDAY=2TU`; all three add `INTERVAL`, `COUNT`, `UNTIL` and sometimes `WKST`. So these expand: MONTHLY with BYMONTHDAY (negative too), BYDAY (plain or with an ordinal), BYSETPOS and BYMONTH; YEARLY with BYMONTH, BYMONTHDAY (no BYMONTH: that day of every month), BYDAY within BYMONTH and BYSETPOS; DAILY / WEEKLY as before, now with WKST (it decides which weeks an `INTERVAL=2` counts) and BYMONTH / BYMONTHDAY as filters. Each costs a few lines and is checked against the RFC 5545 examples in `test.js`.
@@ -194,7 +204,7 @@ curl -fsSLO https://openmirror.dawnstudio.app/mirror.js
 curl -fsSLO https://openmirror.dawnstudio.app/mirror.js.sha256
 shasum -a 256 -c mirror.js.sha256        # Linux: sha256sum -c mirror.js.sha256
 node mirror.js                           # first run: prints the guide, reads nothing
-node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt|result.json|sent.mbox>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]
+node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt|result.json|sent.mbox>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [--one-tz] [<repo> ...]
 ```
 
 - **First run:** with no arguments (or `--help`) the mirror prints a short guide (sources, flags, where output goes, how to answer back) and reads nothing.
@@ -229,7 +239,9 @@ node mirror.js answer ~/.openmirror/readings/<date>-<time>-work.md
 10. Care in your own words: a list of care words you keep yourself (any language), so the love lines count what care sounds like when you write it, not a fixed English + 繁中 list. **Shipped 2026-12-07** (`~/.openmirror/care-words.txt` adds to the built-in list, never printed; a changed list is named by its fingerprint, never read as a move).
 11. Your reading in your own language: the reading written in 繁中 as well as English (`--lang zh`), so the owner reads themself in the language they think in; claim ids, numbers and evidence unchanged, so answers and comparisons carry across languages. **Shipped 2026-12-07** (a flag, not a config file; every claim carries both texts; a line without its 繁中 text fails the run).
 12. Your window and your dates: choose how long a window is (`--window`, not only 30 days), and say how a chat export with only ambiguous dates writes them (`--date-order`) instead of the mirror assuming day-first. **Shipped 2026-12-07** (a flag, not a stored default: window numbers are never stored or compared across readings; a file contradicting `--date-order` fails loudly).
-13. Your whole calendar: monthly and yearly repeating events (`FREQ=MONTHLY` / `YEARLY`, `BYMONTHDAY`, `BYSETPOS` …) expanded up to today like daily and weekly ones, instead of counted once.
+13. Your whole calendar: monthly and yearly repeating events (`FREQ=MONTHLY` / `YEARLY`, `BYMONTHDAY`, `BYSETPOS` …) expanded up to today like daily and weekly ones, instead of counted once. **Shipped 2026-12-07** (the rule parts Google, Outlook and Apple write; anything else counts once and is named).
+14. Where you were: when you travel, each record read in the timezone you were in, not one `--tz` for the whole history. **Shipped 2026-12-07** (a commit at its own offset, a sent mail at its Date header, a calendar journey moves events and chats; never looked up, always named; `--one-tz` for the old reading).
+15. More of your own words, from more apps: Signal and Apple Messages (iMessage) exports through the same messages consent rule.
 
 ## Dawn platform sync
 - Shared layer: Dawn page design language and the shared Dawn Analytics module (anonymous pageviews only; nothing from a reading is ever sent).
@@ -242,4 +254,5 @@ node mirror.js answer ~/.openmirror/readings/<date>-<time>-work.md
 - Language (step 11) keeps no state: a flag per run; both texts come from the same numbers in the same claim, so nothing is copied between languages.
 - Window length and date order (step 12) keep no state either: flags per run. The window's numbers are never stored, and each reading names its own window length.
 - Your whole calendar (step 13) keeps no state: repeats are expanded from the owner's own export each run; nothing new is stored.
+- Where you were (step 14) keeps no state: each zone comes from the record itself (commit offset, mail Date header, calendar journey) each run; no place is stored, sent or looked up.
 - Answers (step 3) have one owner too: `~/.openmirror/answers/answers.json` on the owner's machine; each reading reads it, nothing copies it.
