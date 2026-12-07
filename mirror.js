@@ -17,17 +17,27 @@
  * cancelled and future events are not behaviour: they are dropped and only counted.
  * Other people's emails never leave the gate; a kept event carries only a head-count.
  *
- * No dependencies. `node mirror.js --me <email> [--me <email>] [--ics <file.ics> ...] [<repo> ...]`
+ * Owner feedback (step 3): each rendered line carries `[ ] true · [ ] not-me` boxes. Tick, then
+ * `node mirror.js answer <reading file>` stores the answers in ~/.openmirror/answers (mode 600,
+ * refused inside git trees, never sent). The next reading shows which lines were judged, holds back
+ * (lists last, with the reason) any claim kind marked not-me twice, and raises the wording of
+ * interpretations marked true. Every adjustment is printed on the line it changes.
+ *
+ * No dependencies. `node mirror.js --me <email> [--me <email>] [--ics <file.ics> ...] [--answers <dir>] [<repo> ...]`
+ *                  `node mirror.js answer <reading file> [--answers <dir>]`
  */
 'use strict';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 
 const KINDS = ['observation', 'interpretation'];
 const FACETS = ['rhythm', 'focus', 'arc', 'blind-spot', 'time'];
 const SEP = '\x1f';
+const ANSWERS = ['true', 'not-me'];
+const HOLD_AFTER = 2; // a claim kind marked not-me this many times (and more often than true) is held back
 
 // ---- record source: git -------------------------------------------------------
 function gitLog(repo) {
@@ -430,15 +440,32 @@ function render(reading, meta) {
     'Private. This file exists only on your machine. Sources: ' + src.join(' and ') + '.',
     'Timezone: ' + reading.tz + '. Generated ' + reading.generated + '.', '',
     'Every line cites the records it rests on (commit id, or calendar event uid, with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
+  const fb = reading.feedback;
+  lines.push('Answer back: under any line tick `[x] true` or `[x] not-me` (leave both blank to skip), then run `node mirror.js answer <this file>`. Answers stay on this machine in ~/.openmirror/answers; they are never sent anywhere.');
+  lines.push(fb && fb.stored ? 'Your earlier answers: ' + fb.stored + ' stored; ' + fb.judged + ' line' + (fb.judged === 1 ? '' : 's') + ' here already judged; ' +
+    fb.held + ' held back (listed last, with the reason); ' + fb.confirmed + ' interpretation' + (fb.confirmed === 1 ? '' : 's') + ' confirmed.' : 'No answers stored yet.', '');
+  const line = c => {
+    const out = ['- **' + (c.kind === 'interpretation' ? 'Interpretation' : 'Observation') + ':** ' + (c.confirmed ? '**You confirmed this kind of reading before.** ' : '') + c.text +
+      (c.restsOn ? ' _(rests on: ' + c.restsOn.join(', ') + ')_' : ''),
+      '  - evidence: ' + c.evidence.map(e => (e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; ')];
+    if (c.adjust) out.push('  - mirror: ' + c.adjust);
+    if (c.judged) out.push('  - you answered ' + c.judged.answer + ' on ' + c.judged.date + ' (same line, same evidence)');
+    const box = a => '[' + (c.judged && c.judged.answer === a ? 'x' : ' ') + '] ' + a;
+    out.push('  - your answer: ' + box('true') + ' · ' + box('not-me') + ' <!-- om:claim ' +
+      JSON.stringify({ key: c.key || claimKey(c), id: c.id, facet: c.facet, kind: c.kind }) + ' -->');
+    return out;
+  };
   for (const f of FACETS) {
-    const cs = reading.claims.filter(c => c.facet === f);
+    const cs = reading.claims.filter(c => c.facet === f && !c.held);
     if (!cs.length) continue;
     lines.push('## ' + f, '');
-    for (const c of cs) {
-      lines.push('- **' + (c.kind === 'interpretation' ? 'Interpretation' : 'Observation') + ':** ' + c.text +
-        (c.restsOn ? ' _(rests on: ' + c.restsOn.join(', ') + ')_' : ''));
-      lines.push('  - evidence: ' + c.evidence.map(e => (e.uid ? 'cal:' + e.cal + '#' + e.uid : e.repo + '@' + e.sha) + ' ' + e.date.slice(0, 10)).join('; '));
-    }
+    cs.forEach(c => lines.push(...line(c)));
+    lines.push('');
+  }
+  const held = reading.claims.filter(c => c.held);
+  if (held.length) {
+    lines.push('## held back', '', held.length + ' line' + (held.length === 1 ? '' : 's') + ' of a kind you have marked not-me before. Shown last, not hidden: answer `true` to bring a kind back.', '');
+    held.forEach(c => lines.push(...line(c)));
     lines.push('');
   }
   return lines.join('\n');
@@ -454,20 +481,118 @@ function insideGitTree(p) {
     d = up;
   }
 }
-function safeOutDir(dir) {
+function safeOutDir(dir, what) {
   const d = path.resolve(dir || path.join(os.homedir(), '.openmirror', 'readings'));
-  if (insideGitTree(d)) throw new Error('refusing to write a private reading inside a git repo: ' + d);
+  if (insideGitTree(d)) throw new Error('refusing to write ' + (what || 'a private reading') + ' inside a git repo: ' + d);
   return d;
+}
+function safeAnswersDir(dir) { return safeOutDir(dir || path.join(os.homedir(), '.openmirror', 'answers'), 'private answers'); }
+
+// ---- owner feedback (step 3) ----------------------------------------------------
+// The owner answers each line of a reading: true, not-me, or skip. Answers live only in
+// ~/.openmirror/answers/answers.json (mode 600, refused inside git trees, never sent anywhere).
+// Stable identity of one claim: its id + facet + the exact evidence it cites.
+function claimKey(c) {
+  const ev = c.evidence.map(e => e.uid ? 'cal:' + e.cal + '#' + e.uid + '@' + e.date : e.repo + '@' + e.sha).sort().join(',');
+  return crypto.createHash('sha256').update(c.id + '|' + c.facet + '|' + ev).digest('hex').slice(0, 16);
+}
+function answersFile(dir) { return path.join(dir, 'answers.json'); }
+function loadAnswers(dir) {
+  const f = answersFile(dir);
+  if (!fs.existsSync(f)) return [];
+  let list;
+  try { list = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { throw new Error('answers file unreadable, not using it: ' + f + ' (' + e.message + ')'); }
+  if (!Array.isArray(list) || list.some(a => !a || typeof a.key !== 'string' || typeof a.id !== 'string' || ANSWERS.indexOf(a.answer) === -1 || isNaN(Date.parse(a.date))))
+    throw new Error('answers file malformed, not using it: ' + f);
+  return list;
+}
+function saveAnswers(dir, list) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const f = answersFile(dir), tmp = f + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(list, null, 1) + '\n', { mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, f);
+  return f;
+}
+// Read the ticked boxes of a rendered reading. Both boxes ticked on one line is an error, never a guess.
+function parseAnswers(md) {
+  const out = [], conflicts = [];
+  let skipped = 0;
+  for (const line of String(md).split('\n')) {
+    const m = /<!-- om:claim (\{[^\n]*?\}) -->/.exec(line);
+    if (!m) continue;
+    const meta = JSON.parse(m[1]);
+    const t = /\[[xX]\] true/.test(line), n = /\[[xX]\] not-me/.test(line);
+    if (t && n) conflicts.push(meta.id);
+    else if (t || n) out.push({ key: meta.key, id: meta.id, facet: meta.facet, kind: meta.kind, answer: t ? 'true' : 'not-me' });
+    else skipped++;
+  }
+  if (conflicts.length) throw new Error('both true and not-me ticked on: ' + conflicts.join(', ') + ' (pick one per line); nothing stored');
+  return { answers: out, skipped };
+}
+// Merge new answers into the store; the same answer keeps its first date, a changed one gets today's.
+function mergeAnswers(store, answers, now) {
+  const day = (now ? new Date(now) : new Date()).toISOString().slice(0, 10);
+  const by = new Map(store.map(a => [a.key, a]));
+  let added = 0, changed = 0, unchanged = 0;
+  for (const a of answers) {
+    const old = by.get(a.key);
+    if (!old) { by.set(a.key, Object.assign({ date: day }, a)); added++; }
+    else if (old.answer !== a.answer) { by.set(a.key, Object.assign({}, a, { date: day })); changed++; }
+    else unchanged++;
+  }
+  return { store: Array.from(by.values()), added, changed, unchanged };
+}
+function listDates(as) { const d = as.map(a => a.date).sort(); return d.length > 1 ? d.slice(0, -1).join(', ') + ' and ' + d[d.length - 1] : d[0]; }
+// The mirror learns the person. Every adjustment is written on the claim it changes: no silent filtering.
+function learn(reading, answers) {
+  answers = answers || [];
+  const byKey = new Map(answers.map(a => [a.key, a]));
+  const fb = { stored: answers.length, judged: 0, held: 0, confirmed: 0 };
+  const claims = reading.claims.map(c0 => {
+    const c = Object.assign({}, c0, { key: claimKey(c0) });
+    const j = byKey.get(c.key);
+    if (j) { c.judged = { answer: j.answer, date: j.date }; fb.judged++; }
+    const kin = answers.filter(a => a.id === c.id);
+    const notMe = kin.filter(a => a.answer === 'not-me'), yes = kin.filter(a => a.answer === 'true');
+    if (notMe.length >= HOLD_AFTER && notMe.length > yes.length) {
+      c.held = true; fb.held++;
+      c.adjust = 'held back because you marked this kind of line (' + c.id + ') not-me on ' + listDates(notMe) + '.';
+    } else if (c.kind === 'interpretation' && yes.length && yes.length >= notMe.length) {
+      c.confirmed = true; fb.confirmed++;
+      c.adjust = 'confidence raised because you marked this interpretation (' + c.id + ') true on ' + listDates(yes) + '.';
+    }
+    return c;
+  });
+  return Object.assign({}, reading, { claims, feedback: fb });
+}
+
+// `node mirror.js answer <reading.md> [--answers <dir>]`: store the ticked boxes, locally only.
+function answerMain(argv) {
+  let file = null, adir = null;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--answers') adir = argv[++i];
+    else file = argv[i];
+  }
+  if (!file) throw new Error('usage: node mirror.js answer <reading file> [--answers <dir>]');
+  const dir = safeAnswersDir(adir);
+  const { answers, skipped } = parseAnswers(fs.readFileSync(file, 'utf8'));
+  const m = mergeAnswers(loadAnswers(dir), answers);
+  const f = saveAnswers(dir, m.store);
+  console.log('answers stored (private): ' + m.added + ' new, ' + m.changed + ' changed, ' + m.unchanged + ' unchanged, ' + skipped + ' skipped → ' + f);
+  return f;
 }
 
 function main(argv) {
+  if (argv[0] === 'answer') return answerMain(argv.slice(1));
   const me = [], repos = [], cals = [];
-  let out = null, tz = null;
+  let out = null, tz = null, adir = null;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--me') me.push(argv[++i]);
     else if (argv[i] === '--ics') cals.push(argv[++i]);
     else if (argv[i] === '--out') out = argv[++i];
     else if (argv[i] === '--tz') tz = argv[++i];
+    else if (argv[i] === '--answers') adir = argv[++i];
     else repos.push(argv[i]);
   }
   if (!repos.length && !cals.length) throw new Error('usage: node mirror.js --me <email> [--ics <calendar.ics> ...] [<repo> ...]');
@@ -480,7 +605,7 @@ function main(argv) {
     if (stats.unexpanded) console.error(f + ': ' + stats.unexpanded + ' repeating event(s) with a rule other than daily/weekly counted once');
   }
   const { own, othersDropped, eventsDropped } = ownRecords(all, me);
-  const reading = read(own, { tz });
+  const reading = learn(read(own, { tz }), loadAnswers(safeAnswersDir(adir)));
   const bad = reading.claims.map(c => claimProblems(c, reading.claims)).filter(p => p.length);
   if (bad.length) throw new Error('reading broke its own rules: ' + JSON.stringify(bad));
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -490,7 +615,8 @@ function main(argv) {
   return file;
 }
 
-module.exports = { ownRecords, read, claimProblems, render, safeOutDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent, KINDS, FACETS };
+module.exports = { ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+  claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
 }

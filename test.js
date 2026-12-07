@@ -154,6 +154,62 @@ const mmd = M.render(mr, { othersDropped: merged.othersDropped, eventsDropped: m
 ok(/## time/.test(mmd) && /cal:work\.ics#standup-1 \d{4}-\d\d-\d\d/.test(mmd) && /5 events you did not organise or accept were dropped/.test(mmd), 'rendered reading cites events and states the calendar consent gate');
 ok(/commits by other people were dropped/.test(mmd), 'rendered reading still states the git consent gate');
 
+// --- owner feedback (step 3): answers keyed on stable claim identity, learning shown ------
+const fresh = M.learn(mr, []);
+ok(fresh.claims.every(c => /^[0-9a-f]{16}$/.test(c.key)) && new Set(fresh.claims.map(c => c.key)).size === fresh.claims.length, 'every claim gets a distinct stable key');
+ok(M.learn(M.read(merged.own, { tz: 'Asia/Hong_Kong', now: NOW }), []).claims.map(c => c.key).join() === fresh.claims.map(c => c.key).join(), 'same records → same claim keys (stable identity across readings)');
+const lateC = fresh.claims.find(c => c.id === 'late');
+ok(M.claimKey(lateC) !== M.claimKey(Object.assign({}, lateC, { evidence: lateC.evidence.slice(1) })), 'key changes when the cited evidence changes');
+ok(M.claimKey(lateC) !== M.claimKey(Object.assign({}, lateC, { facet: 'focus' })), 'key changes when the facet changes');
+const fmd = M.render(fresh, {});
+ok((fmd.match(/your answer: \[ \] true · \[ \] not-me <!-- om:claim /g) || []).length === fresh.claims.length && /No answers stored yet/.test(fmd), 'every rendered line carries blank answer boxes');
+ok(M.parseAnswers(fmd).answers.length === 0 && M.parseAnswers(fmd).skipped === fresh.claims.length, 'untouched boxes = skip (nothing stored)');
+// owner ticks: late → not-me, i-late → true
+const tick = (md, id, a) => md.split('\n').map(l => l.includes('"id":"' + id + '"') ? l.replace('[ ] ' + a, '[x] ' + a) : l).join('\n');
+const ticked = tick(tick(fmd, 'late', 'not-me'), 'i-late', 'true');
+const pa = M.parseAnswers(ticked);
+ok(pa.answers.length === 2 && pa.answers.find(a => a.id === 'late').answer === 'not-me' && pa.answers.find(a => a.key === fresh.claims.find(c => c.id === 'i-late').key).answer === 'true', 'ticked boxes parse to answers keyed on the claim');
+ok(throws(() => M.parseAnswers(tick(tick(fmd, 'late', 'not-me'), 'late', 'true'))), 'both boxes ticked on one line → refused loudly, nothing stored');
+let store = M.mergeAnswers([], pa.answers, '2026-12-01T09:00:00Z');
+ok(store.added === 2 && store.store.every(a => a.date === '2026-12-01'), 'answers stored with the day they were given');
+ok(M.mergeAnswers(store.store, pa.answers, '2026-12-09T00:00:00Z').store.every(a => a.date === '2026-12-01'), 're-importing the same answers keeps their first date');
+// next reading: the same lines are known as judged; one not-me alone does not hold anything back
+const r2 = M.learn(mr, store.store);
+ok(r2.claims.find(c => c.id === 'late').judged.answer === 'not-me' && !r2.claims.find(c => c.id === 'late').held, 'a later reading knows the line was judged; one not-me is not yet a pattern');
+const r2md = M.render(r2, {});
+ok(/you answered not-me on 2026-12-01/.test(r2md) && /\[x\] not-me <!-- om:claim \{"key":"[0-9a-f]+","id":"late"/.test(r2md), 'judged line shows the earlier answer, box pre-ticked');
+ok(r2.claims.find(c => c.id === 'i-late').confirmed && /\*\*You confirmed this kind of reading before\.\*\* /.test(r2md) && /confidence raised because you marked this interpretation \(i-late\) true on 2026-12-01/.test(r2md), 'interpretation marked true raises its wording, and says why');
+// a second not-me on the same kind (different evidence, later reading) → held back, visibly
+const other = { key: 'ffffffffffffffff', id: 'late', facet: 'rhythm', kind: 'observation', answer: 'not-me', date: '2026-12-05' };
+const r3 = M.learn(mr, store.store.concat([other]));
+const r3md = M.render(r3, {});
+const lateLine = r3md.split('\n').findIndex(l => /% of your commits \(\d+\) are made between 00:00 and 05:00/.test(l));
+const heldAt = r3md.indexOf('## held back');
+ok(r3.claims.find(c => c.id === 'late').held && heldAt > -1 && r3md.split('\n').findIndex(l => l === '## held back') < lateLine, 'kind marked not-me twice is demoted to the held-back section (shown last)');
+ok(/held back because you marked this kind of line \(late\) not-me on 2026-12-01 and 2026-12-05\./.test(r3md) && /1 held back/.test(r3md), 'demotion is visible: the reason and dates are on the line, and counted in the header');
+ok(r3md.split('\n').filter(l => /^- /.test(l)).length === r3.claims.length, 'no silent filtering: every claim still rendered, held ones included');
+ok(r3.claims.every(c => M.claimProblems(c, r3.claims).length === 0), 'claims stay valid after learning (evidence, labels, restsOn)');
+const back = M.learn(mr, store.store.concat([other], [0, 1, 2].map(i => ({ key: 'e' + i + 'eeeeeeeeeeeeee', id: 'late', facet: 'rhythm', kind: 'observation', answer: 'true', date: '2026-12-06' }))));
+ok(!back.claims.find(c => c.id === 'late').held, 'answering true again brings a kind back');
+ok(!M.learn(mr, [other, Object.assign({}, other, { key: 'eeee', id: 'peak' })]).claims.some(c => c.held), 'one not-me per kind never holds back');
+// consent gate unchanged by answers: answers cannot add records, claims or other people
+const injected = M.learn(mr, [{ key: 'x', id: 'stranger@example.com', facet: 'time', kind: 'observation', answer: 'true', date: '2026-12-01' }]);
+ok(injected.claims.length === mr.claims.length && !JSON.stringify(injected).match(/stranger/i), 'answers never add claims or people to a reading');
+ok(throws(() => M.ownRecords(merged.own, [])), 'consent gate unchanged: still refuses without a named owner');
+// answers stay private: local-only code path, never in a git tree, owner-only file
+const src = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+ok(!/require\(['"](https?|net|tls|dgram|http2)['"]\)|\bfetch\(|XMLHttpRequest|WebSocket/.test(src), 'mirror.js has no network code: answers and readings are never sent anywhere');
+ok(throws(() => M.safeAnswersDir(path.join(__dirname, 'answers'))), 'refuses to keep answers inside this repo');
+ok(/\.openmirror\/answers$/.test(M.safeAnswersDir()), 'default answers home is ~/.openmirror/answers');
+const atmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-ans-'));
+const adir = path.join(atmp, 'answers');
+M.saveAnswers(adir, store.store);
+ok((fs.statSync(path.join(adir, 'answers.json')).mode & 0o077) === 0 && (fs.statSync(adir).mode & 0o077) === 0, 'answers file and folder readable by the owner only');
+ok(M.loadAnswers(adir).length === 2 && M.loadAnswers(path.join(atmp, 'none')).length === 0, 'answers load back; no store → no answers');
+fs.writeFileSync(path.join(adir, 'answers.json'), '{broken');
+ok(throws(() => M.loadAnswers(adir)), 'a corrupt answers file fails loudly (never silently ignored)');
+fs.rmSync(atmp, { recursive: true, force: true });
+
 // --- privacy: reading never lands in a repo ------------------------------------
 ok(throws(() => M.safeOutDir(path.join(__dirname, 'readings'))), 'refuses to write a reading inside this repo');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'om-'));
@@ -189,6 +245,22 @@ ok(/## time/.test(body2) && /cal:work\.ics#/.test(body2) && !/stranger|boss|SECR
 ok((fs.statSync(path.join(outDir2, f2[0])).mode & 0o077) === 0, 'merged reading file is owner-only');
 ok(throws(() => execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--out', outDir2, '--ics', path.join(tmp, 'missing.ics')], { stdio: 'pipe' })), 'CLI fails loudly on an unreadable calendar file (no silent empty source)');
 ok(throws(() => execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--out', outDir2, '--ics', icsFile], { stdio: 'pipe' })), 'CLI with only --ics and no --me refuses (consent gate)');
+// end-to-end answer loop: reading → tick → `answer` → next reading shows the answer
+const ansDir = path.join(tmp, 'answers');
+const readCli = o => { execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'Asia/Hong_Kong', '--out', o, '--answers', ansDir, '--ics', icsFile, repo], { stdio: 'pipe' }); return fs.readFileSync(path.join(o, fs.readdirSync(o)[0]), 'utf8'); };
+const first = readCli(path.join(tmp, 'r1'));
+const firstFile = path.join(tmp, 'r1', fs.readdirSync(path.join(tmp, 'r1'))[0]);
+const firstIds = (first.match(/"id":"([^"]+)"/g) || []).map(s => s.slice(6, -1));
+const tickId = firstIds[0];
+fs.writeFileSync(firstFile, tick(first, tickId, 'not-me'));
+const ansOut = execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), 'answer', firstFile, '--answers', ansDir], { encoding: 'utf8' });
+ok(/1 new/.test(ansOut) && (fs.statSync(path.join(ansDir, 'answers.json')).mode & 0o077) === 0, 'CLI `answer` stores the ticked line, owner-only: ' + ansOut.trim());
+const second = readCli(path.join(tmp, 'r2'));
+ok(/you answered not-me on \d{4}-\d\d-\d\d/.test(second) && /Your earlier answers: 1 stored; 1 line here already judged/.test(second), 'CLI: the next reading knows which line was already judged');
+let ansRefused = false;
+try { execFileSync(process.execPath, [path.join(__dirname, 'mirror.js'), 'answer', firstFile, '--answers', path.join(repo, 'a')], { stdio: 'pipe' }); }
+catch (e) { ansRefused = /refusing/.test(String(e.stderr)); }
+ok(ansRefused && !fs.existsSync(path.join(repo, 'a')), 'CLI `answer` refuses to store answers inside a git repo');
 fs.rmSync(tmp, { recursive: true, force: true });
 
 // --- repo hygiene: no reading is tracked ---------------------------------------
@@ -209,6 +281,9 @@ ok(!/OpenMirror reading — how you work/.test(page) && !/\b[a-z0-9-]+@[0-9a-f]{
 ok(!/cal:[^\s"#<]+#\S/.test(page) && !/BEGIN:VEVENT|ATTENDEE[;:]/.test(page), 'page carries no calendar citations or calendar data');
 ok(/calendar/i.test(status), 'STATUS names the calendar source: ' + status);
 ok(/<li data-en="Second source[^"]*Shipped/.test(page), 'ROADMAP marks step 2 (calendar) shipped');
+ok(/<li data-en="Your answer back[^"]*Shipped/.test(page) && /answer/i.test(status) && /Step 3 shipped/.test(status), 'ROADMAP and STATUS mark step 3 (owner feedback) shipped: ' + status);
+ok(/<li data-en="Answer: [^"]*not-me[^"]*" data-zh="回應：/.test(page), 'page method explains the answer step');
+ok(!/om:claim|answers\.json"?\s*[:{[]/.test(page) && !/you answered (true|not-me) on/.test(page), 'page carries no answers or answer markers');
 ok(/property="og:image" content="https:\/\/openmirror\.dawnstudio\.app\/og\.png"/.test(page) && fs.existsSync(path.join(__dirname, 'og.png')), 'media card present');
 ok(/searchParams\.get\('lang'\)==='zh'|get\('lang'\)==='zh'/.test(page), 'language is URL state (?lang=zh)');
 const enCount = (page.match(/data-en="/g) || []).length, zhCount = (page.match(/data-zh="/g) || []).length;
@@ -216,6 +291,7 @@ ok(enCount === zhCount, 'every EN string has a 繁中 twin (' + enCount + '/' + 
 ok(!/[们这说时对发经过问题视频默认数据库]/.test(page), 'no Simplified characters on the page');
 const brief = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
 ok(/Iron rules/.test(brief) && /Roadmap/.test(brief), 'BRIEF.md has rules and roadmap');
+ok(/Owner feedback \(step 3\)/.test(brief) && /answers\.json/.test(brief) && /held back/.test(brief), 'BRIEF.md states the owner-feedback rules');
 ok(/Calendar consent rule/.test(brief) && /ACCEPTED/.test(brief), 'BRIEF.md states the calendar consent rule');
 
 console.log(passed + ' passed, ' + failed + ' failed');
