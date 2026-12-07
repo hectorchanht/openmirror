@@ -791,13 +791,17 @@ ok(/<li data-en="Second source[^"]*Shipped/.test(page), 'ROADMAP marks step 2 (c
 ok(/<li data-en="Your answer back[^"]*Shipped/.test(page), 'ROADMAP marks step 3 (owner feedback) shipped');
 ok(/<li data-en="Journals and notes[^"]*Shipped/.test(page), 'ROADMAP marks step 4 (notes: learn, love) shipped');
 ok(/<li data-en="Open to everyone[^"]*Shipped/.test(page) && /Open to everyone/.test(status) && /notes/i.test(status), 'ROADMAP and STATUS mark step 5 (open to everyone) shipped: ' + status);
-ok(/<li data-en="Fourth source: the messages you sent[^"]*Shipped/.test(page) && /Step [6-9] shipped/.test(status) && /messages you sent/.test(status), 'ROADMAP and STATUS mark step 6 (messages you sent) shipped: ' + status);
-ok(/<li data-en="Change over time[^"]*Shipped/.test(page) && /Step [7-9] shipped/.test(status) && /what moved and what held/.test(status), 'ROADMAP and STATUS mark step 7 (change over time) shipped: ' + status);
-ok(/<li data-en="More of your own words[^"]*Telegram[^"]*Shipped/.test(page) && /Step [89] shipped/.test(status) && /Telegram/.test(status) && /sent mail/.test(status) && /上午\/下午/.test(status),
+ok(/<li data-en="Fourth source: the messages you sent[^"]*Shipped/.test(page) && /Step ([6-9]|10) shipped/.test(status) && /messages you sent/.test(status), 'ROADMAP and STATUS mark step 6 (messages you sent) shipped: ' + status);
+ok(/<li data-en="Change over time[^"]*Shipped/.test(page) && /Step ([7-9]|10) shipped/.test(status) && /what moved and what held/.test(status), 'ROADMAP and STATUS mark step 7 (change over time) shipped: ' + status);
+ok(/<li data-en="More of your own words[^"]*Telegram[^"]*Shipped/.test(page) && /Step ([89]|10) shipped/.test(status) && /Telegram/.test(status) && /sent mail/.test(status) && /上午\/下午/.test(status),
   'ROADMAP and STATUS mark step 8 (more of your own words: Telegram, sent mail, 上午/下午) shipped: ' + status);
-ok(/<li data-en="What moved over a window[^"]*Shipped/.test(page) && /Step 9 shipped: what moved over a window/.test(status) && /last 30 days with the 30 before/.test(status) && /every run is kept/.test(status),
+ok(/<li data-en="What moved over a window[^"]*Shipped/.test(page) && /[Ss]tep 9 shipped: what moved over a window/.test(status) && /last 30 days with the 30 before/.test(status) && /every run is kept/.test(status),
   'ROADMAP and STATUS mark step 9 (what moved over a window; every run kept) shipped: ' + status);
-ok(/Next: care in your own words/.test(status) && /<li data-en="Care in your own words[^"]*"/.test(page) && !/<li data-en="Care in your own words[^"]*Shipped/.test(page), 'STATUS and ROADMAP name the next step (care in your own words), not yet shipped');
+ok(/<li data-en="Care in your own words[^"]*Shipped/.test(page) && /Step 10 shipped: care in your own words/.test(status) && /care-words\.txt/.test(status),
+  'ROADMAP and STATUS mark step 10 (care in your own words) shipped: ' + status);
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Care in your own words/.test(page) && /<li data-en="Care in your own words[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 10');
+ok(/<li data-en="Care: [^"]*care-words\.txt[^"]*never printed[^"]*" data-zh="關懷：/.test(page) && !/zqx|錫晒你/.test(page), 'page method states the care list rule (yours, local, never printed)');
 ok(/<li data-en="Window: each reading also compares your last 30 days with the 30 days before[^"]*5 or more[^"]*" data-zh="時段：/.test(page) && /\(date\)-\(time\)-work\.md/.test(page) && !/\(date\)-work\.md/.test(page) && /Every run is kept as its own file/.test(page),
   'page method states the window (30 days vs the 30 before, 5+ records) and the per-run file name');
 ok(!/## over 30 days|Moved over 30 days|Held over 30 days/.test(page), 'page carries no window lines');
@@ -823,6 +827,8 @@ ok(/## Over a window \(step 9\)/.test(brief) && /Whole history against whole his
   /counts as \*\*zero\*\*/.test(brief) && /Two readings on one day are both kept/.test(brief) && /9\. Your reading over a window[^\n]*Shipped/.test(brief) && /^10\. /m.test(brief),
   'BRIEF.md says why a window (and why beside the reading-to-reading comparison), its rules, the per-run files, marks step 9 shipped and names step 10');
 ok(/Iron rules/.test(brief) && /Roadmap/.test(brief), 'BRIEF.md has rules and roadmap');
+ok(/## Care in your own words \(step 10\)/.test(brief) && /Adds to the built-in list/.test(brief) && /fingerprint/.test(brief) && /never a fake move|not a fake move|never reported as a move/.test(brief) &&
+  /10\. Care in your own words[^\n]*Shipped/.test(brief) && /^11\. /m.test(brief), 'BRIEF.md says how the care list is kept and why (adds, not replaces), how a changed list is handled, marks step 10 shipped and names step 11');
 ok(/Owner feedback \(step 3\)/.test(brief) && /answers\.json/.test(brief) && /held back/.test(brief), 'BRIEF.md states the owner-feedback rules');
 ok(/Calendar consent rule/.test(brief) && /ACCEPTED/.test(brief), 'BRIEF.md states the calendar consent rule');
 ok(/Notes consent rule/.test(brief) && /opaque id/.test(brief) && /--notes/.test(brief), 'BRIEF.md states the notes consent rule');
@@ -867,6 +873,103 @@ const noSrc = cliErr(['--me', ME]);
 ok(noSrc !== null && /name at least one source/.test(noSrc) && noSrc.includes('--notes <folder>'), '--me with no source fails with the guide, never an empty reading');
 ok(/needs a value/.test(cliErr(['--me']) || '') && /needs a value/.test(cliErr(['--notes', '--me', ME]) || ''), 'a flag missing its value fails loudly (never swallows the next flag)');
 ok(/unknown option --bogus/.test(cliErr(['--me', ME, '--bogus', 'x']) || ''), 'an unknown option fails loudly (never read as a repo path)');
+
+// --- step 10: care in your own words (a care list the owner keeps) ------------------------------------------------
+// No silent change for anyone without a list: the built-in list counts exactly what the step 4–9 regex counted.
+const OLD_CARE = /\b(lov(?:e|ed|es|ing)|miss(?:ed|es|ing)?|grateful|thank(?:s|ful|ed)?|proud|worr(?:y|ied|ies)|cherish(?:ed)?|hug(?:s|ged)?|tender)\b|愛|想念|掛念|感謝|感恩|擔心|心疼|珍惜|驕傲/i;
+const corpus10 = ['I love you', 'Loved it', 'lovely day', 'missing you', 'Mississippi', 'thanks!', 'thankfully', 'proudly', 'worried sick', 'hugs x', 'tenderness',
+  '我愛你', '好掛念你', '感謝', 'nothing here', 'MISS YOU', 'un_love_d', '2love', 'hug2', 'GRATEFUL.', 'cherished-day', '心疼佢', 'a thank-you', 'over-worry'];
+const diff10 = corpus10.filter(t => M.CARE_DEFAULT.test(t) !== OLD_CARE.test(t));
+ok(!diff10.length && corpus10.filter(t => OLD_CARE.test(t)).length >= 12, 'the built-in care list counts exactly what the old fixed list counted' + (diff10.length ? ' (differs on: ' + diff10.join(' | ') + ')' : ''));
+const spec10 = M.parseCareList(['# my words', '錫晒你', '大好き', '❤️', 'bb', 'sweet*', '-miss*', '', 'take care', '  Mo Gok  '].join('\n'));
+const list10 = M.careList(spec10, '/home/x/.openmirror/care-words.txt');
+ok(list10.test('好錫晒你呀') && list10.test('今日も大好きだよ') && list10.test('晚安❤') && list10.test('晚安❤️') && list10.test('ok bb') && list10.test('Sweetie pie') && list10.test('please take care') && list10.test('MO GOK lah'),
+  'your own list: 粵語, Japanese, emoji (with or without the variation selector), a pet name, a prefix and a phrase all count');
+ok(!list10.test('bbq tonight') && !list10.test('missed the bus') && !list10.test('I miss the bus') && list10.test('love you'),
+  'your own list: a short word matches whole words only (bb ≠ bbq); -miss* takes miss and its forms out; the rest of the built-in list stays');
+ok(!M.CARE_DEFAULT.test('好錫晒你呀') && !M.CARE_DEFAULT.test('晚安❤️'), 'the built-in list alone misses those words (why step 10 exists)');
+const only10 = M.careList(M.parseCareList('!only\n錫'), '/x/c.txt');
+ok(only10.test('錫你') && !only10.test('I love you') && only10.words.length === 1, '!only uses your words alone, without the built-in list');
+ok(throws(() => M.careList(M.parseCareList('!only\n# nothing'), '/x/c.txt')) && throws(() => M.parseCareList('!everything')) && throws(() => M.parseCareList('-')) && throws(() => M.parseCareList('x'.repeat(65))),
+  'a list with no word, an unknown directive, an empty word or an over-long line fails loudly, never guessed');
+ok(M.careList(M.parseCareList('bb\n錫'), '/a').fp === M.careList(M.parseCareList('錫\n\nBB\n'), '/b').fp && list10.fp !== M.CARE_DEFAULT.fp && /^[0-9a-f]{12}$/.test(list10.fp),
+  'fingerprint: the same words give the same fingerprint (order, case, blank lines aside); a different list another');
+ok(/your own list \(\/home\/x\/\.openmirror\/care-words\.txt\): 7 words of yours added to the built-in list, 4 built-in words taken out/.test(list10.desc) && /^the built-in list \(English \+ 繁中, 32 words\)$/.test(M.CARE_DEFAULT.desc),
+  'a list describes itself in counts, never words: ' + list10.desc);
+// The gate counts care with the owner's list, in notes and in messages.
+const notes10 = M.parseNotes(['## 2026-11-03', '好錫晒你 @amy', '## 2026-11-04', 'plain day', '## 2026-11-05', '"錫晒你" said @amy'].join('\n'), 'j.md', { tz: 'UTC' });
+const g10b = M.ownRecords(notes10, [ME]).own, g10o = M.ownRecords(notes10, [ME], { care: list10 }).own;
+ok(g10b.filter(r => r.care.length).length === 0 && g10o.filter(r => r.care.length).length === 1 && g10o[0].care[0] === 2,
+  'notes gate: care is counted with your list (and still never inside someone else\'s quoted words)');
+const chat10 = M.parseChat(['01/11/2026, 09:00 - Amy: 錫晒你', '01/11/2026, 09:05 - ' + OWNER + ': 錫晒你 bb', '01/11/2026, 09:06 - ' + OWNER + ': ok'].join('\n'), 'WhatsApp Chat with Amy.txt', { tz: 'UTC' });
+const c10b = M.ownRecords([chat10], [OWNER]).own, c10o = M.ownRecords([chat10], [OWNER], { care: list10 }).own;
+ok(c10b.every(r => !r.care) && c10o.filter(r => r.care).length === 1 && c10o.length === 2, 'messages gate: care in your own messages is counted with your list; others\' messages still never count');
+// The list never appears in a reading, nor in om:numbers: only its description (counts) and fingerprint.
+const secretList = M.careList(M.parseCareList('zqxdarling\nzqx寶貝'), '/x/care-words.txt');
+const ns10 = []; for (let d = 1; d <= 6; d++) ns10.push(...M.parseNotes('## 2026-11-0' + d + '\n' + (d % 2 ? 'zqxdarling all day #home' : 'zqx寶貝 #home'), 'j' + d + '.md', { tz: 'UTC' }));
+const r10 = M.read(M.ownRecords(ns10, [ME], { care: secretList }).own, { tz: 'UTC', now: '2026-12-06T00:00:00Z', care: secretList });
+const md10 = M.render(M.learn(Object.assign({}, r10, { compare: M.changeClaims(r10, null).compare }), []), {});
+const num10 = /<!-- om:numbers (\{[^\n]*\}) -->/.exec(md10)[1];
+ok(r10.claims.find(c => c.id === 'care').n.share === 100 && !/zqx/i.test(md10), 'a reading counts care with your list and never prints one of its words');
+ok(JSON.parse(num10).care === secretList.fp && !/zqx|darling|寶貝/.test(num10) && M.readingNumbers(md10).care === secretList.fp, 'om:numbers carries the list\'s fingerprint only, and reads it back');
+ok(/Words of care: your own list \(\/x\/care-words\.txt\): 2 words of yours added to the built-in list\. The words themselves are never printed/.test(md10) && /from your own list of care words/.test(md10),
+  'the reading states which list it used (and that its words are never printed)');
+const mdB10 = M.render(M.learn(M.read(M.ownRecords(ns10, [ME]).own, { tz: 'UTC', now: '2026-12-06T00:00:00Z' }), []), {});
+ok(/Words of care: the built-in list \(English \+ 繁中, 32 words\)[^\n]*`node mirror\.js care`/.test(mdB10), 'with no list of yours, the reading says it used the built-in list and how to add your own');
+const badNum10 = o => md10.replace(num10, JSON.stringify(o));
+ok(throws(() => M.readingNumbers(badNum10(Object.assign(JSON.parse(num10), { care: 'zqxdarling' })))) && throws(() => M.readingNumbers(badNum10(Object.assign(JSON.parse(num10), { words: 1 })))),
+  'a numbers line whose care field is not a 12-hex fingerprint, or with an unknown field, is refused (words could hide there)');
+ok(M.readingNumbers(md10.replace(/,"care":"[0-9a-f]{12}"/, '')).care === M.CARE_DEFAULT.fp, 'a reading from before step 10 counted care with the built-in list, and is read so');
+// what moved: a changed list is named and its care kinds are not compared (no fake move); the same list compares as before.
+const prevOf = (care, share) => ({ file: '/x/2026-11-01-000000-work.md', generated: '2026-11-01T00:00:00.000Z', numbers: { care: { share }, people: { people: 1 } }, care });
+const chSameList = M.changeClaims(r10, prevOf(secretList.fp, 10)), chNewList = M.changeClaims(r10, prevOf(M.CARE_DEFAULT.fp, 10));
+ok(chSameList.claims.some(c => c.id === 'moved-care') && !chSameList.compare.careChanged, 'same list in both readings: care compares as before (10% → 100% moved)');
+ok(!chNewList.claims.some(c => c.of === 'care') && chNewList.compare.careChanged && chNewList.compare.careChanged.kinds.join() === 'care',
+  'changed list: care is not compared (no fake move)');
+const mdCh10 = M.render(M.learn(Object.assign({}, r10, { claims: r10.claims.concat(chNewList.claims), compare: chNewList.compare }), []), {});
+ok(/Your list of care words changed since your last reading \(that one used the built-in list; this one uses your own list [^\n]*?\), so the numbers behind care count different words in the two readings and are not compared: a move there would be the list, not you\./.test(mdCh10) && !/zqx/.test(mdCh10),
+  '"what moved" says the care list changed and why care is not compared');
+// over 30 days: both windows use the one list of this run, and the section says so.
+const own10w = [];
+for (let d = 1; d <= 58; d += 3) own10w.push(...M.ownRecords(M.parseNotes('## x\n' + (d < 30 ? 'zqxdarling' : 'plain') + ' #home', 'w' + d + '-' + new Date(Date.parse('2026-12-06T00:00:00Z') - d * 864e5).toISOString().slice(0, 10) + '.md', { tz: 'UTC' }), [ME], { care: secretList }).own);
+const w10 = M.windowClaims(own10w, { tz: 'UTC', now: '2026-12-06T00:00:00Z', care: secretList });
+const rw10 = Object.assign({}, r10, { claims: r10.claims.concat(w10.claims), window: w10.window });
+const mdW10 = M.render(M.learn(rw10, []), {});
+ok(w10.claims.some(c => c.id === 'win-moved-care') && /Both windows count care with the same list \(your own list[^\n]*\), so a move in care here is a move in what you wrote, not in the list\./.test(mdW10) && !/zqx/.test(mdW10),
+  '"over 30 days" counts both windows with the same list and says so');
+// CLI: the default list in ~/.openmirror, `node mirror.js care`, --care, refusals, a changed list across runs.
+const h10 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-care-')), env10 = Object.assign({}, process.env, { HOME: h10, USERPROFILE: h10 });
+const n10 = path.join(h10, 'notes'); fs.mkdirSync(n10);
+for (let d = 1; d <= 6; d++) fs.writeFileSync(path.join(n10, '2026-11-0' + d + '.md'), (d % 2 ? '好錫晒你 #home' : d === 2 ? 'thanks, plain day #home' : 'plain day #home') + '\n');
+const cli10 = (args) => require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js')].concat(args), { encoding: 'utf8', env: env10 });
+const o10 = path.join(h10, 'out'), base10 = ['--me', ME, '--tz', 'UTC', '--out', o10, '--notes', n10];
+const run10a = cli10(base10);
+ok(run10a.status === 0 && /care words: built-in/.test(run10a.stdout), 'CLI: with no care list, the built-in list is used and said: ' + run10a.stdout.trim() + run10a.stderr);
+const init10 = cli10(['care']), cf10 = path.join(h10, '.openmirror', 'care-words.txt');
+ok(init10.status === 0 && fs.existsSync(cf10) && (fs.statSync(cf10).mode & 0o777) === 0o600 && fs.readFileSync(cf10, 'utf8') === M.CARE_TEMPLATE, '`node mirror.js care` writes a starter list, mode 600');
+fs.appendFileSync(cf10, '錫晒你\n');
+ok(cli10(['care']).status === 0 && /錫晒你/.test(fs.readFileSync(cf10, 'utf8')), '`node mirror.js care` never overwrites your list');
+const run10b = cli10(base10);
+const f10 = fs.readdirSync(o10).filter(f => /-work\.md$/.test(f)).sort(M.readingOrder), body10 = fs.readFileSync(path.join(o10, f10[f10.length - 1]), 'utf8');
+ok(run10b.status === 0 && /care words: yours/.test(run10b.stdout) && /your care list changed since \S+: care not compared/.test(run10b.stderr), 'CLI: ~/.openmirror/care-words.txt is picked up; a changed list is said on stderr: ' + run10b.stderr.trim());
+ok(/Your list of care words changed since your last reading/.test(body10) && !/(Moved|Held) since[^\n]*, care \(love\)/.test(body10) && /\b4 of 6 entries carry words of care \(from your own list/.test(body10) && !/錫晒你/.test(body10),
+  'end-to-end: the new list counts your words, the reading says the list changed, never reports it as a move, and never prints the word');
+const run10c = cli10(base10);
+const f10c = fs.readdirSync(o10).filter(f => /-work\.md$/.test(f)).sort(M.readingOrder), body10c = fs.readFileSync(path.join(o10, f10c[f10c.length - 1]), 'utf8');
+ok(run10c.status === 0 && /Held since[^\n]*, care \(love\)/.test(body10c) && !/list of care words changed/.test(body10c), 'end-to-end: the same list next time compares care again (held)');
+fs.chmodSync(cf10, 0o644);
+ok(/can be read by other users of this machine: chmod 600/.test(cli10(base10).stderr), 'a care list readable by others is said on stderr');
+const before10 = fs.readdirSync(o10).length;
+const miss10 = cli10(base10.concat(['--care', path.join(h10, 'nope.txt')]));
+ok(miss10.status !== 0 && /--care: no such file/.test(miss10.stderr) && fs.readdirSync(o10).length === before10, '--care naming a missing file fails loudly and writes nothing');
+const gitCare = path.join(h10, 'repo'); fs.mkdirSync(path.join(gitCare, '.git'), { recursive: true }); fs.writeFileSync(path.join(gitCare, 'care.txt'), 'x\n');
+const inGit10 = cli10(base10.concat(['--care', path.join(gitCare, 'care.txt')]));
+ok(inGit10.status !== 0 && /refusing to read a care list inside a git repo/.test(inGit10.stderr) && fs.readdirSync(o10).length === before10, '--care inside a git repo is refused, nothing written');
+ok(/refusing to write a care list inside a git repo/.test(cli10(['care', '--care', path.join(gitCare, 'new.txt')]).stderr) && !fs.existsSync(path.join(gitCare, 'new.txt')), '`node mirror.js care` refuses to write inside a git repo');
+const noMe10 = cli10(['--care', path.join(h10, 'nope.txt'), '--notes', n10]);
+ok(noMe10.status !== 0 && /consent gate/.test(noMe10.stderr) && !/no such file/.test(noMe10.stderr), 'consent gate first: without --me even the care list is not opened');
+ok(['--care <file>', 'node mirror.js care', 'never leave this machine'].every(w => M.GUIDE.includes(w)), 'first-run guide explains words of care, --care and `node mirror.js care`');
+fs.rmSync(h10, { recursive: true, force: true });
 
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

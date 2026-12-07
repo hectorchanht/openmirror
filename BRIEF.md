@@ -16,7 +16,7 @@ One person at a time: the owner of the records. There is no audience for a readi
 5. **The public page shows form and method, never a reading.** `test.js` fails if the page or any tracked file carries reading output.
 
 ## The reading (v5)
-Seven facets, then `## over 30 days` (step 9, below) and `## what moved` (step 7, below): **rhythm** (when you work, your timezone), **focus** (breadth, days spread across 3+ projects), **arc** (how the span rises or falls; feature vs fix), **blind spot** (projects started then left quiet 14+ days), **time** (from the calendar: meeting hours a week, when meetings start, days with 4+ meetings, organised vs accepted, solo blocks of 90+ min; cross-source: commits made while one of your meetings ran). **learn** (from notes: your #topics, which you came back to on 3+ days over 2+ weeks, questions asked vs answered) and **love** (from notes: how many people you write about, never who; entries carrying words of care; how that changes half against half; which of your topics share a line with care; and from the messages you sent: when you write, how fast you answer, whom you start conversations with vs only answer, care in your own messages, half against half). Interpretations fire only past stated thresholds (15+ meeting h/week; 30%+ crowded days with no solo block; 10%+ commits during meetings; 2+ returned topics and 30%+ of topics; 5+ questions under 30% answered; 4+ care entries with the second half under half the first; one person in 50%+ of 5+ entries about people; median answer time doubled half against half, 30+ min and 5+ answers in each half; you only ever answered in 50%+ of 3+ chats) and are phrased as questions ("Worth asking …").
+Seven facets, then `## over 30 days` (step 9, below) and `## what moved` (step 7, below): **rhythm** (when you work, your timezone), **focus** (breadth, days spread across 3+ projects), **arc** (how the span rises or falls; feature vs fix), **blind spot** (projects started then left quiet 14+ days), **time** (from the calendar: meeting hours a week, when meetings start, days with 4+ meetings, organised vs accepted, solo blocks of 90+ min; cross-source: commits made while one of your meetings ran). **learn** (from notes: your #topics, which you came back to on 3+ days over 2+ weeks, questions asked vs answered) and **love** (from notes: how many people you write about, never who; entries carrying words of care (the built-in list, or your own: step 10); how that changes half against half; which of your topics share a line with care; and from the messages you sent: when you write, how fast you answer, whom you start conversations with vs only answer, care in your own messages, half against half). Interpretations fire only past stated thresholds (15+ meeting h/week; 30%+ crowded days with no solo block; 10%+ commits during meetings; 2+ returned topics and 30%+ of topics; 5+ questions under 30% answered; 4+ care entries with the second half under half the first; one person in 50%+ of 5+ entries about people; median answer time doubled half against half, 30+ min and 5+ answers in each half; you only ever answered in 50%+ of 3+ chats) and are phrased as questions ("Worth asking …").
 
 ## First source: git history
 Why first: it is the founder's own Dawn record, already on disk, timestamped, attributable to one author, and needs no new permission. Run:
@@ -124,6 +124,23 @@ Rules (`test.js` fails if any breaks):
 
 **Two readings on one day are both kept.** A reading is written as `<date>-<HHMMSS>-work.md` (UTC), with `-2`, `-3` … if a run lands in the same second, and never over an earlier file (exclusive create). Before step 9 the second run of a day replaced the first, losing it and any ticks not yet stored with `answer`. The next reading compares with the newest: files sort by date, then time, then run number; an older version's `<date>-work.md` sorts before any timed file of its day.
 
+## Care in your own words (step 10)
+The love lines count entries and messages carrying words of care. Until step 10 that was a fixed English + 繁中 list inside `mirror.js`; a person writes care in their own words (粵語 colloquial, Japanese, pet names, emoji), so the owner may now keep their own list. Decided 2026-12-07, from base facts:
+- **A file the owner keeps, not only a flag.** A list of care words is a standing fact about the person, not about one run: typing it into every command is a cost paid each time and an easy way to compare two readings made with different lists by accident. So the list lives in `~/.openmirror/care-words.txt` (next to readings and answers, the same private folder), read on every run if present; `--care <file>` names another. `node mirror.js care` writes a commented starter there, mode 600, and never overwrites one.
+- **Adds to the built-in list; it does not replace it.** Most people's care still includes "thanks" or 愛, and an owner who adds three pet names should not lose the rest by surprise. Taking out is explicit and narrow: `-word` takes one built-in word out, `-word*` every built-in word starting with it (`-miss*` if you mostly miss buses); `!only` uses your words alone. One word or short phrase per line; `word*` also matches longer words; `#` starts a comment.
+- **Words match the way the script is written.** Scripts written without spaces (Han, kana, Hangul, Thai …) and emoji match anywhere in a line (`錫晒你`, `大好き`, `❤️`, with or without the emoji variation selector); other words match whole words only (`bb` is not `bbq`). Case is ignored. The built-in list counts exactly what the old fixed list counted (`test.js` checks it against the old pattern), so a person without a list sees no change.
+- **The list is the owner's own words: it never leaves the machine and never appears in a reading.** A care list inside a git working tree is refused (so it is never committed by accident), and the mirror says on stderr if other users of the machine can read it. A reading prints counts only: which list (the built-in one, or "your own list (path): N words of yours added to the built-in list, K built-in words taken out"), never a word.
+- **A changed list is never reported as a move, nor as a change in you.** Each reading stores the list's **fingerprint** (12 hex of the sorted list) in `om:numbers`, beside the numbers, never the words (`readingNumbers()` refuses any `care` value that is not 12 hex, and any unknown field). A reading from before step 10 counted with the built-in list and is read so. When the fingerprint differs from the last reading's, `## what moved` does not compare `care` / `msg-care`, names them and says why ("a move there would be the list, not you"); everything else compares as before. `## over 30 days` reads both windows with the one list of this run, and says so: a move there is a move in what you wrote.
+- A fingerprint of a one-word list could be confirmed by someone who guesses the word and already holds the reading file; the reading file is mode 600 on the owner's machine, so that reader already holds the owner's records. Accepted, stated here.
+
+Run:
+
+```
+node mirror.js care                     # writes ~/.openmirror/care-words.txt (mode 600) with how-to comments
+echo '錫晒你' >> ~/.openmirror/care-words.txt
+node mirror.js --me <your email> --notes ~/notes [--care <another list>]
+```
+
 ## Open to everyone (step 5)
 Decided 2026-12-07: **one downloadable file with a published SHA-256**, not an npm package. Base facts:
 - The page already serves `mirror.js` (static Pages deploy from `main`), and `mirror.js` has no dependencies, so the file *is* the program: nothing to install.
@@ -137,7 +154,7 @@ curl -fsSLO https://openmirror.dawnstudio.app/mirror.js
 curl -fsSLO https://openmirror.dawnstudio.app/mirror.js.sha256
 shasum -a 256 -c mirror.js.sha256        # Linux: sha256sum -c mirror.js.sha256
 node mirror.js                           # first run: prints the guide, reads nothing
-node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt|result.json|sent.mbox>] [--since <reading>] [<repo> ...]
+node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt|result.json|sent.mbox>] [--since <reading>] [--care <file>] [<repo> ...]
 ```
 
 - **First run:** with no arguments (or `--help`) the mirror prints a short guide (sources, flags, where output goes, how to answer back) and reads nothing.
@@ -169,7 +186,8 @@ node mirror.js answer ~/.openmirror/readings/<date>-<time>-work.md
 7. Change over time: each reading compared with your last one (kept on your machine), saying what moved and what held. **Shipped 2026-12-07** (numbers behind each kind of line, compared against stated thresholds).
 8. More of your own words: a Telegram desktop export (JSON) and your sent mail (mbox), plus chat exports with 上午/下午 times. Same messages consent rule. **Shipped 2026-12-07** (one gate, the same `msg-*` claims; mail answer times from the thread).
 9. Your reading over a window: what moved in the last 30 days against the 30 before, not only whole history against whole history; two readings on one day kept apart. **Shipped 2026-12-07** (the same numbers on two equal windows inside one reading; every run kept as its own file).
-10. Care in your own words: a list of care words you keep yourself (any language), so the love lines count what care sounds like when you write it, not a fixed English + 繁中 list.
+10. Care in your own words: a list of care words you keep yourself (any language), so the love lines count what care sounds like when you write it, not a fixed English + 繁中 list. **Shipped 2026-12-07** (`~/.openmirror/care-words.txt` adds to the built-in list, never printed; a changed list is named by its fingerprint, never read as a move).
+11. Your reading in your own language: the reading written in 繁中 as well as English (`--lang zh`), so the owner reads themself in the language they think in; claim ids, numbers and evidence unchanged, so answers and comparisons carry across languages.
 
 ## Dawn platform sync
 - Shared layer: Dawn page design language and the shared Dawn Analytics module (anonymous pageviews only; nothing from a reading is ever sent).
@@ -178,4 +196,5 @@ node mirror.js answer ~/.openmirror/readings/<date>-<time>-work.md
 - Rebuildable: no dependencies, one file (`mirror.js`), rules in `test.js`. Anyone runs it from the page with one download and a checksum (step 5); no Dawn account or server is involved.
 - Over a window (step 9) keeps no copy at all: both windows are computed from the records of each run, and `om:numbers` is unchanged.
 - Change over time (step 7) keeps no second copy: each reading carries its own numbers, and the next reading reads the last one where it already lies.
+- The care list (step 10) has one owner: `~/.openmirror/care-words.txt` on the owner's machine; readings keep only its fingerprint, never a copy of its words.
 - Answers (step 3) have one owner too: `~/.openmirror/answers/answers.json` on the owner's machine; each reading reads it, nothing copies it.

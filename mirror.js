@@ -56,12 +56,17 @@
  * is compared only when each window holds 5+ of its source's records; the rest are named. Readings are written as
  * `<date>-<HHMMSS>-work.md` (UTC), never over an earlier one; the newest is the one the next reading compares with.
  *
+ * Care in your own words (step 10): the love lines count words of care from a list the owner may keep in
+ * ~/.openmirror/care-words.txt (or `--care <file>`; `node mirror.js care` writes a starter, mode 600), added to the
+ * built-in EN + 繁中 list (`-word` takes one out, `!only` uses yours alone). Refused inside a git tree; its words never
+ * appear in a reading or in om:numbers (only a 12-hex fingerprint), so a changed list is named, never read as a move.
+ *
  * Open to everyone (step 5): one file, no dependencies, no install, no network code. Download it with its
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|folder> ...] [--answers <dir>] [--since <reading>] [<repo> ...]`
- *                  `node mirror.js answer <reading file> [--answers <dir>]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [<repo> ...]`
+ *                  `node mirror.js answer <reading file> [--answers <dir>]`   `node mirror.js care [--care <file>]`
  */
 'use strict';
 const fs = require('fs');
@@ -296,7 +301,90 @@ function readNotes(dir, opts) {
 // blocks, "…" / “…” / 「…」 spans, mail headers), email addresses, and every @name: a person is
 // kept as an opaque id, never a name. Tags (#topic) are the owner's own labels and pass, unless a
 // tag is also someone's @name. No sentence of the note leaves the gate.
-const CARE = /\b(lov(?:e|ed|es|ing)|miss(?:ed|es|ing)?|grateful|thank(?:s|ful|ed)?|proud|worr(?:y|ied|ies)|cherish(?:ed)?|hug(?:s|ged)?|tender)\b|愛|想念|掛念|感謝|感恩|擔心|心疼|珍惜|驕傲/i;
+// ---- words of care (step 10): the owner's own list ----------------------------------------------------------
+// Care sounds different in each person's mouth (粵語 colloquial, Japanese, pet names, emoji), so the owner may keep
+// their own list in ~/.openmirror/care-words.txt (or name one with --care <file>): one word or phrase per line,
+// added to the built-in list; `-word` takes a built-in word out (`-miss*` takes miss, missed … out); `!only`
+// uses your words alone; `word*` also matches longer words that start with it; `#` starts a comment.
+// The list stays on the owner's machine: refused inside a git tree, never printed in a reading, never in om:numbers.
+// A reading names which list it used and stores only its fingerprint, so a change of list is never reported as a
+// change in you.
+const CARE_BUILTIN = ['love', 'loved', 'loves', 'loving', 'miss', 'missed', 'misses', 'missing', 'grateful', 'thank', 'thanks', 'thankful', 'thanked',
+  'proud', 'worry', 'worried', 'worries', 'cherish', 'cherished', 'hug', 'hugs', 'hugged', 'tender',
+  '愛', '想念', '掛念', '感謝', '感恩', '擔心', '心疼', '珍惜', '驕傲'];
+const CARE_MAX = 2000, CARE_WORD_MAX = 64;
+function careNorm(s) { return String(s).normalize('NFC').replace(/[︎️]/g, '').toLowerCase(); }
+// Scripts written without spaces between words (and emoji) match anywhere; other words match whole words only.
+function careSubstring(w) { return /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(w) || !/[\p{L}\p{N}]/u.test(w); }
+function careMatcher(words) {
+  const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const sub = [], whole = [];
+  words.forEach(w0 => {
+    const pre = /\*$/.test(w0), w = careNorm(w0.replace(/\*$/, ''));
+    if (!w) return;
+    if (careSubstring(w)) sub.push(esc(w));
+    else whole.push(esc(w) + (pre ? '[\\p{L}\\p{N}_\\p{M}]*' : ''));
+  });
+  const alts = [];
+  if (whole.length) alts.push('(?<![\\p{L}\\p{N}_\\p{M}])(?:' + whole.join('|') + ')(?![\\p{L}\\p{N}_\\p{M}])');
+  if (sub.length) alts.push('(?:' + sub.join('|') + ')');
+  if (!alts.length) return () => false;
+  const re = new RegExp(alts.join('|'), 'iu');
+  return t => re.test(careNorm(t));
+}
+// Parses a care list file. Throws on anything it cannot read as a word, never guesses.
+function parseCareList(text) {
+  const add = [], remove = [];
+  let only = false;
+  String(text).replace(/^﻿/, '').split(/\r?\n/).forEach((raw, i) => {
+    const l = raw.trim();
+    if (!l || /^#/.test(l)) return;
+    if (/^!/.test(l)) { if (l.toLowerCase() === '!only') { only = true; return; } throw new Error('care list line ' + (i + 1) + ': unknown directive (only "!only" is known)'); }
+    const neg = /^-/.test(l), w = careNorm(neg ? l.slice(1).trim() : l).replace(/\s+/g, ' ');
+    if (!w || w === '*') throw new Error('care list line ' + (i + 1) + ': empty word');
+    if (w.length > CARE_WORD_MAX) throw new Error('care list line ' + (i + 1) + ': longer than ' + CARE_WORD_MAX + ' characters (one word or short phrase per line)');
+    (neg ? remove : add).push(w);
+  });
+  return { add, remove, only };
+}
+// The list a run reads with. file = null → the built-in list. Fingerprint: 12 hex of the effective list, never the words.
+function careList(spec, file) {
+  spec = spec || { add: [], remove: [], only: false };
+  const base = CARE_BUILTIN.map(careNorm);
+  const gone = w => spec.remove.some(x => /\*$/.test(x) ? w.startsWith(x.slice(0, -1)) : w === x); // -miss* takes out miss, missed, misses, missing
+  const builtin = spec.only ? [] : base.filter(w => !gone(w));
+  const removed = spec.only ? 0 : base.length - builtin.length;
+  const words = Array.from(new Set(builtin.concat(spec.add))).sort();
+  if (!words.length) throw new Error('care list' + (file ? ' ' + file : '') + ' leaves no word of care: add a word, or drop "!only"');
+  if (words.length > CARE_MAX) throw new Error('care list has more than ' + CARE_MAX + ' words');
+  const own = Array.from(new Set(spec.add)).filter(w => base.indexOf(w) === -1).length;
+  const desc = !file ? 'the built-in list (English + 繁中, ' + CARE_BUILTIN.length + ' words)' :
+    spec.only ? 'your own list only (' + words.length + ' word' + (words.length === 1 ? '' : 's') + ', from ' + file + ')' :
+    'your own list (' + file + '): ' + own + ' word' + (own === 1 ? '' : 's') + ' of yours added to the built-in list' + (removed ? ', ' + removed + ' built-in word' + (removed === 1 ? '' : 's') + ' taken out' : '');
+  return { words, test: careMatcher(words), fp: careFingerprint(words), builtin: !file, desc };
+}
+function careFingerprint(words) { return crypto.createHash('sha256').update('care|' + words.join('\n')).digest('hex').slice(0, 12); }
+const CARE_DEFAULT = careList(null, null);
+const CARE_FILE = () => path.join(os.homedir(), '.openmirror', 'care-words.txt');
+// Loads the owner's list: --care <file> (must exist), else ~/.openmirror/care-words.txt if present, else built-in.
+// Refused inside a git tree (the list is yours, never a repo's). Returns { list, warn }.
+function loadCare(file) {
+  const named = !!file, f = path.resolve(file || CARE_FILE());
+  if (!fs.existsSync(f)) { if (named) throw new Error('--care: no such file: ' + f + '. Nothing was written.'); return { list: CARE_DEFAULT, warn: null }; }
+  if (insideGitTree(path.dirname(f))) throw new Error('refusing to read a care list inside a git repo (it is yours, keep it out of any repo): ' + f);
+  const st = fs.statSync(f);
+  if (!st.isFile()) throw new Error('care list is not a file: ' + f);
+  const list = careList(parseCareList(fs.readFileSync(f, 'utf8')), f);
+  return { list, warn: (st.mode & 0o077) ? 'care list ' + f + ' can be read by other users of this machine: chmod 600 ' + f : null };
+}
+const CARE_TEMPLATE = ['# OpenMirror: your words of care, one word or short phrase per line. Any language, emoji too.',
+  '# Added to the built-in list (love, miss, thanks, worry, proud … 愛, 想念, 掛念 …).',
+  '# -word   takes a built-in word out; -word* takes out every built-in word starting with it (e.g. -miss*, if you mostly miss buses)',
+  '# !only   uses only your words below, not the built-in list',
+  '# word*   also matches longer words starting with it (e.g. sweet* → sweetie)',
+  '# This file never leaves this machine and no reading prints its words; a reading names the list and counts.',
+  '# Changing it changes your care numbers: the next reading says so and does not report it as a move.',
+  ''].join('\n');
 const MENTION = /(^|[^\p{L}\p{N}_@.\/])@(\p{L}[\p{L}\p{N}_.-]*)/gu;
 const TAG = /(^|[^\p{L}\p{N}_&#/])#([\p{L}_][\p{L}\p{N}_/-]*)/gu;
 const ANSWERED_NEXT = /^\s*(?:[-*]\s+)?(?:A|Ans|Answer|答)\s*[:：]|^\s*(?:=>|→)/i;
@@ -308,9 +396,10 @@ function maskNames(rel, names) {
   for (const n of names) if (n.length >= 2) out = out.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '@…');
   return out;
 }
-function ownNote(r, names, drop) {
+function ownNote(r, names, drop, care) {
+  care = care || CARE_DEFAULT;
   let fence = false, inQuote = false, words = 0;
-  const tags = new Set(), people = new Set(), questions = [], care = [], careTags = new Set();
+  const tags = new Set(), people = new Set(), questions = [], cared = [], careTags = new Set();
   const L = r.lines;
   for (let k = 0; k < L.length; k++) {
     const raw = L[k].text;
@@ -329,11 +418,11 @@ function ownNote(r, names, drop) {
       for (let j = k + 1; j < L.length; j++) if (L[j].text.trim()) { next = L[j].text; break; }
       questions.push({ line: L[k].n, answered: /^\s*[-*]\s+\[[xX]\]/.test(raw) || ANSWERED_NEXT.test(next) });
     }
-    if (CARE.test(t)) { care.push(L[k].n); lineTags.forEach(x => careTags.add(x)); }
+    if (care.test(t)) { cared.push(L[k].n); lineTags.forEach(x => careTags.add(x)); }
     words += (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).filter(w => !/\p{Script=Han}/u.test(w)).length + (t.match(/\p{Script=Han}/gu) || []).length;
   }
   return { source: 'notes', note: maskNames(r.note, names), line: r.line, date: r.date, words,
-    tags: Array.from(tags).sort(), careTags: Array.from(careTags).sort(), people: Array.from(people).sort(), questions, care };
+    tags: Array.from(tags).sort(), careTags: Array.from(careTags).sort(), people: Array.from(people).sort(), questions, care: cared };
 }
 
 // ---- record source: messages you sent (step 6) ---------------------------------
@@ -538,7 +627,8 @@ function readChats(p, opts) {
 // names are dropped and only counted; their timestamps are used inside the gate only, to tell whether each of
 // the owner's turns started a conversation or answered one, and how fast. A chat is an opaque id; its file name
 // is cited with every other sender's name and any phone number masked (`@…`). No message text leaves the gate.
-function ownChat(r, me, drop) {
+function ownChat(r, me, drop, care) {
+  care = care || CARE_DEFAULT;
   const meNames = new Set(Array.from(me).map(chatNorm)), meDigits = new Set(Array.from(me).map(chatDigits).filter(Boolean));
   // A Telegram sender is also matched on its exact account id (`from_id`, e.g. user123456789), never on the id's digits.
   const isMe = m => meNames.has(chatNorm(m.sender)) || (!!m.senderId && meNames.has(chatNorm(m.senderId))) ||
@@ -580,7 +670,7 @@ function ownChat(r, me, drop) {
     else if (!prev.me) { turn = 'answer'; replyMins = Math.max(0, Math.round((m.ms - prev.ms) / 6e4)); }
     const t = media && !m.mail ? '' : m.text;
     out.push({ source: 'chat', chat: label, chatId: id, group, line: m.line, date: new Date(m.ms).toISOString(), turn, replyMins, mail: !!m.mail,
-      care: CARE.test(t), words: (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).filter(w => !/\p{Script=Han}/u.test(w)).length + (t.match(/\p{Script=Han}/gu) || []).length });
+      care: care.test(t), words: (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).filter(w => !/\p{Script=Han}/u.test(w)).length + (t.match(/\p{Script=Han}/gu) || []).length });
     prev = { me: true, ms: m.ms };
   }
   if (!out.length) drop.chatsWithoutYou++;
@@ -588,7 +678,8 @@ function ownChat(r, me, drop) {
 }
 
 // Consent gate. Returns only the owner's records; others are counted, never kept.
-function ownRecords(records, ownerEmails) {
+function ownRecords(records, ownerEmails, opts) {
+  const care = (opts && opts.care) || CARE_DEFAULT;
   const me = new Set((ownerEmails || []).map(e => String(e).toLowerCase()));
   if (!me.size) throw new Error('consent gate: name yourself with --me <email>; the mirror reads only your own records');
   const own = [], seen = new Set();
@@ -602,7 +693,7 @@ function ownRecords(records, ownerEmails) {
       const key = 'note|' + r.note + '|' + r.line;
       if (seen.has(key)) continue;
       seen.add(key);
-      own.push(ownNote(r, names, notesDropped));
+      own.push(ownNote(r, names, notesDropped, care));
       continue;
     }
     if (r.source === 'chat') {
@@ -610,7 +701,7 @@ function ownRecords(records, ownerEmails) {
       seen.add('chat|' + (r.key || r.chat));
       chatDrop.chats++;
       if (r.ambiguousDates) chatDrop.ambiguous++;
-      own.push(...ownChat(r, me, chatDrop));
+      own.push(...ownChat(r, me, chatDrop, care));
       continue;
     }
     if (r.source === 'calendar') {
@@ -674,9 +765,10 @@ function read(own, opts) {
   if (commits.length) gitClaims(commits, tz, now, claims);
   if (events.length) timeClaims(events, tz, claims, opts.weeks);
   if (commits.length && events.length) crossClaims(commits, events, claims);
-  if (notes.length) { learnClaims(notes, claims); loveClaims(notes, claims); }
-  if (sent.length) messageClaims(sent, tz, claims);
-  return { tz, records: own.length, commits: commits.length, events: events.length, notes: notes.length, messages: sent.length, claims, generated: now.toISOString() };
+  const care = opts.care || CARE_DEFAULT;
+  if (notes.length) { learnClaims(notes, claims); loveClaims(notes, claims, care); }
+  if (sent.length) messageClaims(sent, tz, claims, care);
+  return { care: { fp: care.fp, desc: care.desc, builtin: care.builtin }, tz, records: own.length, commits: commits.length, events: events.length, notes: notes.length, messages: sent.length, claims, generated: now.toISOString() };
 }
 
 function gitClaims(rs, tz, now, claims) {
@@ -862,7 +954,8 @@ function learnClaims(ns, claims) {
 
 // love: who and what you write about with care, how often, and how that changes. People are opaque
 // ids from the consent gate: a reading prints how many, never who.
-function loveClaims(ns, claims) {
+function careWhat(care) { return care && !care.builtin ? '(from your own list of care words)' : '(love, miss, thanks, worry, pride)'; }
+function loveClaims(ns, claims, care) {
   const withPeople = ns.filter(r => r.people.length);
   const per = {};
   withPeople.forEach(r => r.people.forEach(p => (per[p] = per[p] || []).push(r)));
@@ -873,7 +966,7 @@ function loveClaims(ns, claims) {
   const cared = ns.filter(r => r.care.length);
   const caredPeople = cared.filter(r => r.people.length);
   if (cared.length) claims.push({ id: 'care', facet: 'love', kind: 'observation',
-    text: cared.length + ' of ' + ns.length + ' entries carry words of care (love, miss, thanks, worry, pride); ' + caredPeople.length + ' of them are about a person.',
+    text: cared.length + ' of ' + ns.length + ' entries carry words of care ' + careWhat(care) + '; ' + caredPeople.length + ' of them are about a person.',
     evidence: sample(cared.map(r => at(r, r.care[0])), 3), n: { share: pct(cared.length, ns.length) } });
   let a = 0, b = 0;
   if (cared.length >= 2 && ns.length >= 2) {
@@ -901,7 +994,7 @@ function loveClaims(ns, claims) {
 // conversations with vs only answer (chats as opaque counts), and how that changes half against half.
 function median(xs) { if (!xs.length) return null; const s = xs.slice().sort((a, b) => a - b), k = Math.floor(s.length / 2); return s.length % 2 ? s[k] : Math.round((s[k - 1] + s[k]) / 2); }
 function mins(m) { return m === null ? 'n/a' : m < 60 ? m + ' min' : (Math.round(m / 6) / 10) + ' h'; }
-function messageClaims(ms, tz, claims) {
+function messageClaims(ms, tz, claims, care) {
   const L = ms.map(r => Object.assign({ at: localParts(r.date, tz) }, r));
   const pad = h => String(h).padStart(2, '0') + ':00';
   const byHour = new Array(24).fill(0);
@@ -941,7 +1034,7 @@ function messageClaims(ms, tz, claims) {
   }
   const cared = L.filter(r => r.care);
   if (cared.length) claims.push({ id: 'msg-care', facet: 'love', kind: 'observation',
-    text: cared.length + ' of your ' + L.length + ' messages carry words of care (love, miss, thanks, worry, pride); they went to ' + new Set(cared.map(r => r.chatId)).size + ' of ' + ids.length + ' chats.',
+    text: cared.length + ' of your ' + L.length + ' messages carry words of care ' + careWhat(care) + '; they went to ' + new Set(cared.map(r => r.chatId)).size + ' of ' + ids.length + ' chats.',
     evidence: sample(cared, 3), n: { share: pct(cared.length, L.length) } });
   if (half && half.a1.length >= 5 && half.a2.length >= 5 && half.m2 >= 30 && half.m2 >= 2 * half.m1) claims.push({ id: 'i-msg-slower', facet: 'love', kind: 'interpretation',
     text: 'You answer people more slowly than before (median ' + mins(half.m1) + ' → ' + mins(half.m2) + '). Worth asking whether answering got heavier, or whether you are choosing where your attention goes.',
@@ -1009,7 +1102,9 @@ function numbersOf(reading) {
     Object.keys(MEASURES[c.id]).forEach(k => { const v = c.n[k]; if (v === null || (typeof v === 'number' && isFinite(v))) m[k] = v; });
     if (Object.keys(m).length) out[c.id] = m;
   });
-  return { v: 1, generated: reading.generated, numbers: out };
+  const o = { v: 1, generated: reading.generated, numbers: out };
+  if (reading.care && /^[0-9a-f]{12}$/.test(reading.care.fp)) o.care = reading.care.fp; // which care list counted care / msg-care: a fingerprint, never a word
+  return o;
 }
 // Reads the numbers line of an earlier reading. Anything but known ids and plain numbers is refused, never guessed.
 function readingNumbers(md) {
@@ -1023,7 +1118,10 @@ function readingNumbers(md) {
     if (!MEASURES[id] || !x || typeof x !== 'object' || Array.isArray(x)) throw new Error('has a numbers line naming an unknown kind of line: ' + id);
     for (const k of Object.keys(x)) if (!MEASURES[id][k] || !(x[k] === null || (typeof x[k] === 'number' && isFinite(x[k])))) throw new Error('has a numbers line carrying something other than a number: ' + id + '.' + k);
   }
-  return { generated: o.generated, numbers: o.numbers };
+  for (const k of Object.keys(o)) if (['v', 'generated', 'numbers', 'care'].indexOf(k) === -1) throw new Error('has a numbers line with an unknown field: ' + k);
+  if ('care' in o && !(typeof o.care === 'string' && /^[0-9a-f]{12}$/.test(o.care))) throw new Error('has a numbers line whose care-list fingerprint is not 12 hex');
+  // A reading from before step 10 counted care with the built-in list.
+  return { generated: o.generated, numbers: o.numbers, care: o.care || CARE_DEFAULT.fp };
 }
 // `<date>-work.md` (before step 9) or `<date>-<HHMMSS>[-<n>]-work.md` (UTC). Sorted by date, then time, then n; a
 // file without a time (an older version's) sorts before any timed file of the same day.
@@ -1061,15 +1159,21 @@ function previousReading(dir, since) {
 }
 function when(iso) { return iso.slice(0, 16).replace('T', ' ') + ' UTC'; }
 // One line per kind of line in both readings: moved (past MOVE) or held, citing both readings and the new evidence.
+const CARE_KINDS = ['care', 'msg-care']; // the kinds whose numbers depend on the care list
 function changeClaims(reading, prev) {
   const out = [], cmp = { prev: prev ? { file: path.basename(prev.file), generated: prev.generated || null, problem: prev.problem || null } : null, gone: [], added: [] };
   if (!prev || prev.problem) return { claims: out, compare: cmp };
   const now = numbersOf(reading).numbers, since = { file: path.basename(prev.file), date: prev.generated };
   const was = 'your reading of ' + when(prev.generated), is = 'this one (' + when(reading.generated) + ')';
+  // Step 10: care and msg-care count words from a list the owner keeps. If the list changed between the two readings,
+  // their numbers count different words: not compared, and the section says why (never a fake move).
+  const careNow = (reading.care || CARE_DEFAULT).fp, carePrev = prev.care || CARE_DEFAULT.fp;
+  const careKinds = careNow === carePrev ? [] : CARE_KINDS.filter(id => now[id] && prev.numbers[id]);
+  if (careNow !== carePrev) cmp.careChanged = { kinds: careKinds, prevBuiltin: carePrev === CARE_DEFAULT.fp, now: (reading.care || CARE_DEFAULT).desc };
   cmp.gone = Object.keys(prev.numbers).filter(id => !now[id]).sort();
   cmp.added = Object.keys(now).filter(id => !prev.numbers[id]).sort();
   for (const c of reading.claims) {
-    if (!now[c.id] || !prev.numbers[c.id] || out.some(x => x.of === c.id)) continue;
+    if (!now[c.id] || !prev.numbers[c.id] || out.some(x => x.of === c.id) || careKinds.indexOf(c.id) !== -1) continue;
     const parts = [], movedParts = [], askParts = [];
     for (const k of Object.keys(MEASURES[c.id])) {
       if (!(k in now[c.id]) || !(k in prev.numbers[c.id])) continue;
@@ -1122,11 +1226,12 @@ function windowClaims(own, opts) {
   const now = opts.now ? Date.parse(new Date(opts.now).toISOString()) : Date.now(), day = 864e5;
   const to = now, mid = now - WINDOW_DAYS * day, from = now - 2 * WINDOW_DAYS * day;
   const iso = t => new Date(t).toISOString();
-  const win = { from: iso(from), mid: iso(mid), to: iso(to), days: WINDOW_DAYS, min: WINDOW_MIN };
+  const care = opts.care || CARE_DEFAULT;
+  const win = { from: iso(from), mid: iso(mid), to: iso(to), days: WINDOW_DAYS, min: WINDOW_MIN, care: care.desc };
   const inW = (a, b) => own.filter(r => { const t = Date.parse(r.date); return t > a && t <= b; });
   const recsB = inW(mid, to), recsA = inW(from, mid);
-  const recent = read(recsB, { tz: opts.tz, now: iso(to), weeks: WINDOW_DAYS / 7 });
-  const before = read(recsA, { tz: opts.tz, now: iso(mid), weeks: WINDOW_DAYS / 7 });
+  const recent = read(recsB, { tz: opts.tz, now: iso(to), weeks: WINDOW_DAYS / 7, care });
+  const before = read(recsA, { tz: opts.tz, now: iso(mid), weeks: WINDOW_DAYS / 7, care });
   const size = r => ({ commits: r.commits, events: r.events, notes: r.notes, messages: r.messages });
   win.recent = size(recent); win.before = size(before);
   const nA = numbersOf(before).numbers, nB = numbersOf(recent).numbers;
@@ -1165,6 +1270,7 @@ function windowClaims(own, opts) {
       restsOn: [o.id], evidence: o.evidence.slice(0, 2) });
   }
   win.thin = thin; win.only = only;
+  win.careKinds = CARE_KINDS.filter(id => out.some(c => c.of === id) || thin.indexOf(id) !== -1 || only.indexOf(id) !== -1);
   return { claims: out, window: win };
 }
 
@@ -1217,6 +1323,8 @@ function render(reading, meta) {
   const lines = ['# OpenMirror reading — how you work, spend time, learn and love', '',
     'Private. This file exists only on your machine. Sources: ' + src.join(' and ') + '.',
     'Timezone: ' + reading.tz + '. Generated ' + reading.generated + '.' + (reading.compare && reading.compare.prev && !reading.compare.prev.problem ? ' Compared with your last reading, ' + reading.compare.prev.file + ': see "what moved".' : ''), '',
+    ...(reading.care && (notes || msgs) ? ['Words of care: ' + reading.care.desc + '. The words themselves are never printed in a reading; it keeps only the list\'s fingerprint (' + reading.care.fp + '), so the next reading can tell when the list changed. ' +
+      (reading.care.builtin ? 'Add your own words (any language, emoji too): `node mirror.js care`.' : 'Edit the list any time; a changed list is named, never read as a change in you.'), ''] : []),
     'Every line cites the records it rests on (commit id, calendar event uid, note file and line, or chat file and line, with date). **Observation** = counted from your records. **Interpretation** = a reading of those counts; treat it as a question, not a verdict.', ''];
   const fb = reading.feedback;
   lines.push('Answer back: under any line tick `[x] true` or `[x] not-me` (leave both blank to skip), then run `node mirror.js answer <this file>`. Answers stay on this machine in ~/.openmirror/answers; they are never sent anywhere.');
@@ -1266,6 +1374,7 @@ function windowIntro(w) {
     'An interpretation is added only at 15+ points, 5+ h a week, or an answer time doubled or halved (and 30+ min); it is a question, not a verdict.');
   if (w.thin.length) out.push('', 'Not compared, fewer than ' + w.min + ' records of their source in one window: ' + w.thin.join(', ') + '.');
   if (w.only.length) out.push('', 'In one window only (too few of the right records on the other side): ' + w.only.join(', ') + '.');
+  if (w.careKinds && w.careKinds.length) out.push('', 'Both windows count care with the same list (' + w.care + '), so a move in ' + w.careKinds.join(' or ') + ' here is a move in what you wrote, not in the list.');
   out.push('');
   return out;
 }
@@ -1278,6 +1387,9 @@ function movedIntro(cmp) {
     'An interpretation is added only at 15+ points, 5+ h a week, or an answer time doubled or halved (and 30+ min); it is a question, not a verdict.');
   if (cmp.gone.length) out.push('', 'In your last reading but not in this one (a source not given this time, or too few records): ' + cmp.gone.join(', ') + '.');
   if (cmp.added.length) out.push('', 'New in this reading: ' + cmp.added.join(', ') + '.');
+  const cc = cmp.careChanged;
+  if (cc) out.push('', 'Your list of care words changed since your last reading (that one used ' + (cc.prevBuiltin ? 'the built-in list' : 'another list of yours') + '; this one uses ' + cc.now + ')' +
+    (cc.kinds.length ? ', so the numbers behind ' + cc.kinds.join(' and ') + ' count different words in the two readings and are not compared: a move there would be the list, not you.' : '. No care line was in both readings, so nothing was held back from the comparison.'));
   out.push('');
   return out;
 }
@@ -1415,6 +1527,12 @@ const GUIDE = [
   '  --out <dir>         where the reading goes (default: ~/.openmirror/readings, file mode 600)',
   '  --answers <dir>     where your answers live (default: ~/.openmirror/answers)',
   '  --since <reading>   compare with this earlier reading (default: your newest one in the readings folder)',
+  '  --care <file>       your own words of care (default: ~/.openmirror/care-words.txt, if it exists)',
+  '',
+  'Words of care: the love lines count words of care. Keep your own (any language, pet names, emoji),',
+  'one per line, added to the built-in English + 繁中 list. Start the file with',
+  '  node mirror.js care          (writes ~/.openmirror/care-words.txt, mode 600, never overwrites)',
+  'The words never leave this machine and no reading prints them; a changed list is named, not read as a move.',
   '',
   'Answer back: tick [x] true or [x] not-me under any line of the reading, then run',
   '  node mirror.js answer ~/.openmirror/readings/<date>-<time>-work.md',
@@ -1425,13 +1543,29 @@ const GUIDE = [
   '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
-const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--out', '--tz', '--answers', '--since'];
+const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--out', '--tz', '--answers', '--since', '--care'];
+// `node mirror.js care [--care <file>]`: writes a starter care list (mode 600). Never overwrites, never inside a git tree.
+function careMain(argv) {
+  let file = null;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--care' && argv[i + 1] && !argv[i + 1].startsWith('--')) file = argv[++i];
+    else throw new Error('usage: node mirror.js care [--care <file>]');
+  }
+  const f = path.resolve(file || CARE_FILE());
+  if (insideGitTree(path.dirname(f))) throw new Error('refusing to write a care list inside a git repo: ' + f);
+  if (fs.existsSync(f)) { console.log('care list already there (not touched): ' + f); return f; }
+  fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(f, CARE_TEMPLATE, { mode: 0o600, flag: 'wx' });
+  console.log('care list written (private, mode 600): ' + f + '\nAdd your own words of care, one per line; the next reading counts them.');
+  return f;
+}
 
 function main(argv) {
   if (!argv.length || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') { console.log(GUIDE); return null; }
   if (argv[0] === 'answer') return answerMain(argv.slice(1));
+  if (argv[0] === 'care') return careMain(argv.slice(1));
   const me = [], repos = [], cals = [], notes = [], chats = [];
-  let out = null, tz = null, adir = null, since = null;
+  let out = null, tz = null, adir = null, since = null, careFile = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (VALUE_FLAGS.includes(a) && (i + 1 >= argv.length || argv[i + 1].startsWith('--'))) throw new Error(a + ' needs a value. Run `node mirror.js` with no arguments for the guide.');
@@ -1443,6 +1577,7 @@ function main(argv) {
     else if (a === '--tz') tz = argv[++i];
     else if (a === '--answers') adir = argv[++i];
     else if (a === '--since') since = argv[++i];
+    else if (a === '--care') careFile = argv[++i];
     else if (a.startsWith('-')) throw new Error('unknown option ' + a + '. Run `node mirror.js` with no arguments for the guide.');
     else repos.push(a);
   }
@@ -1450,6 +1585,8 @@ function main(argv) {
   if (!me.length) throw new Error('consent gate: name yourself with --me <email>; the mirror reads only your own records. Run `node mirror.js` with no arguments for the guide.');
   if (!repos.length && !cals.length && !notes.length && !chats.length) throw new Error('name at least one source (a git repo, --ics <file>, --notes <folder>, or --chat <export.txt>).\n\n' + GUIDE);
   const dir = safeOutDir(out);
+  const care = loadCare(careFile); // throws on a named file that is missing, a list inside a git tree, or a broken list: nothing written
+  if (care.warn) console.error(care.warn);
   const all = [];
   for (const r of repos) { try { all.push(...gitLog(r)); } catch (e) { console.error('skip ' + r + ': not a git repo'); } }
   for (const f of cals) {
@@ -1459,19 +1596,19 @@ function main(argv) {
   }
   for (const d of notes) all.push(...readNotes(d, { tz })); // throws on a missing or empty folder
   for (const c of chats) all.push(...readChats(c, { tz })); // throws on a missing file, an empty folder, or a file that is not a chat export
-  const { own, othersDropped, eventsDropped, notesDropped, chatsDropped } = ownRecords(all, me);
+  const { own, othersDropped, eventsDropped, notesDropped, chatsDropped } = ownRecords(all, me, { care: care.list });
   if (chats.length) {
     // No silent breakage: chats named but no line is yours means --me does not match how the export names you.
     if (!own.some(r => r.source === 'chat')) throw new Error('none of the messages in the chat export(s) is yours: pass --me with your name exactly as the export shows it (or your phone number, Telegram user id, or the address your mail is sent from). Nothing was written.');
     if (chatsDropped.chatsWithoutYou) console.error(chatsDropped.chatsWithoutYou + ' chat export(s) had no message from --me and gave nothing to the reading');
     if (chatsDropped.ambiguous) console.error(chatsDropped.ambiguous + ' chat export(s) had only dates like 03/04: read day-first (03 = day)');
   }
-  const base = read(own, { tz });
+  const base = read(own, { tz, care: care.list });
   // Change over time (step 7): read the last reading before this one replaces any file. Never silent: a problem is said.
   const prev = previousReading(dir, since);
   if (prev && prev.problem) console.error('last reading ' + prev.file + ' ' + prev.problem + ': nothing compared');
   const ch = changeClaims(base, prev);
-  const win = windowClaims(own, { tz, now: base.generated }); // step 9: last 30 days vs the 30 before, inside this reading
+  const win = windowClaims(own, { tz, now: base.generated, care: care.list }); // step 9: last 30 days vs the 30 before, inside this reading
   const reading = learn(Object.assign({}, base, { claims: base.claims.concat(win.claims, ch.claims), compare: ch.compare, window: win.window }), loadAnswers(safeAnswersDir(adir)));
   const bad = reading.claims.map(c => claimProblems(c, reading.claims)).filter(p => p.length);
   if (bad.length) throw new Error('reading broke its own rules: ' + JSON.stringify(bad));
@@ -1479,12 +1616,13 @@ function main(argv) {
   const file = writeReading(dir, reading.generated, render(reading, { othersDropped, eventsDropped, notesDropped, chatsDropped }));
   const nm = ch.claims.filter(c => /^moved-/.test(c.id)).length, nh = ch.claims.filter(c => /^held-/.test(c.id)).length;
   const wm = win.claims.filter(c => /^win-moved-/.test(c.id)).length, wh = win.claims.filter(c => /^win-held-/.test(c.id)).length;
-  console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records; over 30 days: ' + wm + ' moved, ' + wh + ' held; ' +
+  if (ch.compare.careChanged) console.error('your care list changed since ' + path.basename(prev.file) + (ch.compare.careChanged.kinds.length ? ': ' + ch.compare.careChanged.kinds.join(', ') + ' not compared' : ' (no care line in both readings)'));
+  console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records; care words: ' + (care.list.builtin ? 'built-in' : 'yours') + '; over 30 days: ' + wm + ' moved, ' + wh + ' held; ' +
     (prev && !prev.problem ? 'since ' + path.basename(prev.file) + ': ' + nm + ' moved, ' + nh + ' held' : 'nothing to compare yet') + '): ' + file);
   return file;
 }
 
-module.exports = { main, GUIDE, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { main, GUIDE, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
