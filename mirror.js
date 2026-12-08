@@ -61,6 +61,10 @@
  * and a Garmin export (*_sleepData.json), a file at a time; every other file is never opened. A whole account export is one
  * person's, so its records pass as the owner's (no device names). Fitbit sleep is wall clock in --tz; Fitbit steps and
  * Garmin sleep are UTC instants; all are placed by --tz and journeys. Exports of one night from two devices count once.
+ * How you rest, from Oura and Android (step 18): `--health` also reads an Oura export (sleepmodel.csv: sleep periods at the
+ * ring's own offset; dailyactivity.csv: steps per day; a whole account is one person's) and Android's Health Connect export
+ * (health_connect_export.db: the database the person exported, read-only through node:sqlite, Node 22.13+; only sleep and
+ * steps from the apps named with --me pass). Every other file or table is never read.
  *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
@@ -92,7 +96,7 @@
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|data.json|folder> ...] [--health <export.xml|Takeout|Garmin folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|data.json|folder> ...] [--health <export.xml|Takeout|Garmin or Oura folder|health_connect_export.db> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`   `node mirror.js care [--care <file>]`
  */
 'use strict';
@@ -1022,6 +1026,15 @@ function parseHealth(file) {
 const FITBIT_SLEEP = /^sleep-\d{4}-\d\d-\d\d\.json$/i, FITBIT_STEPS = /^steps-\d{4}-\d\d-\d\d\.json$/i, GARMIN_SLEEP = /(^|_)sleepData\.json$/i;
 const FITBIT_TIME = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(\.\d+)?$/, FITBIT_MINUTE = /^(\d\d)\/(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d)$/;
 const GARMIN_GMT = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?$/;
+// - Oura `sleepmodel.csv` (or `sleep.csv`; a date range may follow the name) from the web export (Membership Hub → Export
+//   data): one row per sleep period, `;` or `,` between cells, JSON inside some cells written as is. Read: bedtime_start,
+//   bedtime_end (ISO 8601 with the ring's own UTC offset: read at it, as an Apple record is) and total_sleep_duration
+//   (seconds asleep, not time in bed). type `deleted` or `rest` is not sleep (counted). Headers checked against a real
+//   export (Zenodo 10.5281/zenodo.17411232, CC BY 4.0); a file without these columns stops the run.
+// - Oura `dailyactivity.csv`: `day` (a date, no clock: read as that day in --tz) and `steps`. Its header is attested by an
+//   open-source parser and Oura's API v2 daily_activity model, which sleepmodel.csv follows column for column.
+const OURA_SLEEP = /^(sleepmodel|sleep)(_[\d_-]+)?\.csv$/i, OURA_STEPS = /^daily_?activity(_[\d_-]+)?\.csv$/i;
+const OURA_TIME = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)$/, OURA_DAY = /^(\d{4})-(\d\d)-(\d\d)$/;
 const HEALTH_FILE_MAX = 256 * 1024 * 1024; // one account-export file; a bigger one is not what these exports write
 // A cited file name keeps its kind and dates; an email, and any run of 6+ digits that is not a date (Garmin puts the
 // account's number in its file names), become @…. Then ~4 hex of the name and size: the same file cites the same way.
@@ -1031,7 +1044,7 @@ function healthCiteName(f) {
 }
 // Walks a folder by name only (no file is opened here), never following a link; returns the files each reader takes.
 function accountFiles(dir) {
-  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], other: 0 };
+  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], ouraSleep: [], ouraSteps: [], hc: [], other: 0 };
   const walk = (d, depth) => {
     if (depth > 8) return;
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : 1)) {
@@ -1041,6 +1054,9 @@ function accountFiles(dir) {
       else if (FITBIT_SLEEP.test(e.name)) found.fitbitSleep.push(f);
       else if (FITBIT_STEPS.test(e.name)) found.fitbitSteps.push(f);
       else if (GARMIN_SLEEP.test(e.name)) found.garminSleep.push(f);
+      else if (OURA_SLEEP.test(e.name)) found.ouraSleep.push(f);
+      else if (OURA_STEPS.test(e.name)) found.ouraSteps.push(f);
+      else if (HC_DB.test(e.name)) found.hc.push(f);
       else found.other++;
     }
   };
@@ -1056,8 +1072,69 @@ function healthJson(f, what) { // one file, whole: these are an account's 30-day
   return a;
 }
 function accountRaw(kind, dir, other) {
-  return { source: 'health', format: kind, account: true, key: 'health|' + kind + '|' + fs.realpathSync(dir), samples: [], sources: [kind === 'fitbit' ? 'Fitbit account' : 'Garmin account'],
+  return { source: 'health', format: kind, account: true, key: 'health|' + kind + '|' + fs.realpathSync(dir), samples: [], sources: [{ fitbit: 'Fitbit account', garmin: 'Garmin account', oura: 'Oura account' }[kind]],
     notRead: 0, inBed: 0, unreadable: 0, filesNotRead: other || 0, file: kind };
+}
+// One CSV row: cells split at the delimiter; a quote opens a quoted cell only at the cell's start ("" is a quote), so a
+// JSON cell Oura writes unquoted (`{"score": 87}`) stays whole.
+function csvCells(line, d) {
+  const out = [];
+  let i = 0;
+  for (;;) {
+    let cell = '';
+    if (line[i] === '"') {
+      for (i++; i < line.length; i++) { if (line[i] === '"') { if (line[i + 1] === '"') { cell += '"'; i++; } else { i++; break; } } else cell += line[i]; }
+      const j = line.indexOf(d, i); cell += j < 0 ? line.slice(i) : line.slice(i, j); i = j < 0 ? line.length + 1 : j + 1;
+    } else { const j = line.indexOf(d, i); cell = j < 0 ? line.slice(i) : line.slice(i, j); i = j < 0 ? line.length + 1 : j + 1; }
+    out.push(cell);
+    if (i > line.length) return out;
+  }
+}
+// Streams one Oura CSV (never whole), header first; onRow(cells by column name, lineNo). Needs every column in need.
+function ouraRows(f, need, onRow) {
+  const size = fs.statSync(f).size;
+  if (size > HEALTH_FILE_MAX) throw new Error('--health: ' + path.basename(f) + ' is ' + Math.round(size / 1e6) + ' MB, larger than any Oura export file. Nothing was written.');
+  let cols = null, d = ';';
+  eachLine(f, (line, n) => {
+    if (!cols) {
+      line = line.replace(/^\uFEFF/, '');
+      d = (line.split(';').length >= line.split(',').length) ? ';' : ',';
+      cols = csvCells(line, d).map(c => c.trim().toLowerCase());
+      const miss = need.filter(c => !cols.includes(c));
+      if (miss.length) throw new Error('--health: ' + path.basename(f) + ' is not an Oura export file (no ' + miss.join(', ') + ' column). Nothing was written.');
+      return;
+    }
+    if (!line.trim()) return;
+    const cells = csvCells(line, d), row = {};
+    if (cells.length !== cols.length) { onRow(null, n); return; }
+    cols.forEach((c, i) => { row[c] = cells[i]; });
+    onRow(row, n);
+  });
+}
+function parseOura(dir, files, tz, other) {
+  const raw = accountRaw('oura', dir, other);
+  const at = v => { const m = OURA_TIME.exec(String(v || '').trim()); if (!m) return null; const off = m[3] === 'Z' ? '+00:00' : m[3], ms = Date.parse(m[1] + off); return isNaN(ms) ? null : { ms, off }; };
+  for (const f of files.ouraSleep) {
+    const cite = healthCiteName(f);
+    ouraRows(f, ['bedtime_start', 'bedtime_end', 'total_sleep_duration', 'type'], (x, n) => {
+      if (!x) { raw.unreadable++; return; }
+      if (/^(deleted|rest)$/i.test(x.type.trim())) { raw.inBed++; return; } // a deleted or rest-mode period is not sleep
+      const s = at(x.bedtime_start), e = at(x.bedtime_end), v = x.total_sleep_duration.trim() === '' ? NaN : Number(x.total_sleep_duration) / 60;
+      if (!s || !e || !(e.ms >= s.ms) || !(v >= 0) || !isFinite(v) || v > (e.ms - s.ms) / 6e4 + 1) { raw.unreadable++; return; }
+      raw.samples.push({ k: 'sleep', src: 0, a: s.ms, b: e.ms, off: s.off, offEnd: e.off, v, line: n, file: cite });
+    });
+  }
+  for (const f of files.ouraSteps) {
+    const cite = healthCiteName(f);
+    ouraRows(f, ['day', 'steps'], (x, n) => {
+      const m = x && OURA_DAY.exec(x.day.trim()), v = x && x.steps.trim() !== '' ? Number(x.steps) : NaN;
+      if (!m || !(v >= 0) || !isFinite(v)) { raw.unreadable++; return; }
+      if (!v) return;
+      const a = wallToUtc({ y: +m[1], mo: +m[2], d: +m[3], h: 12, mi: 0, s: 0 }, tz); // a date with no clock: that day, at noon in --tz
+      raw.samples.push({ k: 'steps', src: 0, a, b: a, v, line: n, file: cite });
+    });
+  }
+  return raw;
 }
 function parseFitbit(dir, files, tz, other) {
   const raw = accountRaw('fitbit', dir, other);
@@ -1100,26 +1177,106 @@ function parseGarmin(dir, files, other) {
   }
   return raw;
 }
+// ---- how you rest, from Android (step 18): Health Connect's own export --------------------------------------------------
+// Health Connect (Android's health store, which replaces Google Fit) exports itself: Settings → Health Connect → Backup
+// and restore → Export, to a storage place you choose, as `Health Connect.zip` holding one SQLite database
+// (`health_connect_export.db`), not encrypted. It is a database, but it is the export the person made: a copy they chose
+// to take, not an app's live store (the line step 15 drew at chat.db). So it is read, read-only, through Node's own
+// node:sqlite (Node 22.13 or later; no dependency); on an older Node the run stops and says so. Its schema is Health
+// Connect's own and not published: the tables and columns below are the ones open-source readers query against real
+// exports (schema versions 26 and 28); a database without them stops the run and names what is missing.
+// - sleep_session_record_table: start_time, end_time (epoch ms), start_zone_offset, end_zone_offset (seconds; the
+//   phone's own offset: read at it, as an Apple record is), app_info_id. Minutes asleep: the session's stages in
+//   sleep_stages_table (stage_type 2 sleeping, 4 light, 5 deep, 6 REM; 1 awake, 3 out of bed, 7 awake in bed and
+//   0 unknown are not sleep); a session written with no stages is all asleep, as an Apple asleep span is.
+// - steps_record_table: count, start_time, start_zone_offset, app_info_id. Summed per hour and per app in the reader.
+// - application_info_table: app_name, package_name: the record's source, which must be one the owner names with --me
+//   (a phone gathers many apps, some of them another person's: the Apple rule, not the account rule). Stays in the gate.
+// Every other table (heart rate, weight, exercise and its route, medical records, read logs) is never read: only its
+// row count is taken, to say how much was left alone.
+const HC_DB = /^health_connect_export\.db$/i, HC_ASLEEP = new Set([2, 4, 5, 6]);
+const HC_NEED = { application_info_table: ['row_id', 'package_name', 'app_name'], sleep_session_record_table: ['start_time', 'end_time', 'start_zone_offset', 'end_zone_offset', 'app_info_id'],
+  steps_record_table: ['count', 'start_time', 'start_zone_offset', 'app_info_id'], sleep_stages_table: ['parent_key', 'stage_start_time', 'stage_end_time', 'stage_type'] };
+function hcOffset(sec) { // seconds east of UTC → '+08:00'; null when the record carries none
+  if (sec === null || sec === undefined || !isFinite(Number(sec)) || Math.abs(Number(sec)) > 18 * 3600) return null;
+  const m = Math.round(Number(sec) / 60), a = Math.abs(m);
+  return (m < 0 ? '-' : '+') + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0');
+}
+function parseHealthConnect(f) {
+  let sqlite;
+  try { sqlite = require('node:sqlite'); } catch (e) { sqlite = null; }
+  if (!sqlite || !sqlite.DatabaseSync) throw new Error('--health: ' + path.basename(f) + ' is a Health Connect export (a SQLite database): reading it needs Node 22.13 or later (node:sqlite is built in there; this is Node ' + process.versions.node + '). Nothing was written.');
+  const head = Buffer.alloc(16), fd = fs.openSync(f, 'r');
+  try { fs.readSync(fd, head, 0, 16, 0); } finally { fs.closeSync(fd); }
+  if (head.toString('latin1') !== 'SQLite format 3\0') throw new Error('--health: ' + path.basename(f) + ' is not a SQLite database, so not a Health Connect export. Nothing was written.');
+  const db = new sqlite.DatabaseSync(f, { readOnly: true });
+  const cite = healthCiteName(f), raw = { source: 'health', format: 'health-connect', key: 'health|hc|' + fs.realpathSync(f), samples: [], sources: [], notRead: 0, inBed: 0, unreadable: 0, file: cite };
+  try {
+    const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(r => r.name));
+    const miss = [];
+    for (const [t, cols] of Object.entries(HC_NEED)) {
+      if (!tables.has(t)) { miss.push(t); continue; }
+      const have = new Set(db.prepare('PRAGMA table_xinfo(' + t + ')').all().map(r => r.name));
+      cols.filter(c => !have.has(c)).forEach(c => miss.push(t + '.' + c));
+    }
+    if (miss.length) throw new Error('--health: ' + path.basename(f) + ' is not a Health Connect export this mirror can read (missing ' + miss.join(', ') + '). Nothing was written.');
+    for (const t of tables) if (/_record_table$/.test(t) && t !== 'sleep_session_record_table' && t !== 'steps_record_table') raw.notRead += Number(db.prepare('SELECT COUNT(*) AS n FROM "' + t.replace(/"/g, '""') + '"').get().n) || 0;
+    const srcIx = new Map(), src = id => { // the app a record came from, by its name in the export; stays inside the gate
+      if (!srcIx.has(id)) {
+        const a = id === null || id === undefined ? null : db.prepare('SELECT app_name, package_name FROM application_info_table WHERE row_id = ?').get(id);
+        srcIx.set(id, raw.sources.length); raw.sources.push(a ? String(a.app_name || a.package_name || '') : '');
+      }
+      return srcIx.get(id);
+    };
+    const stageQ = db.prepare('SELECT stage_start_time AS a, stage_end_time AS b, stage_type AS t FROM sleep_stages_table WHERE parent_key = ?');
+    const sleepCite = cite + '/sleep_session_record_table', stepsCite = cite + '/steps_record_table';
+    for (const x of db.prepare('SELECT rowid AS rid, row_id, start_time AS a, end_time AS b, start_zone_offset AS so, end_zone_offset AS eo, app_info_id AS app FROM sleep_session_record_table ORDER BY start_time').iterate()) {
+      const a = Number(x.a), b = Number(x.b);
+      if (!isFinite(a) || !isFinite(b) || !(b >= a) || !x.a) { raw.unreadable++; continue; }
+      const stages = stageQ.all(x.row_id === null || x.row_id === undefined ? x.rid : x.row_id);
+      let v = (b - a) / 6e4;
+      if (stages.length) v = stages.filter(st => HC_ASLEEP.has(Number(st.t))).reduce((m, st) => m + Math.max(0, Math.min(b, Number(st.b)) - Math.max(a, Number(st.a))) / 6e4, 0);
+      if (!v) { raw.inBed++; continue; } // a session whose stages hold no sleep is time in bed, not sleep
+      const off = hcOffset(x.so), offEnd = hcOffset(x.eo) || off;
+      raw.samples.push(Object.assign({ k: 'sleep', src: src(x.app), a, b, v, line: Number(x.rid), file: sleepCite }, off ? { off, offEnd } : {}));
+    }
+    const hours = new Map();
+    for (const x of db.prepare('SELECT rowid AS rid, count AS n, start_time AS a, start_zone_offset AS so, app_info_id AS app FROM steps_record_table ORDER BY start_time').iterate()) {
+      const a = Number(x.a), v = Number(x.n);
+      if (!x.a || !isFinite(a) || !(v >= 0) || !isFinite(v)) { raw.unreadable++; continue; }
+      if (!v) continue;
+      const s = src(x.app), off = hcOffset(x.so), h = s + '|' + (off || '') + '|' + (a - a % 36e5), t = hours.get(h);
+      if (t) t.v += v; else hours.set(h, Object.assign({ k: 'steps', src: s, a, b: a, v, line: Number(x.rid), file: stepsCite }, off ? { off, offEnd: off } : {}));
+    }
+    hours.forEach(t => raw.samples.push(t));
+  } finally { db.close(); }
+  return raw;
+}
 // --health <export.xml | folder | one account-export file>: an Apple Health folder is the unzipped export
 // (apple_health_export/), read for export.xml only; export_cda.xml (a clinical document), workout routes and ECG files
 // beside it are never opened. A folder may also hold a Fitbit Takeout or a Garmin export (step 17), read by file name.
 function readHealth(p, opts) {
   const tz = (opts && opts.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (!fs.existsSync(p)) throw new Error('--health: ' + p + ' does not exist. Nothing was written.');
-  if (/\.(zip|tgz|tar|tar\.gz)$/i.test(p)) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the folder it writes (apple_health_export, Takeout, or your Garmin export) or a file in it. Nothing was written.');
+  if (/\.(zip|tgz|tar|tar\.gz)$/i.test(p)) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the folder it writes (apple_health_export, Takeout, your Garmin or Oura export, or the folder holding health_connect_export.db) or a file in it. Nothing was written.');
   if (!fs.statSync(p).isDirectory()) { // a single file named by the person
-    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [] };
+    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], ouraSleep: [], ouraSteps: [] };
     if (FITBIT_SLEEP.test(b)) files.fitbitSleep.push(p); else if (FITBIT_STEPS.test(b)) files.fitbitSteps.push(p); else if (GARMIN_SLEEP.test(b)) files.garminSleep.push(p);
+    else if (OURA_SLEEP.test(b)) files.ouraSleep.push(p); else if (OURA_STEPS.test(b)) files.ouraSteps.push(p);
+    else if (HC_DB.test(b) || /\.db$/i.test(b)) return [parseHealthConnect(p)];
     else return [parseHealth(p)];
-    return files.garminSleep.length ? [parseGarmin(p, files)] : [parseFitbit(p, files, tz)];
+    return files.garminSleep.length ? [parseGarmin(p, files)] : files.ouraSleep.length + files.ouraSteps.length ? [parseOura(p, files, tz)] : [parseFitbit(p, files, tz)];
   }
   const out = [];
   const apple = [path.join(p, 'export.xml'), path.join(p, 'apple_health_export', 'export.xml')].find(x => fs.existsSync(x));
   if (apple) out.push(parseHealth(apple));
   const files = accountFiles(p), fit = files.fitbitSleep.length + files.fitbitSteps.length;
-  if (fit) out.push(parseFitbit(p, files, tz, apple ? 0 : files.other));
-  if (files.garminSleep.length) out.push(parseGarmin(p, files, apple || fit ? 0 : files.other));
-  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json (Google Takeout), no Garmin *_sleepData.json (export_cda.xml and other files are never read). Nothing was written.');
+  const other = () => out.length ? 0 : files.other; // the files never opened are counted once, on the first export read
+  if (fit) out.push(parseFitbit(p, files, tz, other()));
+  if (files.garminSleep.length) out.push(parseGarmin(p, files, other()));
+  if (files.ouraSleep.length + files.ouraSteps.length) out.push(parseOura(p, files, tz, other()));
+  for (const f of files.hc) out.push(parseHealthConnect(f));
+  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json (Google Takeout), no Garmin *_sleepData.json, no Oura sleepmodel.csv or dailyactivity.csv, no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
   return out;
 }
 // Consent gate for a health export. A record passes only when its source (the device or app the export names,
@@ -2362,7 +2519,10 @@ const GUIDE = [
   '                      routes and clinical records are never read; export_cda.xml is never opened.',
   '                      Also a Fitbit export (Google Takeout: the folder with sleep-*.json and',
   '                      steps-*.json) or a Garmin export (the folder with *_sleepData.json): a whole',
-  '                      account is one person\'s, so every sleep and step record in it is read as yours',
+  '                      account is one person\'s, so every sleep and step record in it is read as yours.',
+  '                      Also an Oura export (the folder with sleepmodel.csv and dailyactivity.csv) or',
+  '                      Android\'s Health Connect export (the folder with health_connect_export.db; name',
+  '                      each app that writes your sleep or steps with --me; needs Node 22.13 or later)',
   '',
   'Options:',
   '  --me <who>          who you are: email, or your name / number in a chat export (repeatable). Required',
@@ -2415,7 +2575,15 @@ const GUIDE = [
   'by email). Unzip either and pass the folder: --health ~/Downloads/Takeout. Only sleep-*.json and',
   'steps-*.json (Fitbit) and *_sleepData.json (Garmin) are opened, one file at a time; heart rate, GPS,',
   'profile and every other file are never opened. Fitbit sleep times carry no zone (read in --tz, moved by',
-  'a journey); Fitbit steps and Garmin sleep are UTC instants. Oura and Google Fit are not read yet.',
+  'a journey); Fitbit steps and Garmin sleep are UTC instants.',
+  '',
+  'Oura and Android: Oura exports from its Membership Hub (Export data); unzip it and pass the folder. Only',
+  'sleepmodel.csv (each sleep at the ring\'s own UTC offset) and dailyactivity.csv (steps per day) are opened.',
+  'Android: Health Connect, Backup and restore, Export writes Health Connect.zip; unzip it and pass the folder',
+  'holding health_connect_export.db. It is a database, but the copy you exported: it is opened read-only',
+  '(Node 22.13 or later), only sleep sessions and steps are read, and only from apps you name with --me:',
+  '  sqlite3 health_connect_export.db "select app_name, package_name from application_info_table"',
+  'Google Fit is not read: its data moves into Health Connect.',
   '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
@@ -2493,8 +2661,9 @@ function main(argv) {
   if (healths.length) {
     // No silent breakage: a health export with no record from a source you named means --me does not name your devices.
     if (!own.some(r => r.source === 'health') && all.some(r => r.source === 'health' && r.account) && !all.some(r => r.source === 'health' && !r.account))
-      throw new Error('the health export holds no sleep (3 h or more asleep) or step record that could be read, up to now: ' + healthDropped.unreadable + ' record(s) could not be read. Pass the unzipped folder that holds sleep-*.json and steps-*.json (Fitbit) or *_sleepData.json (Garmin). Nothing was written.');
-    if (!own.some(r => r.source === 'health')) throw new Error('none of the sleep or step records in the health export comes from a source you named: pass --me with each of your own devices and apps exactly as the export names them (its sourceName), e.g. --me "Your Name\'s Apple Watch" --me "Your Name\'s iPhone". To list the names in your export: grep -o \'sourceName="[^"]*"\' export.xml | sort | uniq -c. Nothing was written.');
+      throw new Error('the health export holds no sleep (3 h or more asleep) or step record that could be read, up to now: ' + healthDropped.unreadable + ' record(s) could not be read. Pass the unzipped folder that holds sleep-*.json and steps-*.json (Fitbit), *_sleepData.json (Garmin) or sleepmodel.csv and dailyactivity.csv (Oura). Nothing was written.');
+    if (!own.some(r => r.source === 'health')) throw new Error('none of the sleep or step records in the health export comes from a source you named: pass --me with each of your own devices and apps exactly as the export names them (its sourceName), e.g. --me "Your Name\'s Apple Watch" --me "Your Name\'s iPhone". To list the names in your export: grep -o \'sourceName="[^"]*"\' export.xml | sort | uniq -c' +
+      (all.some(r => r.format === 'health-connect') ? '. For Health Connect, name each app that wrote your sleep or steps, e.g. --me "Samsung Health"; to list them: sqlite3 health_connect_export.db "select app_name, package_name from application_info_table"' : '') + '. Nothing was written.');
     if (healthDropped.unreadable) console.error('health export: ' + healthDropped.unreadable + ' sleep or step record(s) could not be read (no start, end or count where the export puts them) and were skipped');
     if (healthDropped.records) console.error('health export: ' + healthDropped.records + ' sleep or step record(s) from ' + healthDropped.sources + ' source(s) you did not name with --me were dropped (add --me "<source name>" if one of them is yours)');
   }
@@ -2517,7 +2686,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { parseHealth, readHealth, parseFitbit, parseGarmin, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }

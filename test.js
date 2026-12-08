@@ -869,14 +869,20 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest, from more devices/.test(page) && /<li data-en="How you rest, from more devices[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 17');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest, from Oura and Android/.test(page) && /<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 18');
+ok(/<li data-en="How you rest, from more devices[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest, from Oura and Android[^"]*Shipped: Oura's sleepmodel\.csv and dailyactivity\.csv[^"]*Health Connect's own exported database, read-only/.test(page) &&
+  /Step 18 shipped: how you rest, from Oura and Android/.test(status) && /Oura export/.test(status) && /Health Connect export/.test(status) && /health_connect_export\.db/.test(status) && /read-only/.test(status) && /Node 22\.13/.test(status) &&
+  /Next: steps counted once across devices/.test(status) && /第十八步已上線：你如何休息，出自 Oura 及 Android/.test(page) && /下一步：步數跨裝置只計一次/.test(page) &&
+  /from a Health Connect export \(Android\), only sleep and steps written by the apps you name with --me pass/.test(page) && /Health Connect 匯出檔（Android）中，只有你以 --me 指明之 app/.test(page) &&
+  /<li data-en="Oura and Android: in Oura's Membership Hub choose Export data[^"]*application_info_table[^"]*" data-zh="Oura 及 Android：/.test(page) && /an Oura file and its line, or a Health Connect table and its row/.test(page),
+  'ROADMAP, STATUS, consent gate, cite and run steps mark step 18 (how you rest, from Oura and Android) shipped, in both languages, and name step 19: ' + status);
 ok(/<li data-en="How you rest: a fifth source[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest, from more devices[^"]*Shipped: Fitbit \(Google Takeout\) and Garmin[^"]*count once/.test(page) &&
   /Step 17 shipped: how you rest, from more devices/.test(status) && /Fitbit export/.test(status) && /Garmin export/.test(status) && /a whole account is one person's/.test(status) && /one file at a time/.test(status) && /count once/.test(status) &&
-  /Next: how you rest, from Oura and Android/.test(status) && /第十七步已上線：你如何休息，出自更多裝置/.test(page) && /下一步：你如何休息，出自 Oura 及 Android/.test(page) &&
+  /第十七步已上線：你如何休息，出自更多裝置/.test(page) &&
   /from a Fitbit export \(Google Takeout\) or a Garmin export, a whole account is one person's/.test(page) && /Fitbit 匯出檔（Google Takeout）或 Garmin 匯出檔中，整個帳戶屬一人/.test(page) &&
   /<li data-en="Fitbit and Garmin: ask Google Takeout[^"]*--health ~\/Downloads\/Takeout[^"]*" data-zh="Fitbit 及 Garmin：/.test(page) && /a Fitbit or Garmin file and its entry number/.test(page),
-  'ROADMAP, STATUS, consent gate, cite and run steps mark step 17 (how you rest, from more devices: Fitbit and Garmin) shipped, in both languages, and name step 18: ' + status);
+  'ROADMAP, STATUS, consent gate, cite and run steps mark step 17 (how you rest, from more devices: Fitbit and Garmin) shipped, in both languages, and step 18 follows it: ' + status);
 ok(/<li data-en="More of your own words, from more apps[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest: a fifth source[^"]*Shipped[^"]*export\.xml, streamed[^"]*never read/.test(page) &&
   /Step 16 shipped: how you rest/.test(status) && /--health/.test(status) && /only from the devices and apps you name with --me/.test(status) && /never loaded whole/.test(status) &&
   /第十六步已上線：你如何休息/.test(page) && /A health record counts only if its source is a device or app you name/.test(page) && /健康紀錄只在其來源為你指明之裝置或 app 時方計入/.test(page) &&
@@ -891,6 +897,10 @@ ok(/<li data-en="Your whole calendar: monthly[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>
   /第十四步已上線：你身在何處/.test(page) && /<li data-en="Where you were: commits, sent mail and calendar flights[^"]*--one-tz[^"]*" data-zh="你身在何處：/.test(page),
   'ROADMAP, STATUS and run steps mark step 14 (where you were) shipped, in both languages: ' + status);
 const brief14 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+ok(/## How you rest, from Oura and Android \(step 18\)/.test(brief14) && /zenodo\.17411232/.test(brief14) && /total_sleep_duration/.test(brief14) && /Health Connect: a database, and whether to read it/.test(brief14) && /chat\.db/.test(brief14) &&
+  /node:sqlite/.test(brief14) && /application_info_table/.test(brief14) && /What is not read, and why \(step 18\)/.test(brief14) && /Google Fit/.test(brief14) && /18\. How you rest, from Oura and Android[^\n]*Shipped/.test(brief14) && /^19\. /m.test(brief14) &&
+  /from Oura and Android \(step 18\) keeps no state/.test(brief14) && /not yet checked against a real file/.test(brief14),
+  'BRIEF.md says where each header comes from, each column\'s clock, why the Health Connect database is read, whose records pass, what is not read, marks step 18 shipped and names step 19');
 ok(/## How you rest, from more devices \(step 17\)/.test(brief14) && /Fitbit/.test(brief14) && /Garmin/.test(brief14) && /What is not read yet, and why \(step 17\)/.test(brief14) && /Oura/.test(brief14) && /Google Fit/.test(brief14) &&
   /one person's account/.test(brief14) && /wall clock in `--tz`/.test(brief14) && /UTC/.test(brief14) && /count once/.test(brief14) && /17\. How you rest, from more devices[^\n]*Shipped/.test(brief14) && /^18\. /m.test(brief14) &&
   /from more devices \(step 17\) keeps no state/.test(brief14) && /per-hour/.test(brief14),
@@ -964,7 +974,7 @@ const shaFile = fs.existsSync(path.join(__dirname, 'mirror.js.sha256')) ? fs.rea
 ok(shaFile === sha + '  mirror.js\n', 'mirror.js.sha256 is the SHA-256 of the tested mirror.js (expected "' + sha + '  mirror.js")');
 ok(new RegExp('<code id="sha256">' + sha + '</code>').test(page), 'page prints the SHA-256 of the tested mirror.js (' + sha + ')');
 ok(require.resolve('./mirror.js') === path.join(__dirname, 'mirror.js') && shipped.equals(fs.readFileSync(require.resolve('./mirror.js'))), 'the tested module is the shipped file');
-ok(!fs.existsSync(path.join(__dirname, 'package.json')) && !/\brequire\(['"](?!fs['"]|os['"]|path['"]|crypto['"]|child_process['"])/.test(src), 'mirror.js needs nothing but Node built-ins (no package, no install step)');
+ok(!fs.existsSync(path.join(__dirname, 'package.json')) && !/\brequire\(['"](?!fs['"]|os['"]|path['"]|crypto['"]|child_process['"]|node:sqlite['"])/.test(src), 'mirror.js needs nothing but Node built-ins (no package, no install step; node:sqlite is built into Node 22.13+, step 18)');
 const runCmd = (/<pre class="cmd" id="run-cmd"><code>([\s\S]*?)<\/code><\/pre>/.exec(page) || [])[1] || '';
 ok(/^curl -fsSLO https:\/\/openmirror\.dawnstudio\.app\/mirror\.js$/m.test(runCmd) && /^curl -fsSLO https:\/\/openmirror\.dawnstudio\.app\/mirror\.js\.sha256$/m.test(runCmd) &&
    /^shasum -a 256 -c mirror\.js\.sha256$/m.test(runCmd) && /^node mirror\.js$/m.test(runCmd) && /^node mirror\.js --me \S+/m.test(runCmd), 'page "Run it yourself" carries the exact commands: download, checksum, first run, run');
@@ -1824,7 +1834,8 @@ fs.rmSync(h14, { recursive: true, force: true });
   fs.writeFileSync(path.join(t17, 'emptyfit', 'Global Export Data', 'sleep-2026-11-01.json'), '[]');
   const run17b = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', TZ17, '--out', path.join(t17, 'out2'), '--answers', a17, '--me', ME, '--health', path.join(t17, 'emptyfit')], { encoding: 'utf8' });
   ok(run17b.status === 1 && /holds no sleep .* or step record that could be read/.test(run17b.stderr) && !/sourceName/.test(run17b.stderr) && !fs.existsSync(path.join(t17, 'out2')), 'end-to-end: an account export with nothing to read fails loudly, writes nothing: ' + run17b.stderr);
-  ok(/Fitbit/.test(M.GUIDE) && /Google Takeout/.test(M.GUIDE) && /Garmin/.test(M.GUIDE) && /_sleepData\.json/.test(M.GUIDE) && /Oura and Google Fit are not read yet/.test(M.GUIDE), 'guide: names Fitbit (Takeout), Garmin, what is opened, and what is not read yet');
+  ok(/Fitbit/.test(M.GUIDE) && /Google Takeout/.test(M.GUIDE) && /Garmin/.test(M.GUIDE) && /_sleepData\.json/.test(M.GUIDE) && /sleepmodel\.csv/.test(M.GUIDE) && /dailyactivity\.csv/.test(M.GUIDE) && /health_connect_export\.db/.test(M.GUIDE) && /read-only/.test(M.GUIDE) && /Node 22\.13/.test(M.GUIDE) && /application_info_table/.test(M.GUIDE) && /Google Fit is not read/.test(M.GUIDE),
+    'guide: names Fitbit (Takeout), Garmin, Oura and Health Connect, what is opened, how to list your apps, and what is not read');
 
   // Step 15 rough edge, fixed here: --one-tz also resets the zone a Signal date with an offset carried.
   const sigOwn = [{ source: 'chat', chat: 'c', line: 1, date: '2026-11-01T10:00:00.000Z', zone: '+09:00' }];
@@ -1868,6 +1879,224 @@ fs.rmSync(h14, { recursive: true, force: true });
     'large Fitbit Takeout (' + Math.round(total / 1e6) + ' MB in ' + files + ' steps files): each file read once, alone; every day counted: ' + JSON.stringify({ reads, days: gb.own.length, err: rb[0].error, ms: Date.now() - t0 }));
   ok(peak < 40e6 && held < 16e6, 'large Fitbit Takeout: memory retained between files stays small (peak ' + Math.round(peak / 1e6) + ' MB beyond the file being read, ' + Math.round(held / 1e6) + ' MB held after)');
   fs.rmSync(tb, { recursive: true, force: true });
+}
+
+// --- step 18: how you rest, from Oura (web export CSVs) ---------------------------------------------------------------
+// The header is the one a real Oura export writes (sleepmodel.csv, checked against Zenodo 10.5281/zenodo.17411232):
+// `;` between cells, JSON cells written unquoted, times with the ring's own offset, durations in seconds.
+const OURA_HEAD = 'id;average_breath;average_heart_rate;average_hrv;awake_time;bedtime_end;bedtime_start;day;deep_sleep_duration;efficiency;heart_rate;hrv;latency;light_sleep_duration;low_battery_alert;lowest_heart_rate;movement_30_sec;period;readiness;readiness_score_delta;rem_sleep_duration;restless_periods;sleep_algorithm_version;sleep_analysis_reason;sleep_phase_30_sec;sleep_phase_5_min;sleep_score_delta;time_in_bed;total_sleep_duration;type';
+// Builds an Oura export: 12 nights at 23:30–07:00 at +00:00, 400 min asleep of 450 in bed, plus a nap, a deleted period,
+// a broken row, and daily steps (a date, no clock). Returns the folder.
+function ouraExport(dir) {
+  const p2 = x => String(x).padStart(2, '0'), rows = [OURA_HEAD];
+  const row = (id, s, e, inBed, asleep, type) => [id, '15.9', '', '', '900', e, s, s.slice(0, 10), '3600', '88', '{"interval": 300, "items": [61, 60], "timestamp": "' + s + '"}', '', '600', '14400', 'False', '52', '1112', String(id),
+    '{"contributors": {"activity_balance": 76, "sleep_regularity": null}, "score": 87}', '0', '6000', '21', 'v2', '', '4422', '4422', '0', String(inBed), String(asleep), type].join(';');
+  for (let d = 1; d <= 12; d++) rows.push(row(d, '2026-11-' + p2(d) + 'T23:30:00.000+00:00', '2026-11-' + p2(d + 1) + 'T07:00:00.000+00:00', 27000, 24000, 'long_sleep'));
+  rows.push(row(90, '2026-11-14T14:00:00.000+00:00', '2026-11-14T14:40:00.000+00:00', 2400, 1800, 'late_nap'));
+  rows.push(row(91, '2026-11-15T23:00:00.000+00:00', '2026-11-16T07:00:00.000+00:00', 28800, 27000, 'deleted'));
+  rows.push('broken;row');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'sleepmodel.csv'), rows.join('\n') + '\n');
+  const act = ['id;active_calories;class_5_min;contributors;day;steps;timestamp'];
+  for (let d = 1; d <= 12; d++) act.push(d + ';300;1112;{"meet_daily_targets": 60};2026-11-' + p2(d) + ';' + (d <= 6 ? 3000 : 9000) + ';2026-11-' + p2(d) + 'T04:00:00.000+00:00');
+  act.push('99;0;;{};not-a-day;5;x');
+  fs.writeFileSync(path.join(dir, 'dailyactivity.csv'), act.join('\r\n') + '\r\n');
+  fs.writeFileSync(path.join(dir, 'heartrate.csv'), 'bpm;source;timestamp\n61;awake;SECRET-HR\n');
+  fs.writeFileSync(path.join(dir, 'dailysleep.csv'), 'id;contributors;day;score;timestamp\nx;{};2026-11-02;82;SECRET-DS\n');
+  fs.writeFileSync(path.join(dir, 'temperature.csv'), 'SECRET-TEMP\n');
+  return dir;
+}
+// The checks on an Oura reader; returns what failed (a mutant of mirror.js must fail at least one).
+function ouraChecks(Mx, dir) {
+  const bad = [], TZ = 'Asia/Hong_Kong', NOW = '2026-11-30T00:00:00Z';
+  let raws;
+  try { raws = Mx.readHealth(dir, { tz: TZ }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'oura' && r.account === true && r.sources.join() === 'Oura account')) bad.push('one Oura account export');
+  if (!(r.filesNotRead === 3 && r.unreadable === 2 && r.inBed === 1)) bad.push('counts: ' + JSON.stringify({ f: r.filesNotRead, u: r.unreadable, b: r.inBed }));
+  const g = Mx.ownRecords(raws, [ME], { now: NOW, tz: TZ }), n = g.own.filter(x => x.kind === 'night'), d = g.own.filter(x => x.kind === 'steps');
+  if (!(n.length === 12 && n.every(x => x.mins === 400))) bad.push('nights: minutes asleep from total_sleep_duration (400 of 450 in bed): ' + n.map(x => x.mins).join());
+  if (!(n.length && n.every(x => x.off === '+00:00' && /T23:30:00\+00:00$/.test(x.date) && /T07:00:00\+00:00$/.test(x.end)))) bad.push('nights read at the offset each carries: ' + (n[0] || {}).date);
+  if (g.healthDropped.naps !== 1) bad.push('a nap is not a night');
+  const lines = fs.readFileSync(path.join(dir, 'sleepmodel.csv'), 'utf8').split('\n');
+  if (!(n.length && n.every(x => /^sleepmodel\.csv~[0-9a-f]{4}$/.test(x.health) && lines[x.line - 1].split(';')[28] === '24000'))) bad.push('a night cites file and line');
+  const day = k => (d.find(x => Mx.localParts(x.date, TZ).day === '2026-11-' + String(k).padStart(2, '0')) || {}).steps;
+  if (!(d.length === 12 && day(1) === 3000 && day(12) === 9000 && d.every(x => !x.off))) bad.push('steps: one day per date in --tz, no offset invented: ' + d.map(x => x.steps).join());
+  const act = fs.readFileSync(path.join(dir, 'dailyactivity.csv'), 'utf8').split('\r\n');
+  if (!(d.length && d.every(x => /^dailyactivity\.csv~[0-9a-f]{4}$/.test(x.health) && act[x.line - 1].split(';')[5] === String(x.steps)))) bad.push('a step day cites file and line');
+  return bad;
+}
+// Mutation seam: a copy of mirror.js with one change; a check that passes on it would not catch that break.
+function mutantOf(dir, from, to) {
+  const src = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  if (!src.includes(from)) return null;
+  const f = path.join(dir, 'mutant-' + crypto.createHash('sha256').update(from + '\0' + to).digest('hex').slice(0, 8) + '.js');
+  fs.writeFileSync(f, src.replace(from, to));
+  return require(f);
+}
+{
+  const t18 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step18-'));
+  const od = ouraExport(path.join(t18, 'oura'));
+  const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+  fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+  fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+  try { M.readHealth(od, { tz: 'UTC' }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+  ok(opened.sort().join() === 'dailyactivity.csv,sleepmodel.csv', 'oura: only sleepmodel.csv and dailyactivity.csv are opened; heart rate, daily sleep scores and temperature never: ' + opened.join());
+  const bad = ouraChecks(M, od);
+  ok(!bad.length, 'oura: sleep periods (seconds asleep, at their own offset), daily steps (a date in --tz), counts and citations: ' + bad.join('; '));
+  // Comma-separated with quoted JSON cells, a BOM, and the older name sleep.csv with a date range: read the same.
+  const cd = path.join(t18, 'oura-comma');
+  fs.mkdirSync(cd);
+  const comma = fs.readFileSync(path.join(od, 'sleepmodel.csv'), 'utf8').split('\n').filter(Boolean).map(l => l === 'broken;row' ? 'broken,row' : l.split(';').map(c => /[",]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c).join(','));
+  fs.writeFileSync(path.join(cd, 'sleep_2026-11-01_2026-11-30.csv'), '﻿' + comma.join('\n') + '\n');
+  const cr = M.readHealth(cd, { tz: 'UTC' })[0], cn = M.ownRecords([cr], [ME], { now: '2026-11-30T00:00:00Z', tz: 'UTC' }).own.filter(x => x.kind === 'night');
+  ok(cn.length === 12 && cn.every(x => x.mins === 400 && x.off === '+00:00') && cr.unreadable === 1, 'oura: a comma export with quoted JSON cells, a BOM and the name sleep_<dates>.csv reads the same: ' + cn.length + ' ' + cr.unreadable);
+  // A file named like Oura's but without its columns stops the run; nothing is guessed.
+  const wd = path.join(t18, 'not-oura'); fs.mkdirSync(wd);
+  fs.writeFileSync(path.join(wd, 'sleep.csv'), 'date,hours\n2026-11-01,7\n');
+  let werr = '';
+  try { M.readHealth(wd, { tz: 'UTC' }); } catch (e) { werr = e.message; }
+  ok(/not an Oura export file \(no bedtime_start/.test(werr), 'oura: a sleep.csv without Oura\'s columns stops the run and names the missing column: ' + werr);
+  // Each new check catches a broken reader: every mutant must fail ouraChecks.
+  const muts = [
+    ['time in bed read as asleep', 'Number(x.total_sleep_duration) / 60', 'Number(x.time_in_bed) / 60'],
+    ['offset dropped', 'off: s.off, offEnd: e.off, v, line: n, file: cite', 'v, line: n, file: cite'],
+    ['deleted read as sleep', '/^(deleted|rest)$/i.test(x.type', '/^(none)$/i.test(x.type'],
+    ['steps day not in --tz', "h: 12, mi: 0, s: 0 }, tz); // a date with no clock", "h: 0, mi: 0, s: 0 }, 'Pacific/Kiritimati'); // a date with no clock"],
+    ['step line off by one', "raw.samples.push({ k: 'steps', src: 0, a, b: a, v, line: n, file: cite });", "raw.samples.push({ k: 'steps', src: 0, a, b: a, v, line: n + 1, file: cite });"],
+    ['quoted cell not unquoted', "if (line[i] === '\"') {", "if (false) {"],
+  ];
+  const commaOk = Mx => { try { const r = Mx.readHealth(cd, { tz: 'UTC' }); return Mx.ownRecords(r, [ME], { now: '2026-11-30T00:00:00Z', tz: 'UTC' }).own.filter(x => x.kind === 'night' && x.mins === 400).length === 12; } catch (e) { return false; } };
+  const survived = muts.filter(([, from, to]) => { const Mx = mutantOf(t18, from, to); return !Mx || (!ouraChecks(Mx, od).length && commaOk(Mx)); }).map(m => m[0]);
+  ok(!survived.length, 'oura seam: every mutant of the reader is caught (none survives): ' + survived.join(', '));
+  fs.rmSync(t18, { recursive: true, force: true });
+}
+
+// Oura end to end: the CLI with an Oura folder alone; nothing of heart rate, readiness or temperature reaches the reading.
+{
+  const t18e = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step18e-'));
+  const od = ouraExport(path.join(t18e, 'oura')), o = path.join(t18e, 'out');
+  const run = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', 'Asia/Hong_Kong', '--out', o, '--answers', path.join(t18e, 'a'), '--me', ME, '--health', od], { encoding: 'utf8' });
+  const f = run.status === 0 ? fs.readdirSync(o).filter(x => /-work\.md$/.test(x)) : [], b = f.length ? fs.readFileSync(path.join(o, f[0]), 'utf8') : '';
+  ok(run.status === 0 && /^## rest$/m.test(b) && /health:sleepmodel\.csv~[0-9a-f]{4}:\d+ 2026-11-/.test(b) && /health:dailyactivity\.csv~[0-9a-f]{4}:\d+ /.test(b) && /3 other files in the account export/.test(b) && /2 sleep or step record\(s\) could not be read/.test(run.stderr),
+    'oura end-to-end: a reading from an Oura export alone, cited by file and line; other files counted; unreadable rows said on stderr: ' + run.stderr);
+  const leak = /SECRET|contributors|readiness|average_breath|bpm/i.exec(b);
+  ok(b && !leak, 'oura end-to-end: no heart rate, readiness, temperature or score detail in the reading' + (leak ? ' (found "' + leak[0] + '")' : ''));
+  fs.rmSync(t18e, { recursive: true, force: true });
+}
+// --- step 18: how you rest, from Android (Health Connect's own export: one SQLite database) ----------------------------
+// The fixture uses the tables and columns open-source readers query against real exports (schema 26/28). Times are
+// epoch ms, zone offsets seconds. A phone gathers many apps: only the apps the owner names with --me pass.
+let hcSqlite = null;
+try { hcSqlite = require('node:sqlite'); } catch (e) { hcSqlite = null; }
+function hcExport(file) {
+  const db = new hcSqlite.DatabaseSync(file);
+  db.exec(`CREATE TABLE application_info_table (row_id INTEGER PRIMARY KEY AUTOINCREMENT, package_name TEXT NOT NULL UNIQUE, app_name TEXT, app_icon BLOB, record_types_used TEXT);
+    CREATE TABLE sleep_session_record_table (row_id INTEGER PRIMARY KEY AUTOINCREMENT, uuid BLOB, last_modified_time INTEGER, client_record_id TEXT, client_record_version TEXT, device_info_id INTEGER, app_info_id INTEGER, recording_method INTEGER,
+      start_time INTEGER, start_zone_offset INTEGER, end_time INTEGER, end_zone_offset INTEGER, local_date INTEGER, notes TEXT, title TEXT);
+    CREATE TABLE sleep_stages_table (parent_key INTEGER, stage_start_time INTEGER, stage_end_time INTEGER, stage_type INTEGER);
+    CREATE TABLE steps_record_table (row_id INTEGER PRIMARY KEY AUTOINCREMENT, uuid BLOB, app_info_id INTEGER, count INTEGER, start_time INTEGER, start_zone_offset INTEGER, end_time INTEGER, end_zone_offset INTEGER, local_date INTEGER);
+    CREATE TABLE heart_rate_record_table (row_id INTEGER PRIMARY KEY AUTOINCREMENT, app_info_id INTEGER, start_time INTEGER, end_time INTEGER, title TEXT);
+    CREATE TABLE weight_record_table (row_id INTEGER PRIMARY KEY AUTOINCREMENT, app_info_id INTEGER, time INTEGER, weight REAL);`);
+  const app = db.prepare('INSERT INTO application_info_table (package_name, app_name) VALUES (?, ?)');
+  app.run('com.sec.android.app.shealth', 'Samsung Health'); app.run('com.example.familyscale', 'SECRET Family Scale'); app.run('com.google.android.apps.fitness', 'Fit');
+  const ses = db.prepare('INSERT INTO sleep_session_record_table (app_info_id, start_time, start_zone_offset, end_time, end_zone_offset, title) VALUES (?, ?, ?, ?, ?, ?)');
+  const stg = db.prepare('INSERT INTO sleep_stages_table (parent_key, stage_start_time, stage_end_time, stage_type) VALUES (?, ?, ?, ?)');
+  const H = 36e5, M = 6e4, HK = 8 * 3600;
+  for (let d = 1; d <= 10; d++) { // 23:30–07:00 in Hong Kong (15:30–23:00 UTC): light 3.5 h, awake 30 min, deep 3.5 h → 420 min asleep of 450
+    const a = Date.UTC(2026, 10, d, 15, 30), b = a + 7.5 * H;
+    const id = Number(ses.run(1, a, HK, b, HK, 'SECRET-TITLE').lastInsertRowid);
+    stg.run(id, a, a + 3.5 * H, 4); stg.run(id, a + 3.5 * H, a + 4 * H, 1); stg.run(id, a + 4 * H, b, 5);
+  }
+  ses.run(3, Date.UTC(2026, 10, 12, 15, 0), HK, Date.UTC(2026, 10, 12, 21, 0), HK, null); // Fit, no stages: all of it asleep (360 min)
+  ses.run(2, Date.UTC(2026, 10, 13, 15, 0), HK, Date.UTC(2026, 10, 13, 23, 0), HK, null); // someone else's app: dropped, counted
+  const inBed = Number(ses.run(1, Date.UTC(2026, 10, 14, 15, 0), HK, Date.UTC(2026, 10, 14, 23, 0), HK, null).lastInsertRowid);
+  stg.run(inBed, Date.UTC(2026, 10, 14, 15, 0), Date.UTC(2026, 10, 14, 23, 0), 7); // awake in bed all night: not sleep
+  ses.run(1, Date.UTC(2026, 10, 15, 15, 0), null, Date.UTC(2026, 10, 15, 22, 0), null, null); // no offset: placed in --tz (420 min)
+  ses.run(1, null, HK, null, HK, null); // no times: unreadable
+  const stp = db.prepare('INSERT INTO steps_record_table (app_info_id, count, start_time, start_zone_offset, end_time, end_zone_offset) VALUES (?, ?, ?, ?, ?, ?)');
+  for (let d = 1; d <= 10; d++) for (let q = 0; q < 8; q++) { // 01:00–03:00 UTC (09:00–11:00 HK), 15-minute records of 250 = 2000 a day
+    const a = Date.UTC(2026, 10, d, 1) + q * 15 * M;
+    stp.run(1, 250, a, HK, a + 15 * M, HK);
+    if (d === 3) stp.run(3, 400, a, HK, a + 15 * M, HK); // Fit counted the same walk higher that day: 3200, the higher count, never the sum
+    stp.run(2, 9999, a, HK, a + 15 * M, HK); // someone else's app
+  }
+  stp.run(1, 0, Date.UTC(2026, 10, 2, 5), HK, Date.UTC(2026, 10, 2, 6), HK); // zero steps: not a step
+  stp.run(1, 100, null, HK, null, HK); // unreadable
+  const hr = db.prepare('INSERT INTO heart_rate_record_table (app_info_id, start_time, title) VALUES (1, 0, ?)');
+  for (let i = 0; i < 5; i++) hr.run('SECRET-HR');
+  db.prepare('INSERT INTO weight_record_table (app_info_id, time, weight) VALUES (2, 0, 61.5)').run();
+  db.close();
+  return file;
+}
+function hcChecks(Mx, file) {
+  const bad = [], TZ = 'Asia/Hong_Kong', NOW = '2026-11-30T00:00:00Z';
+  let raws;
+  try { raws = Mx.readHealth(file, { tz: TZ }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'health-connect' && !r.account)) bad.push('one Health Connect export, not an account export');
+  if (!(r.notRead === 6 && r.unreadable === 2 && r.inBed === 1)) bad.push('counts: ' + JSON.stringify({ n: r.notRead, u: r.unreadable, b: r.inBed }));
+  const g = Mx.ownRecords(raws, [ME, 'Samsung Health', 'Fit'], { now: NOW, tz: TZ }), n = g.own.filter(x => x.kind === 'night'), d = g.own.filter(x => x.kind === 'steps');
+  if (!(n.length === 12 && n.filter(x => x.mins === 420).length === 11 && n.filter(x => x.mins === 360).length === 1)) bad.push('nights: asleep stages only (420 of 450), no stages = all asleep (360): ' + n.map(x => x.mins).join());
+  if (!(n.filter(x => x.off === '+08:00' && /T23:30:00\+08:00$/.test(x.date) && /T07:00:00\+08:00$/.test(x.end)).length === 10 && n.filter(x => !x.off).length === 1)) bad.push('nights read at the offset each carries; none invented: ' + n.map(x => x.date).join());
+  if (!(g.healthDropped.records === 21 && g.healthDropped.sources === 1)) bad.push('someone else\'s app dropped and counted (1 sleep, 20 hourly step sums): ' + JSON.stringify(g.healthDropped));
+  const day = k => (d.find(x => Mx.localParts(x.date, TZ).day === '2026-11-' + String(k).padStart(2, '0')) || {}).steps;
+  if (!(d.length === 10 && day(1) === 2000 && day(3) === 3200 && d.every(x => x.off === '+08:00'))) bad.push('steps: per day, the higher of two apps, never the sum: ' + d.map(x => x.steps).join());
+  if (!(n.every(x => /^health_connect_export\.db~[0-9a-f]{4}\/sleep_session_record_table$/.test(x.health)) && d.every(x => /^health_connect_export\.db~[0-9a-f]{4}\/steps_record_table$/.test(x.health)))) bad.push('cites the database file and table: ' + (n[0] || {}).health);
+  const db = new hcSqlite.DatabaseSync(file, { readOnly: true });
+  try {
+    if (!n.every(x => { const s = db.prepare('SELECT start_time FROM sleep_session_record_table WHERE rowid = ?').get(x.line); return s && Number(s.start_time) === Date.parse(x.date); })) bad.push('a night cites the row it rests on');
+    if (!d.every(x => { const s = db.prepare('SELECT start_time, app_info_id FROM steps_record_table WHERE rowid = ?').get(x.line); return s && Number(s.start_time) === Date.parse(x.date) && s.app_info_id !== 2; })) bad.push('a step day cites the row it rests on');
+  } finally { db.close(); }
+  return bad;
+}
+{
+  const t18b = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step18hc-'));
+  if (!hcSqlite) {
+    fs.writeFileSync(path.join(t18b, 'health_connect_export.db'), 'SQLite format 3\0');
+    let err = '';
+    try { M.readHealth(path.join(t18b, 'health_connect_export.db'), { tz: 'UTC' }); } catch (e) { err = e.message; }
+    ok(/needs Node 22\.13 or later/.test(err) && /Nothing was written/.test(err), 'health connect: on a Node without node:sqlite the run stops and says which Node it needs: ' + err);
+  } else {
+    const hd = path.join(t18b, 'Health Connect'); fs.mkdirSync(hd);
+    const hf = hcExport(path.join(hd, 'health_connect_export.db'));
+    const before = crypto.createHash('sha256').update(fs.readFileSync(hf)).digest('hex');
+    const bad = hcChecks(M, hf);
+    ok(!bad.length, 'health connect: sleep from asleep stages at the phone\'s offset, steps per app per day, only named apps pass, other tables only counted, cited by table and row: ' + bad.join('; '));
+    ok(crypto.createHash('sha256').update(fs.readFileSync(hf)).digest('hex') === before && fs.readdirSync(hd).join() === 'health_connect_export.db', 'health connect: the export is opened read-only: not a byte changed, no journal left beside it');
+    const fr = M.readHealth(t18b, { tz: 'UTC' });
+    ok(fr.length === 1 && fr[0].format === 'health-connect', 'health connect: the unzipped folder is found by the database\'s name');
+    // Only an app you name passes: an email alone names no app, so nothing passes and the CLI says how to list the apps.
+    const o18 = path.join(t18b, 'out'), a18 = path.join(t18b, 'ans');
+    const runNo = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', 'Asia/Hong_Kong', '--out', o18, '--answers', a18, '--me', ME, '--health', hd], { encoding: 'utf8' });
+    ok(runNo.status === 1 && /application_info_table/.test(runNo.stderr) && /--me "Samsung Health"/.test(runNo.stderr) && !fs.existsSync(o18), 'health connect end-to-end: no app named, nothing passes, the run says how to list the apps and writes nothing: ' + runNo.stderr.slice(-300));
+    const runYes = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', 'Asia/Hong_Kong', '--out', o18, '--answers', a18, '--me', ME, '--me', 'Samsung Health', '--me', 'Fit', '--health', hd], { encoding: 'utf8' });
+    const f18 = runYes.status === 0 ? fs.readdirSync(o18).filter(f => /-work\.md$/.test(f)) : [], b18 = f18.length ? fs.readFileSync(path.join(o18, f18[0]), 'utf8') : '';
+    ok(runYes.status === 0 && /^## rest$/m.test(b18) && /health:health_connect_export\.db~[0-9a-f]{4}\/sleep_session_record_table:\d+ 2026-11-/.test(b18) && /1 source you did not name/.test(runYes.stderr + b18),
+      'health connect end-to-end: a reading from the named apps, cited by table and row: ' + runYes.stderr);
+    const leak18 = /SECRET|Family Scale|Samsung|shealth|com\.google|61\.5/i.exec(b18);
+    ok(b18 && !leak18, 'health connect end-to-end: no app name, package, title, heart rate or weight reaches the reading' + (leak18 ? ' (found "' + leak18[0] + '")' : ''));
+    // A database without Health Connect's tables stops the run and names what is missing; a non-SQLite .db too.
+    const od = new hcSqlite.DatabaseSync(path.join(t18b, 'other.db')); od.exec('CREATE TABLE notes (x)'); od.close();
+    fs.writeFileSync(path.join(t18b, 'fake.db'), 'not a database');
+    let e1 = '', e2 = '';
+    try { M.readHealth(path.join(t18b, 'other.db'), { tz: 'UTC' }); } catch (e) { e1 = e.message; }
+    try { M.readHealth(path.join(t18b, 'fake.db'), { tz: 'UTC' }); } catch (e) { e2 = e.message; }
+    ok(/missing application_info_table, sleep_session_record_table, steps_record_table, sleep_stages_table/.test(e1) && /not a SQLite database/.test(e2), 'health connect: another database, or a file that is not one, stops the run and says why: ' + e1 + ' | ' + e2);
+    ok(M.hcOffset(28800) === '+08:00' && M.hcOffset(-12600) === '-03:30' && M.hcOffset(0) === '+00:00' && M.hcOffset(null) === null && M.hcOffset(999999) === null, 'health connect: zone offsets in seconds become ±hh:mm; none or nonsense is no offset');
+    // Each check catches a broken reader: every mutant must fail hcChecks.
+    const muts = [
+      ['stages ignored (time in bed read as sleep)', 'if (stages.length) v = stages', 'if (false) v = stages'],
+      ['awake read as sleep', 'HC_ASLEEP = new Set([2, 4, 5, 6])', 'HC_ASLEEP = new Set([1, 2, 4, 5, 6, 7])'],
+      ['offset dropped', "file: sleepCite }, off ? { off, offEnd } : {})", "file: sleepCite }, {})"],
+      ['every app passes as an account', "format: 'health-connect', key:", "format: 'health-connect', account: true, key:"],
+      ['two apps summed into one source', 'const s = src(x.app), off', 'const s = 0, off'],
+      ['steps cite the wrong row', 'line: Number(x.rid), file: stepsCite', 'line: Number(x.rid) + 1, file: stepsCite'],
+    ];
+    const survived = muts.filter(([, from, to]) => { const Mx = mutantOf(t18b, from, to); return !Mx || !hcChecks(Mx, hf).length; }).map(m => m[0]);
+    ok(!survived.length, 'health connect seam: every mutant of the reader is caught (none survives): ' + survived.join(', '));
+  }
+  fs.rmSync(t18b, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
