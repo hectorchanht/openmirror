@@ -57,6 +57,11 @@
  * records and export_cda.xml are never read. Each record is read at its own UTC offset. The rest facet: sleep, steps, and
  * beside your work (rest-work) and meetings (rest-meet).
  *
+ * How you rest, from more devices (step 17): `--health` also reads a Fitbit export (Google Takeout: sleep-*.json, steps-*.json)
+ * and a Garmin export (*_sleepData.json), a file at a time; every other file is never opened. A whole account export is one
+ * person's, so its records pass as the owner's (no device names). Fitbit sleep is wall clock in --tz; Fitbit steps and
+ * Garmin sleep are UTC instants; all are placed by --tz and journeys. Exports of one night from two devices count once.
+ *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
  * or held. Interpretations only past a higher threshold, as questions. A reading stores its own numbers in one
@@ -87,7 +92,7 @@
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|data.json|folder> ...] [--health <export.xml|folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|data.json|folder> ...] [--health <export.xml|Takeout|Garmin folder> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`   `node mirror.js care [--care <file>]`
  */
 'use strict';
@@ -989,7 +994,7 @@ function parseHealth(file) {
     const s = healthTime(a.startDate), e = healthTime(a.endDate);
     if (!s || !e || e.ms < s.ms) { raw.unreadable++; return; }
     let v;
-    if (t[1] === HEALTH_SLEEP) { if (!HEALTH_ASLEEP.test(a.value || '')) { raw.inBed++; return; } v = 1; }
+    if (t[1] === HEALTH_SLEEP) { if (!HEALTH_ASLEEP.test(a.value || '')) { raw.inBed++; return; } v = (e.ms - s.ms) / 6e4; } // an asleep span: all of it asleep
     else { v = Number(a.value); if (!(v >= 0) || !isFinite(v)) { raw.unreadable++; return; } }
     const name = xmlUnescape(a.sourceName || '');
     if (!srcIx.has(name)) { srcIx.set(name, raw.sources.length); raw.sources.push(name); }
@@ -1000,17 +1005,122 @@ function parseHealth(file) {
   raw.file = path.basename(file) + '~' + crypto.createHash('sha256').update('health|' + (raw.exportDate || raw.key)).digest('hex').slice(0, 4);
   return raw;
 }
-// --health <export.xml | folder>: a folder is the unzipped export (apple_health_export/), read for export.xml only;
-// export_cda.xml (a clinical document), workout routes and ECG files beside it are never opened.
-function readHealth(p) {
-  if (!fs.existsSync(p)) throw new Error('--health: ' + p + ' does not exist. Nothing was written.');
-  if (/\.zip$/i.test(p)) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the apple_health_export folder or its export.xml. Nothing was written.');
-  let f = p;
-  if (fs.statSync(p).isDirectory()) {
-    f = [path.join(p, 'export.xml'), path.join(p, 'apple_health_export', 'export.xml')].find(x => fs.existsSync(x));
-    if (!f) throw new Error('--health: no export.xml in ' + p + ' (export_cda.xml and other files are never read). Nothing was written.');
+// ---- how you rest, from more devices (step 17): Fitbit (Google Takeout) and Garmin (account data export) ---------------
+// Both are a whole account's export: no record names a device, so the account is the one source (see ownHealth). Each is
+// many JSON files (Fitbit: one file per 30 days per kind; Garmin: one per date range); a folder is walked by file NAME
+// only, and only the files below are opened, one at a time, parsed, reduced and let go: a folder is never held at once.
+// - Fitbit `sleep-YYYY-MM-DD.json`: [{ startTime, endTime, minutesAsleep, ... }]. startTime has no offset: it is the
+//   wall clock of the night, read in --tz and moved by a calendar journey (step 14), as a chat export is.
+// - Fitbit `steps-YYYY-MM-DD.json`: [{ dateTime: "MM/DD/YY HH:MM:SS", value: "12" }], one per minute, in UTC (the
+//   export writes per-minute steps and heart rate in UTC, sleep in local time). Summed per UTC hour inside the parser,
+//   so a year is 9,000 hourly samples, not 500,000 minutes; a minute with 0 steps is not a step.
+// - Garmin `…_sleepData.json` (DI_CONNECT/DI-Connect-Wellness): [{ sleepStartTimestampGMT, sleepEndTimestampGMT,
+//   deepSleepSeconds, lightSleepSeconds, remSleepSeconds, awakeSleepSeconds, ... }]. GMT: an instant with no zone of
+//   its own, placed by --tz and journeys. Minutes asleep = deep + light + REM (awake and unmeasured are not sleep).
+// Never opened: every other file (heart rate, HRV, SpO2, calories, weight, exercise and its GPS, profile, menstrual
+// health, Garmin's UDSFile daily summaries, whose step fields are not documented anywhere, and the rest): counted.
+const FITBIT_SLEEP = /^sleep-\d{4}-\d\d-\d\d\.json$/i, FITBIT_STEPS = /^steps-\d{4}-\d\d-\d\d\.json$/i, GARMIN_SLEEP = /(^|_)sleepData\.json$/i;
+const FITBIT_TIME = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(\.\d+)?$/, FITBIT_MINUTE = /^(\d\d)\/(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d)$/;
+const GARMIN_GMT = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?$/;
+const HEALTH_FILE_MAX = 256 * 1024 * 1024; // one account-export file; a bigger one is not what these exports write
+// A cited file name keeps its kind and dates; an email, and any run of 6+ digits that is not a date (Garmin puts the
+// account's number in its file names), become @…. Then ~4 hex of the name and size: the same file cites the same way.
+function healthCiteName(f) {
+  const b = path.basename(f), m = b.replace(/[^\s_@\/]+@[^\s_\/]+/g, '@…').replace(/(^|[^\d-])\d{6,}(?![\d-])/g, '$1@…');
+  return m + '~' + crypto.createHash('sha256').update('health|' + b + '|' + fs.statSync(f).size).digest('hex').slice(0, 4);
+}
+// Walks a folder by name only (no file is opened here), never following a link; returns the files each reader takes.
+function accountFiles(dir) {
+  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], other: 0 };
+  const walk = (d, depth) => {
+    if (depth > 8) return;
+    for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : 1)) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f, depth + 1);
+      else if (!e.isFile()) continue;
+      else if (FITBIT_SLEEP.test(e.name)) found.fitbitSleep.push(f);
+      else if (FITBIT_STEPS.test(e.name)) found.fitbitSteps.push(f);
+      else if (GARMIN_SLEEP.test(e.name)) found.garminSleep.push(f);
+      else found.other++;
+    }
+  };
+  walk(dir, 0);
+  return found;
+}
+function healthJson(f, what) { // one file, whole: these are an account's 30-day slices, never the whole export
+  const size = fs.statSync(f).size;
+  if (size > HEALTH_FILE_MAX) throw new Error('--health: ' + path.basename(f) + ' is ' + Math.round(size / 1e6) + ' MB, larger than any ' + what + ' file. Nothing was written.');
+  let a;
+  try { a = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { throw new Error('--health: ' + path.basename(f) + ' is not readable JSON (' + e.message + '). Nothing was written.'); }
+  if (!Array.isArray(a)) throw new Error('--health: ' + path.basename(f) + ' is not ' + what + ' file (no list of records). Nothing was written.');
+  return a;
+}
+function accountRaw(kind, dir, other) {
+  return { source: 'health', format: kind, account: true, key: 'health|' + kind + '|' + fs.realpathSync(dir), samples: [], sources: [kind === 'fitbit' ? 'Fitbit account' : 'Garmin account'],
+    notRead: 0, inBed: 0, unreadable: 0, filesNotRead: other || 0, file: kind };
+}
+function parseFitbit(dir, files, tz, other) {
+  const raw = accountRaw('fitbit', dir, other);
+  for (const f of files.fitbitSleep) {
+    const cite = healthCiteName(f);
+    healthJson(f, 'a Fitbit sleep').forEach((x, i) => {
+      const s = x && FITBIT_TIME.exec(x.startTime || ''), e = x && FITBIT_TIME.exec(x.endTime || ''), v = x && Number(x.minutesAsleep);
+      if (!s || !e || !(v >= 0) || !isFinite(v)) { raw.unreadable++; return; }
+      const wall = m => wallToUtc({ y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5], s: +m[6] }, tz), a = wall(s), b = wall(e);
+      if (!(b >= a) || v > (b - a) / 6e4 + 1) { raw.unreadable++; return; }
+      raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: i + 1, file: cite });
+    });
   }
-  return [parseHealth(f)];
+  for (const f of files.fitbitSteps) {
+    const cite = healthCiteName(f), hours = new Map();
+    healthJson(f, 'a Fitbit steps').forEach((x, i) => {
+      const m = x && FITBIT_MINUTE.exec(x.dateTime || ''), v = x && Number(x.value);
+      if (!m || !(v >= 0) || !isFinite(v)) { raw.unreadable++; return; }
+      if (!v) return;
+      const ms = Date.UTC(2000 + +m[3], +m[1] - 1, +m[2], +m[4], +m[5], +m[6]), h = ms - ms % 36e5;
+      const t = hours.get(h);
+      if (t) { t.v += v; if (ms < t.a) { t.a = ms; t.line = i + 1; } } else hours.set(h, { k: 'steps', src: 0, a: ms, b: ms + 6e4, v, line: i + 1, file: cite });
+    });
+    hours.forEach(t => raw.samples.push(t));
+  }
+  return raw;
+}
+function parseGarmin(dir, files, other) {
+  const raw = accountRaw('garmin', dir, other);
+  for (const f of files.garminSleep) {
+    const cite = healthCiteName(f);
+    healthJson(f, 'a Garmin sleepData').forEach((x, i) => {
+      const s = x && GARMIN_GMT.exec(x.sleepStartTimestampGMT || ''), e = x && GARMIN_GMT.exec(x.sleepEndTimestampGMT || '');
+      const parts = x ? ['deepSleepSeconds', 'lightSleepSeconds', 'remSleepSeconds'].map(k => x[k]).filter(n => typeof n === 'number' && n >= 0) : [];
+      if (!s || !e || !parts.length) { raw.unreadable++; return; } // an unconfirmed sleep window carries no asleep time
+      const a = Date.parse(s[1] + 'Z'), b = Date.parse(e[1] + 'Z'), v = parts.reduce((p, q) => p + q, 0) / 60;
+      if (!(b >= a) || v > (b - a) / 6e4 + 1) { raw.unreadable++; return; }
+      raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: i + 1, file: cite });
+    });
+  }
+  return raw;
+}
+// --health <export.xml | folder | one account-export file>: an Apple Health folder is the unzipped export
+// (apple_health_export/), read for export.xml only; export_cda.xml (a clinical document), workout routes and ECG files
+// beside it are never opened. A folder may also hold a Fitbit Takeout or a Garmin export (step 17), read by file name.
+function readHealth(p, opts) {
+  const tz = (opts && opts.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!fs.existsSync(p)) throw new Error('--health: ' + p + ' does not exist. Nothing was written.');
+  if (/\.(zip|tgz|tar|tar\.gz)$/i.test(p)) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the folder it writes (apple_health_export, Takeout, or your Garmin export) or a file in it. Nothing was written.');
+  if (!fs.statSync(p).isDirectory()) { // a single file named by the person
+    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [] };
+    if (FITBIT_SLEEP.test(b)) files.fitbitSleep.push(p); else if (FITBIT_STEPS.test(b)) files.fitbitSteps.push(p); else if (GARMIN_SLEEP.test(b)) files.garminSleep.push(p);
+    else return [parseHealth(p)];
+    return files.garminSleep.length ? [parseGarmin(p, files)] : [parseFitbit(p, files, tz)];
+  }
+  const out = [];
+  const apple = [path.join(p, 'export.xml'), path.join(p, 'apple_health_export', 'export.xml')].find(x => fs.existsSync(x));
+  if (apple) out.push(parseHealth(apple));
+  const files = accountFiles(p), fit = files.fitbitSleep.length + files.fitbitSteps.length;
+  if (fit) out.push(parseFitbit(p, files, tz, apple ? 0 : files.other));
+  if (files.garminSleep.length) out.push(parseGarmin(p, files, apple || fit ? 0 : files.other));
+  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json (Google Takeout), no Garmin *_sleepData.json (export_cda.xml and other files are never read). Nothing was written.');
+  return out;
 }
 // Consent gate for a health export. A record passes only when its source (the device or app the export names,
 // sourceName) is one the owner names with --me, matched exactly as chat senders are (case, spaces and the kind of
@@ -1018,19 +1128,36 @@ function readHealth(p) {
 // is dropped and counted; no source name leaves the gate. What leaves: nights (sleep start, wake, minutes asleep) and
 // days (step count): nothing else. Sleep from two of your devices is merged (overlaps counted once); steps from two
 // of your devices on one day take the higher count, never the sum (both count the same walk).
-function ownHealth(r, me, drop, nowMs) {
+// Step 17: a whole account export (Fitbit, Garmin: r.account) is one person's account, and no record in it names a
+// device; passing it is the owner saying it is theirs, as a notes folder is. Its one source is the account, and it passes.
+// A sleep sample's v is its minutes asleep (an Apple span is all asleep; a Fitbit or Garmin sleep says how much of it was).
+// A record with no UTC offset of its own (x.off absent) is counted on its day in tz, as a chat message is.
+// Step 17: every health export of one run is read together (rs: one raw or a list), so an Apple Watch night and the
+// same night on a Fitbit merge into one, and a day both counted takes the higher count, as two devices in one export do.
+function ownHealth(rs, me, drop, nowMs, tz) {
+  rs = Array.isArray(rs) ? rs : [rs];
   const meNames = new Set(Array.from(me).map(healthNorm));
-  const mine = r.sources.map(s => meNames.has(healthNorm(s)));
-  drop.exports++; drop.notRead += r.notRead; drop.inBed += r.inBed; drop.unreadable += r.unreadable;
+  tz = tz || 'UTC';
+  const at = (ms, off) => off ? isoAt(ms, off) : new Date(ms).toISOString();
   const sleep = [], days = new Map(), droppedSrc = new Set();
-  for (const x of r.samples) {
-    if (!mine[x.src]) { drop.records++; droppedSrc.add(x.src); continue; }
-    if (x.a > nowMs) { drop.future++; continue; }
-    if (x.k === 'sleep') { sleep.push(x); continue; }
-    const day = isoAt(x.a, x.off).slice(0, 10), d = days.get(day) || new Map(); days.set(day, d);
-    const t = d.get(x.src) || { steps: 0, line: x.line, a: x.a, off: x.off }; d.set(x.src, t);
-    t.steps += x.v;
-    if (x.a < t.a) { t.a = x.a; t.line = x.line; t.off = x.off; }
+  let base = 0;
+  for (const r of rs) {
+    const mine = r.sources.map(s => !!r.account || meNames.has(healthNorm(s)));
+    drop.exports++; drop.notRead += r.notRead; drop.inBed += r.inBed; drop.unreadable += r.unreadable; drop.filesNotRead += r.filesNotRead || 0;
+    let passed = 0;
+    for (const x of r.samples) {
+      const src = base + x.src, file = x.file || r.file;
+      if (!mine[x.src]) { drop.records++; droppedSrc.add(src); continue; }
+      if (x.a > nowMs) { drop.future++; continue; }
+      passed++;
+      if (x.k === 'sleep') { sleep.push({ a: x.a, b: x.b, v: x.v, off: x.off, offEnd: x.offEnd, line: x.line, file }); continue; }
+      const day = x.off ? isoAt(x.a, x.off).slice(0, 10) : localParts(new Date(x.a).toISOString(), tz).day, d = days.get(day) || new Map(); days.set(day, d);
+      const t = d.get(src) || { steps: 0, line: x.line, file, a: x.a, off: x.off }; d.set(src, t);
+      t.steps += x.v;
+      if (x.a < t.a) { t.a = x.a; t.line = x.line; t.file = file; t.off = x.off; }
+    }
+    if (!passed) drop.exportsWithoutYou++;
+    base += r.sources.length;
   }
   drop.sources += droppedSrc.size;
   const out = [];
@@ -1038,24 +1165,23 @@ function ownHealth(r, me, drop, nowMs) {
   let cur = null;
   const close = () => {
     if (!cur) return;
-    if (cur.mins >= NIGHT_MIN) out.push({ source: 'health', kind: 'night', health: r.file, line: cur.line, date: isoAt(cur.a, cur.off), end: isoAt(cur.b, cur.offEnd), mins: Math.round(cur.mins), off: cur.off });
+    if (cur.mins >= NIGHT_MIN) out.push(Object.assign({ source: 'health', kind: 'night', health: cur.file, line: cur.line, date: at(cur.a, cur.off), end: at(cur.b, cur.offEnd), mins: Math.round(cur.mins) }, cur.off ? { off: cur.off } : {}));
     else drop.naps++;
   };
   for (const x of sleep) {
-    if (cur && x.a - cur.b <= NIGHT_GAP) { // the same sleep: count only the time not already counted
-      if (x.b > cur.b) { cur.mins += (x.b - Math.max(x.a, cur.b)) / 6e4; cur.b = x.b; cur.offEnd = x.offEnd; }
+    if (cur && x.a - cur.b <= NIGHT_GAP) { // the same sleep: count only the time not already counted, at its own share asleep
+      if (x.b > cur.b) { cur.mins += x.b > x.a ? x.v * (x.b - Math.max(x.a, cur.b)) / (x.b - x.a) : 0; cur.b = x.b; cur.offEnd = x.offEnd; }
       continue;
     }
     close();
-    cur = { a: x.a, b: x.b, off: x.off, offEnd: x.offEnd, line: x.line, mins: (x.b - x.a) / 6e4 };
+    cur = { a: x.a, b: x.b, off: x.off, offEnd: x.offEnd, line: x.line, file: x.file, mins: x.v };
   }
   close();
   for (const [, d] of days) {
     let best = null;
     for (const [, t] of d) if (!best || t.steps > best.steps) best = t;
-    out.push({ source: 'health', kind: 'steps', health: r.file, line: best.line, date: isoAt(best.a, best.off), steps: Math.round(best.steps), off: best.off });
+    out.push(Object.assign({ source: 'health', kind: 'steps', health: best.file, line: best.line, date: at(best.a, best.off), steps: Math.round(best.steps) }, best.off ? { off: best.off } : {}));
   }
-  if (!out.length) drop.exportsWithoutYou++;
   return out;
 }
 
@@ -1068,8 +1194,9 @@ function ownRecords(records, ownerEmails, opts) {
   let others = 0, eventsDropped = 0;
   const notesDropped = { passages: 0, emails: 0 };
   const chatDrop = { chats: 0, messages: 0, media: 0, system: 0, chatsWithoutYou: 0, ambiguous: 0, told: 0, peopleIds: new Set() };
-  const healthDrop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0 };
+  const healthDrop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0 };
   const nowMs = opts && opts.now ? Date.parse(opts.now) : Date.now();
+  const healthRaws = [];
   const names = new Set(); // every @name in the owner's notes: used only inside the gate, never returned
   records.forEach(r => { if (r.source === 'notes') r.lines.forEach(l => l.text.replace(MENTION, (m, a, n) => { names.add(mentionName(n)); return m; })); });
   for (const r of records) {
@@ -1092,7 +1219,7 @@ function ownRecords(records, ownerEmails, opts) {
     if (r.source === 'health') { // step 16: only the sources the owner names pass; no source name leaves
       if (seen.has(r.key)) continue;
       seen.add(r.key);
-      own.push(...ownHealth(r, me, healthDrop, nowMs));
+      healthRaws.push(r); // step 17: read together after the loop, so two exports of one night never double-count
       continue;
     }
     if (r.source === 'calendar') {
@@ -1113,6 +1240,7 @@ function ownRecords(records, ownerEmails, opts) {
     seen.add(r.sha);
     own.push(r);
   }
+  if (healthRaws.length) own.push(...ownHealth(healthRaws, me, healthDrop, nowMs, opts && opts.tz));
   const people = new Set();
   own.forEach(r => r.source === 'notes' && r.people.forEach(x => people.add(x)));
   const chatsDropped = chatDrop.chats ? { chats: chatDrop.chats, messages: chatDrop.messages, media: chatDrop.media, system: chatDrop.system,
@@ -1149,7 +1277,8 @@ function localParts(iso, tz) {
 // oneTz (--one-tz) reads every record in --tz, as before step 14. Only `zone` is added: dates, ids and evidence are unchanged.
 function placeRecords(own, tz, oneTz) {
   const places = { tz, oneTz: !!oneTz, journeys: 0, away: { commits: 0, mail: 0, chat: 0, journey: 0, health: 0 }, zones: {} };
-  if (oneTz) return { own, places };
+  // --one-tz: every record in --tz, a zone its parser already set included (a Signal date with an offset, step 15).
+  if (oneTz) return { own: own.some(r => r.zone) ? own.map(r => { if (!r.zone) return r; const x = Object.assign({}, r); delete x.zone; return x; }) : own, places };
   const journeys = own.filter(r => r.source === 'calendar' && r.move).map(r => ({ at: Date.parse(r.end), to: r.move.to, from: r.move.from, start: Date.parse(r.date) }))
     .sort((a, b) => a.at - b.at);
   places.journeys = journeys.length;
@@ -1158,9 +1287,9 @@ function placeRecords(own, tz, oneTz) {
     let zone = null, how = null;
     if (!r.source) { const o = /([+-]\d\d:\d\d|Z)$/.exec(r.date); if (o) { zone = o[1] === 'Z' ? '+00:00' : o[1]; how = 'commits'; } }
     else if (r.source === 'chat' && r.zone) { zone = r.zone; how = r.mail ? 'mail' : 'chat'; } // step 15: a chat export carrying its own offset
-    else if (r.source === 'health') { zone = r.off; how = 'health'; } // step 16: every Apple Health record carries its own offset
+    else if (r.source === 'health' && r.off) { zone = r.off; how = 'health'; } // step 16: every Apple Health record carries its own offset
     else if (r.source === 'calendar' && r.floating) zone = null;
-    else if (r.source === 'calendar' || r.source === 'chat') {
+    else if (r.source === 'calendar' || r.source === 'chat' || r.source === 'health') { // step 17: a health record with no offset (Fitbit, Garmin) is placed as a chat message is
       if (r.move) { zone = r.move.from; how = 'journey'; } // a journey itself starts where you were when it began
       else { let j = null; for (const x of journeys) { if (x.at <= ms) j = x; else break; } if (j) { zone = j.to; how = 'journey'; } }
     }
@@ -1930,7 +2059,7 @@ function render(reading, meta) {
     if (notes) src.push('你自己的筆記（' + notes + ' 則，讀自你指定的資料夾' +
       (nd ? '；consent gate 剔除引述或貼上段落 ' + nd.passages + ' 段、電郵地址 ' + nd.emails + ' 個，並只計人數 ' + nd.people + ' 人，從不具名' : '') + '）');
     if (rest) src.push('你自己的健康匯出檔（' + (reading.nights || 0) + ' 晚睡眠、' + (reading.days || 0) + ' 日步數' +
-      (hd ? '；consent gate 剔除你未以 --me 指明之 ' + hd.sources + ' 個來源的紀錄 ' + hd.records + ' 筆，只計數目，從不具名；其他類別紀錄 ' + hd.notRead + ' 筆（心率、體能訓練及路線、臨床紀錄等）從不讀取；臥床或清醒時段 ' + hd.inBed + ' 筆不算睡眠；少於 3 h 之睡眠 ' + hd.naps + ' 段不算一晚' : '') + '）');
+      (hd ? '；consent gate 剔除你未以 --me 指明之 ' + hd.sources + ' 個來源的紀錄 ' + hd.records + ' 筆，只計數目，從不具名；其他類別紀錄 ' + hd.notRead + ' 筆（心率、體能訓練及路線、臨床紀錄等）從不讀取；臥床或清醒時段 ' + hd.inBed + ' 筆不算睡眠；少於 3 h 之睡眠 ' + hd.naps + ' 段不算一晚' + (hd.filesNotRead ? '；帳戶匯出檔中其他 ' + hd.filesNotRead + ' 個檔案（心率、卡路里、運動及其 GPS、個人資料等）從不開啟' : '') : '') + '）');
   } else {
     if (commits || (!events && !notes && !msgs && !rest)) src.push('your own git commits (' + commits + ' records' +
       (meta.othersDropped ? '; ' + meta.othersDropped + ' commits by other people were dropped at the consent gate' : '') + ')');
@@ -1941,7 +2070,7 @@ function render(reading, meta) {
     if (notes) src.push('your own notes (' + notes + ' entries, read in the folder you named' +
       (nd ? '; at the consent gate ' + nd.passages + ' quoted or pasted passages and ' + nd.emails + ' email addresses were dropped, and ' + nd.people + ' people were counted, never named' : '') + ')');
     if (rest) src.push('your own health export (' + (reading.nights || 0) + ' nights of sleep and ' + (reading.days || 0) + ' days of steps' +
-      (hd ? '; at the consent gate ' + hd.records + ' records from ' + hd.sources + ' source' + (hd.sources === 1 ? '' : 's') + ' you did not name with --me were dropped and counted, never named; ' + hd.notRead + ' records of other kinds (heart rate, workouts and routes, clinical records and the rest) were never read; ' + hd.inBed + ' in-bed or awake spans are not sleep; ' + hd.naps + ' sleeps under 3 h were not read as nights' : '') + ')');
+      (hd ? '; at the consent gate ' + hd.records + ' records from ' + hd.sources + ' source' + (hd.sources === 1 ? '' : 's') + ' you did not name with --me were dropped and counted, never named; ' + hd.notRead + ' records of other kinds (heart rate, workouts and routes, clinical records and the rest) were never read; ' + hd.inBed + ' in-bed or awake spans are not sleep; ' + hd.naps + ' sleeps under 3 h were not read as nights' + (hd.filesNotRead ? '; ' + hd.filesNotRead + ' other files in the account export (heart rate, calories, exercise and its GPS, profile and the rest) were never opened' : '') : '') + ')');
   }
   const compared = reading.compare && reading.compare.prev && !reading.compare.prev.problem;
   const careOn = reading.care && (notes || msgs);
@@ -2215,7 +2344,7 @@ function answerMain(argv) {
 const GUIDE = [
   'OpenMirror: a private reading of you, from your own records. Nothing leaves this machine.',
   '',
-  '  node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt>] [--health <export.xml>] [<repo> ...]',
+  '  node mirror.js --me <your email> [--ics <calendar.ics>] [--notes <folder>] [--chat <export.txt>] [--health <export.xml|folder>] [<repo> ...]',
   '',
   'Sources (name at least one; only records that are yours pass the consent gate):',
   '  <repo> ...          a git repository: your own commits (author email = --me)',
@@ -2230,7 +2359,10 @@ const GUIDE = [
   '                      Health Data; unzip export.zip). Only sleep and step counts are read, and only from',
   '                      sources you name: add --me with each of your devices or apps as the export names',
   '                      them (sourceName), e.g. --me "Your Name\'s Apple Watch". Heart rate, workouts,',
-  '                      routes and clinical records are never read; export_cda.xml is never opened',
+  '                      routes and clinical records are never read; export_cda.xml is never opened.',
+  '                      Also a Fitbit export (Google Takeout: the folder with sleep-*.json and',
+  '                      steps-*.json) or a Garmin export (the folder with *_sleepData.json): a whole',
+  '                      account is one person\'s, so every sleep and step record in it is read as yours',
   '',
   'Options:',
   '  --me <who>          who you are: email, or your name / number in a chat export (repeatable). Required',
@@ -2277,6 +2409,13 @@ const GUIDE = [
   'Where you were: a commit is read at the clock it was made on (its own UTC offset), a sent mail at its',
   'Date header, and an event of yours that starts in one zone and ends in another (a flight) moves your',
   'later events and chat messages to its end zone. Nothing is looked up; the reading says what moved where.',
+  '',
+  'Fitbit and Garmin: Fitbit (now Google) exports through Google Takeout (takeout.google.com, choose Fitbit;',
+  'it can take hours to days); Garmin through your account (Data Management, Export Your Data; a link comes',
+  'by email). Unzip either and pass the folder: --health ~/Downloads/Takeout. Only sleep-*.json and',
+  'steps-*.json (Fitbit) and *_sleepData.json (Garmin) are opened, one file at a time; heart rate, GPS,',
+  'profile and every other file are never opened. Fitbit sleep times carry no zone (read in --tz, moved by',
+  'a journey); Fitbit steps and Garmin sleep are UTC instants. Oura and Google Fit are not read yet.',
   '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
@@ -2339,8 +2478,8 @@ function main(argv) {
   }
   for (const d of notes) all.push(...readNotes(d, { tz })); // throws on a missing or empty folder
   for (const c of chats) all.push(...readChats(c, { tz, dateOrder })); // throws on a missing file, an empty folder, or a file that is not a chat export
-  for (const h of healths) all.push(...readHealth(h)); // step 16: streamed; throws on a missing path, a zip, or a file that is not an Apple Health export
-  const gate = ownRecords(all, me, { care: care.list });
+  for (const h of healths) all.push(...readHealth(h, { tz })); // step 16/17: streamed; throws on a missing path, a zip, or a file that is not a health export
+  const gate = ownRecords(all, me, { care: care.list, tz: tz || Intl.DateTimeFormat().resolvedOptions().timeZone });
   const { othersDropped, eventsDropped, notesDropped, chatsDropped, healthDropped } = gate;
   // Where you were (step 14): after the gate, so only the owner's own records can place them.
   const { own, places } = placeRecords(gate.own, tz || Intl.DateTimeFormat().resolvedOptions().timeZone, oneTz);
@@ -2353,7 +2492,10 @@ function main(argv) {
   }
   if (healths.length) {
     // No silent breakage: a health export with no record from a source you named means --me does not name your devices.
+    if (!own.some(r => r.source === 'health') && all.some(r => r.source === 'health' && r.account) && !all.some(r => r.source === 'health' && !r.account))
+      throw new Error('the health export holds no sleep (3 h or more asleep) or step record that could be read, up to now: ' + healthDropped.unreadable + ' record(s) could not be read. Pass the unzipped folder that holds sleep-*.json and steps-*.json (Fitbit) or *_sleepData.json (Garmin). Nothing was written.');
     if (!own.some(r => r.source === 'health')) throw new Error('none of the sleep or step records in the health export comes from a source you named: pass --me with each of your own devices and apps exactly as the export names them (its sourceName), e.g. --me "Your Name\'s Apple Watch" --me "Your Name\'s iPhone". To list the names in your export: grep -o \'sourceName="[^"]*"\' export.xml | sort | uniq -c. Nothing was written.');
+    if (healthDropped.unreadable) console.error('health export: ' + healthDropped.unreadable + ' sleep or step record(s) could not be read (no start, end or count where the export puts them) and were skipped');
     if (healthDropped.records) console.error('health export: ' + healthDropped.records + ' sleep or step record(s) from ' + healthDropped.sources + ' source(s) you did not name with --me were dropped (add --me "<source name>" if one of them is yours)');
   }
   const base = read(own, { tz, care: care.list });
@@ -2375,7 +2517,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { parseHealth, readHealth, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { parseHealth, readHealth, parseFitbit, parseGarmin, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }

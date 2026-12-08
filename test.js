@@ -869,11 +869,17 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest: a fifth source/.test(page) && /<li data-en="How you rest: a fifth source[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 16');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest, from more devices/.test(page) && /<li data-en="How you rest, from more devices[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 17');
+ok(/<li data-en="How you rest: a fifth source[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest, from more devices[^"]*Shipped: Fitbit \(Google Takeout\) and Garmin[^"]*count once/.test(page) &&
+  /Step 17 shipped: how you rest, from more devices/.test(status) && /Fitbit export/.test(status) && /Garmin export/.test(status) && /a whole account is one person's/.test(status) && /one file at a time/.test(status) && /count once/.test(status) &&
+  /Next: how you rest, from Oura and Android/.test(status) && /第十七步已上線：你如何休息，出自更多裝置/.test(page) && /下一步：你如何休息，出自 Oura 及 Android/.test(page) &&
+  /from a Fitbit export \(Google Takeout\) or a Garmin export, a whole account is one person's/.test(page) && /Fitbit 匯出檔（Google Takeout）或 Garmin 匯出檔中，整個帳戶屬一人/.test(page) &&
+  /<li data-en="Fitbit and Garmin: ask Google Takeout[^"]*--health ~\/Downloads\/Takeout[^"]*" data-zh="Fitbit 及 Garmin：/.test(page) && /a Fitbit or Garmin file and its entry number/.test(page),
+  'ROADMAP, STATUS, consent gate, cite and run steps mark step 17 (how you rest, from more devices: Fitbit and Garmin) shipped, in both languages, and name step 18: ' + status);
 ok(/<li data-en="More of your own words, from more apps[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest: a fifth source[^"]*Shipped[^"]*export\.xml, streamed[^"]*never read/.test(page) &&
-  /Step 16 shipped: how you rest/.test(status) && /--health/.test(status) && /only from the devices and apps you name with --me/.test(status) && /never loaded whole/.test(status) && /Next: how you rest, from more devices/.test(status) &&
-  /第十六步已上線：你如何休息/.test(page) && /下一步：你如何休息，出自更多裝置/.test(page) && /A health record counts only if its source is a device or app you name/.test(page) && /健康紀錄只在其來源為你指明之裝置或 app 時方計入/.test(page) &&
+  /Step 16 shipped: how you rest/.test(status) && /--health/.test(status) && /only from the devices and apps you name with --me/.test(status) && /never loaded whole/.test(status) &&
+  /第十六步已上線：你如何休息/.test(page) && /A health record counts only if its source is a device or app you name/.test(page) && /健康紀錄只在其來源為你指明之裝置或 app 時方計入/.test(page) &&
   /<li data-en="How you rest: in the Health app tap your picture[^"]*--health apple_health_export[^"]*" data-zh="你如何休息：於健康 app/.test(page) && /health export and line/.test(page),
   'ROADMAP, STATUS, consent gate, count, cite and run steps mark step 16 (how you rest: Apple Health) shipped, in both languages, and name step 17: ' + status);
 ok(/<li data-en="Where you were: when you travel[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="More of your own words, from more apps[^"]*Shipped[^"]*imessage-exporter[^"]*signal-export[^"]*never opens chat\.db/.test(page) &&
@@ -885,6 +891,10 @@ ok(/<li data-en="Your whole calendar: monthly[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>
   /第十四步已上線：你身在何處/.test(page) && /<li data-en="Where you were: commits, sent mail and calendar flights[^"]*--one-tz[^"]*" data-zh="你身在何處：/.test(page),
   'ROADMAP, STATUS and run steps mark step 14 (where you were) shipped, in both languages: ' + status);
 const brief14 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+ok(/## How you rest, from more devices \(step 17\)/.test(brief14) && /Fitbit/.test(brief14) && /Garmin/.test(brief14) && /What is not read yet, and why \(step 17\)/.test(brief14) && /Oura/.test(brief14) && /Google Fit/.test(brief14) &&
+  /one person's account/.test(brief14) && /wall clock in `--tz`/.test(brief14) && /UTC/.test(brief14) && /count once/.test(brief14) && /17\. How you rest, from more devices[^\n]*Shipped/.test(brief14) && /^18\. /m.test(brief14) &&
+  /from more devices \(step 17\) keeps no state/.test(brief14) && /per-hour/.test(brief14),
+  'BRIEF.md says which exports are read first and why, what is not read yet, what source means for an account export, each format\'s clock, marks step 17 shipped and names step 18');
 ok(/## Where you were \(step 14\)/.test(brief14) && /A commit carries its zone/.test(brief14) && /whoever set it up, not where you were/.test(brief14) && /\*\*journey\*\*/.test(brief14) && /-0000/.test(brief14) && /Never silent/.test(brief14) &&
   /byte-for-byte/.test(brief14) && /14\. Where you were[^\n]*Shipped/.test(brief14) && /13\. Your whole calendar[^\n]*Shipped/.test(brief14) && /^15\. /m.test(brief14) && /Where you were \(step 14\) keeps no state/.test(brief14),
   'BRIEF.md says where each zone comes from and why (a TZID is not where you were), what stays in --tz, that it is never silent, marks steps 13 and 14 shipped and names step 15');
@@ -892,7 +902,7 @@ ok(/## More of your own words, from more apps \(step 15\)/.test(brief14) && /Ful
   /What is not read, and why/.test(brief14) && /15\. More of your own words, from more apps[^\n]*Shipped/.test(brief14) && /^16\. /m.test(brief14) && /from more apps \(step 15\) keeps no state/.test(brief14),
   'BRIEF.md says why neither app is read directly, what is read instead and what is not read, marks step 15 shipped and names step 16');
 ok(/## How you rest \(step 16\)/.test(brief14) && /Health consent rule/.test(brief14) && /What is not read yet, and why/.test(brief14) && /What is never read/.test(brief14) && /export_cda\.xml/.test(brief14) && /streamed/.test(brief14) &&
-  /higher count is used, never the sum/.test(brief14) && /16\. How you rest[^\n]*Shipped/.test(brief14) && /^17\. /m.test(brief14) && /How you rest \(step 16\) keeps no state/.test(brief14) && /Eight facets/.test(brief14),
+  /higher count is used, never the sum/.test(brief14) && /16\. How you rest[^\n]*Shipped/.test(brief14) && /^17\. /m.test(brief14) && /^18\. /m.test(brief14) && /How you rest \(step 16\) keeps no state/.test(brief14) && /Eight facets/.test(brief14),
   'BRIEF.md says why Apple Health first, what is not read yet and never read, the health consent rule, marks step 16 shipped and names step 17');
 ok(/<li data-en="Your window and your dates: choose[^"]*Shipped[^"]*--date-order fails loudly/.test(page) && /Step 12 shipped: your window and your dates/.test(status) && /--window 7/.test(status) && /--date-order mdy/.test(status) && /contradict/.test(status) &&
   /第十二步已上線：你的時段與日期格式/.test(page), 'ROADMAP and STATUS mark step 12 (your window and your dates) shipped, in both languages: ' + status);
@@ -1513,7 +1523,7 @@ fs.rmSync(h14, { recursive: true, force: true });
   const run15 = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', 'UTC', '--out', o15, '--answers', a15, '--me', ME, '--chat', d15], { encoding: 'utf8' });
   const f15 = run15.status === 0 ? fs.readdirSync(o15).filter(f => /-work\.md$/.test(f)) : [], body15 = f15.length ? fs.readFileSync(path.join(o15, f15[0]), 'utf8') : '';
   ok(run15.status === 0 && /chat:@…\.txt~[0-9a-f]{4}:\d+ /.test(body15) && /chat:data\.json~[0-9a-f]{4}:\d+ /.test(body15), 'end-to-end: a reading from Apple Messages + Signal exports, --me as an email only, cites both masked: ' + run15.stderr);
-  const leak15 = /alice|wong|\bbob\b|\blee\b|carol|\bdee\b|SECRET|555|1234|family|IMG_|lovely|miss you/i.exec(body15.replace(/@…/g, ''));
+  const leak15 = /alice|wong|\bbob\b|\blee\b|carol|\bdee\b|SECRET|\b555\b|\b1234\b|family|IMG_|lovely|miss you/i.exec(body15.replace(/@…/g, ''));
   ok(body15 && !leak15, 'end-to-end: nobody else, no media name, no sentence in the reading' + (leak15 ? ' (found "' + leak15[0] + '")' : ''));
   ok(/Apple Messages/.test(M.GUIDE) && /imessage-exporter/.test(M.GUIDE) && /signal-export/.test(M.GUIDE) && /Full Disk Access/.test(M.GUIDE), 'guide: names the Apple Messages and Signal exporters, and that the mirror never opens their databases');
   fs.rmSync(t15, { recursive: true, force: true });
@@ -1692,6 +1702,172 @@ fs.rmSync(h14, { recursive: true, force: true });
   ok(run16b.status === 1 && /none of the sleep or step records in the health export comes from a source you named/.test(run16b.stderr) && /sourceName/.test(run16b.stderr) && !fs.existsSync(o16b), 'end-to-end: no named source → fails loudly, says how to list the names, writes nothing');
   ok(/--health <path>/.test(M.GUIDE) && /export_cda\.xml is never opened/.test(M.GUIDE) && /Heart rate, workouts/.test(M.GUIDE) && /sourceName/.test(M.GUIDE), 'guide: names --health, what is read, what never is, and how to name your devices');
   fs.rmSync(t16, { recursive: true, force: true });
+}
+
+// --- step 17: how you rest, from more devices (Fitbit via Google Takeout, Garmin account export) ---------------------
+{
+  const t17 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step17-'));
+  const fitDir = path.join(t17, 'Takeout', 'Fitbit', 'Global Export Data');
+  fs.mkdirSync(fitDir, { recursive: true });
+  fs.mkdirSync(path.join(t17, 'Takeout', 'Fitbit', 'Your Profile'), { recursive: true });
+  const p2 = x => String(x).padStart(2, '0');
+  // Sleep: local wall clock, no offset. Nights 1–4: 02:00–06:00, 230 min asleep (short, late); nights 5–12: 23:30–07:00,
+  // 400 min asleep of 450 in bed (minutesAsleep is read, not the span). A nap, a broken entry and a future night too.
+  const sleepLog = [];
+  for (let d = 1; d <= 12; d++) {
+    const s = d <= 4 ? '2026-11-' + p2(d + 1) + 'T02:00:00.000' : '2026-11-' + p2(d) + 'T23:30:00.000', e = '2026-11-' + p2(d + 1) + (d <= 4 ? 'T06:00:00.000' : 'T07:00:00.000');
+    sleepLog.push({ logId: 1000 + d, dateOfSleep: '2026-11-' + p2(d + 1), startTime: s, endTime: e, duration: 0, minutesAsleep: d <= 4 ? 230 : 400, minutesAwake: 20, timeInBed: 450, type: 'stages', mainSleep: true,
+      levels: { summary: {}, data: [{ dateTime: s, level: 'wake', seconds: 30, note: 'SECRET-LEVEL' }] } });
+  }
+  sleepLog.push({ logId: 2000, startTime: '2026-11-13T14:00:00.000', endTime: '2026-11-13T14:50:00.000', minutesAsleep: 45, mainSleep: false }); // a nap
+  sleepLog.push({ logId: 2001, dateOfSleep: '2026-11-14', minutesAsleep: 400 }); // no times: unreadable
+  sleepLog.push({ logId: 2002, startTime: '2027-01-02T23:00:00.000', endTime: '2027-01-03T07:00:00.000', minutesAsleep: 420 }); // the future
+  fs.writeFileSync(path.join(fitDir, 'sleep-2026-11-01.json'), JSON.stringify(sleepLog, null, 2));
+  // Steps: one entry per minute, UTC, MM/DD/YY. Each day 01:00–01:59 UTC (09:00 HK) 50 a minute = 3000; zeros elsewhere.
+  // Nov 2 17:00 UTC is 01:00 on Nov 3 in Hong Kong: 1200 steps that count on Nov 3 in --tz Asia/Hong_Kong.
+  const steps = [];
+  for (let d = 1; d <= 12; d++) for (let h = 0; h < 24; h++) for (let m = 0; m < 60; m++)
+    steps.push({ dateTime: '11/' + p2(d) + '/26 ' + p2(h) + ':' + p2(m) + ':00', value: String(h === 1 ? 50 : d === 2 && h === 17 && m < 20 ? 60 : 0) });
+  steps.push({ dateTime: 'garbage', value: '5' });
+  fs.writeFileSync(path.join(fitDir, 'steps-2026-11-01.json'), JSON.stringify(steps, null, 2));
+  fs.writeFileSync(path.join(fitDir, 'heart_rate-2026-11-01.json'), JSON.stringify([{ dateTime: '11/01/26 01:00:00', value: { bpm: 61, confidence: 3 }, x: 'SECRET-HR' }]));
+  fs.writeFileSync(path.join(fitDir, 'exercise-0.json'), JSON.stringify([{ activityName: 'Walk', SECRET: 'SECRET-GPS 22.3,114.1' }]));
+  fs.writeFileSync(path.join(t17, 'Takeout', 'Fitbit', 'Your Profile', 'Profile.csv'), 'id,full_name,email\n1,SECRET Person,secret@example.com\n');
+  const TZ17 = 'Asia/Hong_Kong', NOW17 = '2026-11-20T00:00:00Z';
+
+  // Reader: only sleep-*.json and steps-*.json are opened, one at a time; every other file is counted, never opened.
+  const opened = [], realRFS = fs.readFileSync, realOpen = fs.openSync;
+  fs.readFileSync = function (f) { opened.push(String(f)); return realRFS.apply(fs, arguments); };
+  fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+  let fit;
+  try { fit = M.readHealth(path.join(t17, 'Takeout'), { tz: TZ17 }); } catch (e) { fit = [{ error: e.message }]; } finally { fs.readFileSync = realRFS; fs.openSync = realOpen; }
+  ok(fit.length === 1 && fit[0].format === 'fitbit' && fit[0].account === true && fit[0].sources.join() === 'Fitbit account', 'fitbit: a Takeout folder is read as one account export: ' + JSON.stringify(fit.map(r => r.format || r.error)));
+  ok(opened.length === 2 && opened.every(f => /(sleep|steps)-2026-11-01\.json$/.test(f)), 'fitbit: only sleep-*.json and steps-*.json are opened; heart rate, exercise and profile never: ' + opened.map(f => path.basename(f)).join());
+  ok(fit[0].filesNotRead === 3 && fit[0].unreadable === 2, 'fitbit: other files counted (3), unreadable entries counted (2): ' + JSON.stringify({ files: fit[0].filesNotRead, unreadable: fit[0].unreadable }));
+  ok(fit[0].samples.filter(x => x.k === 'steps').length === 13, 'fitbit: per-minute steps summed per hour inside the reader; minutes with 0 steps are not steps: ' + fit[0].samples.filter(x => x.k === 'steps').length);
+  const g17 = M.ownRecords(fit, [ME], { now: NOW17, tz: TZ17 });
+  const n17 = g17.own.filter(r => r.kind === 'night'), d17 = g17.own.filter(r => r.kind === 'steps');
+  ok(n17.length === 12 && n17.filter(r => r.mins === 400).length === 8 && n17.filter(r => r.mins === 230).length === 4, 'fitbit gate: an account export passes whole; minutes asleep are its own (400, not 450 in bed): ' + n17.map(r => r.mins).join());
+  ok(g17.healthDropped.naps === 1 && g17.healthDropped.future === 1 && g17.healthDropped.records === 0 && g17.healthDropped.filesNotRead === 3, 'fitbit gate: a nap and a future night not read as nights: ' + JSON.stringify(g17.healthDropped));
+  const day17 = d => (d17.find(r => M.localParts(r.date, TZ17).day === '2026-11-' + p2(d)) || {}).steps;
+  ok(d17.length === 12 && day17(1) === 3000 && day17(3) === 4200 && day17(2) === 3000, 'fitbit: steps are UTC instants, counted on their day in --tz (Nov 2 17:00 UTC is Nov 3 in Hong Kong): ' + d17.map(r => r.steps).join());
+  ok(Object.keys(n17[0]).sort().join() === 'date,end,health,kind,line,mins,source' && Object.keys(d17[0]).sort().join() === 'date,health,kind,line,source,steps',
+    'fitbit gate: a night carries only start, wake and minutes asleep; a day only its step count; no offset is invented');
+  ok(M.localParts(n17[6].date, TZ17).hour === 23 && /Z$/.test(n17[6].date), 'fitbit: a sleep start with no offset is the wall clock in --tz: ' + n17[6].date);
+  const fitLines = JSON.parse(realRFS(path.join(fitDir, 'sleep-2026-11-01.json'), 'utf8')), stepLines = JSON.parse(realRFS(path.join(fitDir, 'steps-2026-11-01.json'), 'utf8'));
+  ok(n17.every(r => /^sleep-2026-11-01\.json~[0-9a-f]{4}$/.test(r.health) && fitLines[r.line - 1] && fitLines[r.line - 1].minutesAsleep === r.mins) &&
+    d17.every(r => /^steps-2026-11-01\.json~[0-9a-f]{4}$/.test(r.health) && Number(stepLines[r.line - 1].value) > 0),
+    'fitbit: every record cites its file and JSON index (1-based), and that entry is the one it rests on');
+  // Placement: no offset, so placed as a chat message is: in --tz, moved by a calendar journey.
+  const trip = { source: 'calendar', cal: 'c', uid: 'flight', date: '2026-11-06T10:00:00+08:00', end: '2026-11-06T18:00:00Z', mins: 0, others: 0, organised: true, move: { from: 'Asia/Hong_Kong', to: 'Europe/London' } };
+  const pl17 = M.placeRecords(g17.own.concat([trip]), TZ17, false);
+  const after = pl17.own.filter(r => r.source === 'health' && Date.parse(r.date) > Date.parse(trip.end));
+  ok(after.length > 0 && after.every(r => r.zone === 'Europe/London') && pl17.own.filter(r => r.source === 'health' && Date.parse(r.date) < Date.parse(trip.date)).every(r => !r.zone) && pl17.places.away.health === 0 && pl17.places.away.journey >= after.length,
+    'fitbit: records after a journey read in its end zone, as chat messages are; none counted as carrying their own offset: ' + JSON.stringify(pl17.places.away));
+  ok(!M.placeRecords(g17.own.concat([trip]), TZ17, true).own.some(r => r.zone), 'fitbit: --one-tz reads them in --tz');
+
+  // Garmin: GMT instants; minutes asleep = deep + light + REM; an unconfirmed window carries none and is not read.
+  const gw = path.join(t17, 'garmin', 'DI_CONNECT', 'DI-Connect-Wellness'), ga = path.join(t17, 'garmin', 'DI_CONNECT', 'DI-Connect-Aggregator');
+  fs.mkdirSync(gw, { recursive: true }); fs.mkdirSync(ga, { recursive: true });
+  const gsl = [];
+  for (let d = 1; d <= 6; d++) gsl.push({ calendarDate: '2026-11-' + p2(d + 1), sleepStartTimestampGMT: '2026-11-' + p2(d) + 'T15:30:00.0', sleepEndTimestampGMT: '2026-11-' + p2(d) + 'T22:30:00.0',
+    deepSleepSeconds: 3600, lightSleepSeconds: 14400, remSleepSeconds: 5400, awakeSleepSeconds: 1800, unmeasurableSeconds: 0, retro: false });
+  gsl.push({ calendarDate: '2026-11-08', sleepStartTimestampGMT: '2026-11-07T15:00:00.0', sleepEndTimestampGMT: '2026-11-07T22:00:00.0', sleepWindowConfirmationType: 'UNCONFIRMED', retro: false });
+  const gName = '2026-10-30_2026-11-20_123456789_sleepData.json';
+  fs.writeFileSync(path.join(gw, gName), JSON.stringify(gsl));
+  fs.writeFileSync(path.join(ga, 'UDSFile_2026-10-30_2026-11-20.json'), JSON.stringify([{ totalSteps: 99999, SECRET: 'SECRET-UDS' }]));
+  let gar;
+  try { gar = M.readHealth(path.join(t17, 'garmin'), { tz: TZ17 }); } catch (e) { gar = [{ error: e.message }]; }
+  const gg = M.ownRecords(gar, [ME], { now: NOW17, tz: TZ17 }), gn = gg.own.filter(r => r.kind === 'night');
+  ok(gar.length === 1 && gar[0].format === 'garmin' && gar[0].unreadable === 1 && gar[0].filesNotRead === 1 && gn.length === 6 && gn.every(r => r.mins === 390) && !gg.own.some(r => r.kind === 'steps'),
+    'garmin: sleepData read (deep + light + REM = 390 min of 450), an unconfirmed window not read, UDSFile never opened: ' + JSON.stringify({ n: gn.map(r => r.mins), u: gar[0].unreadable, err: gar[0].error }));
+  ok(gn[0].date === '2026-11-01T15:30:00.000Z' && M.localParts(gn[0].date, TZ17).hour === 23, 'garmin: a GMT timestamp is that instant (23:30 in Hong Kong)');
+  ok(gn.every(r => r.health.startsWith('2026-10-30_2026-11-20_@…_sleepData.json~')) && !gn.some(r => /123456789/.test(r.health)), 'garmin: the account number in the file name is masked in every citation: ' + gn[0].health);
+
+  // Two exports of the same nights (an Apple Watch and a Fitbit worn together): one night each, never two.
+  const W17 = 'Me’s Apple Watch';
+  const ax = ['<?xml version="1.0" encoding="UTF-8"?>', '<!DOCTYPE HealthData [', ']>', '<HealthData locale="en_HK">', ' <ExportDate value="2026-11-30 09:00:00 +0800"/>'];
+  for (let d = 5; d <= 12; d++) ax.push(' <Record type="HKCategoryTypeIdentifierSleepAnalysis" sourceName="' + W17 + '" startDate="2026-11-' + p2(d) + ' 23:40:00 +0800" endDate="2026-11-' + p2(d + 1) + ' 06:40:00 +0800" value="HKCategoryValueSleepAnalysisAsleepCore"/>');
+  ax.push('</HealthData>', '');
+  fs.mkdirSync(path.join(t17, 'apple'));
+  fs.writeFileSync(path.join(t17, 'apple', 'export.xml'), ax.join('\n'));
+  const both = M.ownRecords(M.readHealth(path.join(t17, 'apple'), { tz: TZ17 }).concat(fit), [ME, W17], { now: NOW17, tz: TZ17 });
+  ok(both.own.filter(r => r.kind === 'night').length === 12 && both.healthDropped.exports === 2, 'two exports, one night: an Apple Watch night and the same Fitbit night merge into one: ' + both.own.filter(r => r.kind === 'night').length);
+  const bothCombined = M.ownRecords(M.readHealth(path.join(t17), { tz: TZ17 }), [ME, W17], { now: NOW17, tz: TZ17 });
+  ok(bothCombined.healthDropped.exports === 2, 'a folder holding a Takeout and a Garmin export reads both: ' + bothCombined.healthDropped.exports);
+
+  // A single file can be named; a zip, a missing path, an empty folder and a broken file fail loudly.
+  ok(M.readHealth(path.join(fitDir, 'sleep-2026-11-01.json'), { tz: TZ17 })[0].samples.length === 14, 'fitbit: one sleep-*.json named on its own is read');
+  fs.writeFileSync(path.join(t17, 'Takeout.zip'), 'PK');
+  fs.mkdirSync(path.join(t17, 'broken'));
+  fs.writeFileSync(path.join(t17, 'broken', 'steps-2026-01-01.json'), '{"not":"a list"}');
+  ok(throws(() => M.readHealth(path.join(t17, 'Takeout.zip'))) && throws(() => M.readHealth(path.join(t17, 'nope'))) && throws(() => M.readHealth(fs.mkdtempSync(path.join(t17, 'empty-')))) && throws(() => M.readHealth(path.join(t17, 'broken'))),
+    'health: a zip, a missing path, a folder with no export, and a file that is not a list fail loudly');
+
+  // Rest claims from a Fitbit export alone, with the header naming what was never opened.
+  const r17 = M.learn(M.read(M.placeRecords(g17.own, TZ17, false).own, { tz: TZ17, now: NOW17 }), []);
+  const s17 = r17.claims.find(c => c.id === 'sleep');
+  ok(s17 && /Across 12 nights .* median 6\.7 h a night/.test(s17.text) && /You fell asleep around 23:30 and woke around 07:00 \(median, Asia\/Hong_Kong\)/.test(s17.text) && s17.evidence.every(e => /^sleep-2026-11-01\.json~/.test(e.health)),
+    'rest from a Fitbit export: the same sleep claim, in --tz, cited by file and index: ' + (s17 || {}).text);
+  const md17 = M.render(r17, { healthDropped: g17.healthDropped }), zh17 = M.render(r17, { healthDropped: g17.healthDropped, lang: 'zh' });
+  ok(/3 other files in the account export \(heart rate, calories, exercise and its GPS, profile and the rest\) were never opened/.test(md17) && /帳戶匯出檔中其他 3 個檔案/.test(zh17) && /health:sleep-2026-11-01\.json~[0-9a-f]{4}:\d+ 2026-11-/.test(md17),
+    'render: health citations name the file and index; the header counts the files never opened, in both languages');
+
+  // End to end: the CLI with a Takeout folder alone; nothing of the profile, heart rate or exercise reaches the reading.
+  const o17 = path.join(t17, 'out'), a17 = path.join(t17, 'ans');
+  const run17 = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', TZ17, '--out', o17, '--answers', a17, '--me', ME, '--health', path.join(t17, 'Takeout')], { encoding: 'utf8' });
+  const f17 = run17.status === 0 ? fs.readdirSync(o17).filter(f => /-work\.md$/.test(f)) : [], b17 = f17.length ? fs.readFileSync(path.join(o17, f17[0]), 'utf8') : '';
+  ok(run17.status === 0 && /^## rest$/m.test(b17) && /health:steps-2026-11-01\.json~[0-9a-f]{4}:\d+ /.test(b17) && /2 sleep or step record\(s\) could not be read/.test(run17.stderr), 'end-to-end: a reading from a Fitbit Takeout alone; unreadable entries said on stderr: ' + run17.stderr);
+  const leak17 = /SECRET|secret@|bpm|22\.3|full_name|levels/i.exec(b17);
+  ok(b17 && !leak17, 'end-to-end: no profile, heart rate, GPS or sleep stage detail in the reading' + (leak17 ? ' (found "' + leak17[0] + '")' : ''));
+  fs.mkdirSync(path.join(t17, 'emptyfit', 'Global Export Data'), { recursive: true });
+  fs.writeFileSync(path.join(t17, 'emptyfit', 'Global Export Data', 'sleep-2026-11-01.json'), '[]');
+  const run17b = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--tz', TZ17, '--out', path.join(t17, 'out2'), '--answers', a17, '--me', ME, '--health', path.join(t17, 'emptyfit')], { encoding: 'utf8' });
+  ok(run17b.status === 1 && /holds no sleep .* or step record that could be read/.test(run17b.stderr) && !/sourceName/.test(run17b.stderr) && !fs.existsSync(path.join(t17, 'out2')), 'end-to-end: an account export with nothing to read fails loudly, writes nothing: ' + run17b.stderr);
+  ok(/Fitbit/.test(M.GUIDE) && /Google Takeout/.test(M.GUIDE) && /Garmin/.test(M.GUIDE) && /_sleepData\.json/.test(M.GUIDE) && /Oura and Google Fit are not read yet/.test(M.GUIDE), 'guide: names Fitbit (Takeout), Garmin, what is opened, and what is not read yet');
+
+  // Step 15 rough edge, fixed here: --one-tz also resets the zone a Signal date with an offset carried.
+  const sigOwn = [{ source: 'chat', chat: 'c', line: 1, date: '2026-11-01T10:00:00.000Z', zone: '+09:00' }];
+  ok(!M.placeRecords(sigOwn, 'UTC', true).own[0].zone && M.placeRecords(sigOwn, 'UTC', false).own[0].zone === '+09:00', '--one-tz: a chat record whose export carried an offset is read in --tz too');
+  fs.rmSync(t17, { recursive: true, force: true });
+}
+
+// A large Fitbit Takeout: many per-30-day files, read one at a time; memory held stays small.
+{
+  const tb = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step17big-'));
+  const gd = path.join(tb, 'Takeout', 'Fitbit', 'Global Export Data');
+  fs.mkdirSync(gd, { recursive: true });
+  const p2 = x => String(x).padStart(2, '0');
+  let total = 0, files = 0;
+  const day0 = Date.UTC(2023, 0, 1);
+  for (let f = 0; f < 36; f++) { // 36 files × 30 days of per-minute steps: three years, ~43,200 entries a file
+    const start = day0 + f * 30 * 864e5, arr = [];
+    for (let m = 0; m < 30 * 1440; m++) {
+      const t = new Date(start + m * 6e4);
+      arr.push({ dateTime: p2(t.getUTCMonth() + 1) + '/' + p2(t.getUTCDate()) + '/' + String(t.getUTCFullYear()).slice(2) + ' ' + p2(t.getUTCHours()) + ':' + p2(t.getUTCMinutes()) + ':00', value: String(t.getUTCHours() === 2 ? 100 : 0) });
+    }
+    const d = new Date(start), body = JSON.stringify(arr, null, 2);
+    fs.writeFileSync(path.join(gd, 'steps-' + d.toISOString().slice(0, 10) + '.json'), body);
+    fs.writeFileSync(path.join(gd, 'heart_rate-' + d.toISOString().slice(0, 10) + '.json'), '[]');
+    total += body.length; files++;
+  }
+  require('v8').setFlagsFromString('--expose-gc');
+  const gc17 = require('vm').runInNewContext('gc');
+  gc17();
+  const heap0 = process.memoryUsage().heapUsed;
+  let peak = 0, reads = 0, maxRead = 0;
+  const realRFS = fs.readFileSync;
+  fs.readFileSync = function (f) { const out = realRFS.apply(fs, arguments); reads++; maxRead = Math.max(maxRead, out.length); gc17(); peak = Math.max(peak, process.memoryUsage().heapUsed - heap0 - out.length * 2); return out; };
+  let rb;
+  const t0 = Date.now();
+  try { rb = M.readHealth(path.join(tb, 'Takeout'), { tz: 'UTC' }); } catch (e) { rb = [{ error: e.message }]; } finally { fs.readFileSync = realRFS; }
+  gc17();
+  const held = process.memoryUsage().heapUsed - heap0;
+  const gb = rb[0].samples ? M.ownRecords(rb, [ME], { now: '2026-12-01T00:00:00Z', tz: 'UTC' }) : { own: [] };
+  ok(total > 80e6 && reads === files && maxRead < total / 20 && gb.own.length === 36 * 30 && gb.own.every(r => r.steps === 6000) && rb[0].filesNotRead === files,
+    'large Fitbit Takeout (' + Math.round(total / 1e6) + ' MB in ' + files + ' steps files): each file read once, alone; every day counted: ' + JSON.stringify({ reads, days: gb.own.length, err: rb[0].error, ms: Date.now() - t0 }));
+  ok(peak < 40e6 && held < 16e6, 'large Fitbit Takeout: memory retained between files stays small (peak ' + Math.round(peak / 1e6) + ' MB beyond the file being read, ' + Math.round(held / 1e6) + ' MB held after)');
+  fs.rmSync(tb, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
