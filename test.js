@@ -869,12 +869,17 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices/.test(page) && /<li data-en="Steps counted once across devices[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 19');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) && /<li data-en="When you move[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 20');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
-  /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Next: when you move/.test(status) &&
-  /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /下一步：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
+  /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
+  /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
   'ROADMAP, STATUS and the count step mark step 19 (steps counted once across devices) shipped, in both languages, and name step 20: ' + status);
+ok(/<li data-en="Steps counted once across devices[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move[^"]*Shipped: on days with 4\+ meetings[^"]*only two shares reach the reading[^"]*left out and said\."[^>]*>[^<]*<\/li>\s*<li data-en="Hours placed where they fell/.test(page) &&
+  /Step 20 shipped: when you move/.test(status) && /250\+ steps in the hour/.test(status) && /the hours themselves never leave your run, only the two shares reach your reading/.test(status) && /Next: hours placed where they fell/.test(status) &&
+  /第二十步已上線：你何時走動/.test(page) && /逐小時之數從不離開你的執行，解讀只載兩個佔比/.test(page) && /下一步：小時歸位/.test(page) &&
+  /in which working hours you walk on crowded meeting days and on others/.test(page) && /工作時段中哪些小時有走動/.test(page),
+  'ROADMAP, STATUS and the count step mark step 20 (when you move) shipped, in both languages, and name step 21: ' + status);
 ok(/<li data-en="How you rest, from more devices[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest, from Oura and Android[^"]*Shipped: Oura's sleepmodel\.csv and dailyactivity\.csv[^"]*Health Connect's own exported database, read-only/.test(page) &&
   /Step 18 shipped: how you rest, from Oura and Android/.test(status) && /Oura export/.test(status) && /Health Connect export/.test(status) && /health_connect_export\.db/.test(status) && /read-only/.test(status) && /Node 22\.13/.test(status) &&
   /第十八步已上線：你如何休息，出自 Oura 及 Android/.test(page) &&
@@ -909,6 +914,11 @@ ok(/## Steps counted once across devices \(step 19\)/.test(brief14) && /How ofte
   /"steps-method":"hour-max"/.test(brief14) && /Method changed: not compared: steps and i-still/.test(brief14) && /方法已改，不作比較/.test(brief14) && /never below the old day maximum and never above the sum/.test(brief14) &&
   /19\. Steps counted once across devices[^\n]*Shipped/.test(brief14) && /^20\. When you move/m.test(brief14) && /Steps counted once across devices \(step 19\) keeps no state/.test(brief14),
   'BRIEF.md says how often two devices split a day, what an hour costs, how day-only totals mix in, the method marker and the not-compared rule, marks step 19 shipped and names step 20');
+ok(/## When you move \(step 20\)/.test(brief14) && /Is it worth it/.test(brief14) && /What leaves the gate, and why it is still the owner's own/.test(brief14) && /never written to a reading/.test(brief14) && /Day-only days/.test(brief14) &&
+  /250 steps/.test(brief14) && /"move-meet"/.test(brief14) && /20\. When you move[^\n]*Shipped/.test(brief14) && /^21\. Hours placed where they fell/m.test(brief14) && /When you move \(step 20\) keeps no state/.test(brief14),
+  'BRIEF.md says why step 20 is worth it, what leaves the gate and why it stays the owner\'s, how day-only days are left out, marks step 20 shipped and names step 21');
+ok(/When you move: with --health and your calendar/.test(M.GUIDE) && /the two shares reach a reading/.test(M.GUIDE) && /move-meet/.test(M.GUIDE),
+  'the guide says what step 20 reads and that only two shares reach a reading');
 ok(/Steps from two of your devices/.test(M.GUIDE) && /steps-method: hour-max/.test(M.GUIDE) && /method changed: not compared/.test(M.GUIDE) && /Oura\) counts/.test(M.GUIDE),
   'guide: says how steps from two devices merge by the hour, how a day-only total mixes in, and that an older reading is not compared');
 ok(/## How you rest, from more devices \(step 17\)/.test(brief14) && /Fitbit/.test(brief14) && /Garmin/.test(brief14) && /What is not read yet, and why \(step 17\)/.test(brief14) && /Oura/.test(brief14) && /Google Fit/.test(brief14) &&
@@ -1614,8 +1624,9 @@ fs.rmSync(h14, { recursive: true, force: true });
   ok(hd16 && hd16.records === 24 && hd16.sources === 1 && hd16.naps === 1 && hd16.future === 1 && hd16.notRead === 14, 'health gate: another person\'s source dropped and counted; a nap and a future record not read as nights: ' + JSON.stringify(hd16));
   const leak16 = /amy|hector|apple watch|iphone|sourceName|HKCategory|HKQuantity|heart|DateOfBirth|BloodType|SECRET|20000/i.exec(JSON.stringify(g16));
   ok(!leak16, 'health gate: no source name, record type, profile or other value passes' + (leak16 ? ' (' + leak16[0] + ')' : ''));
-  ok(Object.keys(nights16[0]).sort().join() === 'date,end,health,kind,line,mins,off,source' && Object.keys(days16[0]).sort().join() === 'date,health,kind,line,off,source,steps',
-    'health gate: a night carries only start, wake and minutes asleep; a day only its step count');
+  ok(Object.keys(nights16[0]).sort().join() === 'date,end,health,kind,line,mins,off,source' && Object.keys(days16[0]).sort().join() === 'date,health,hours,kind,line,off,source,steps' &&
+    days16.every(r => r.hours.length === 24 && r.hours.every(Number.isInteger) && r.hours.reduce((p, q) => p + q, 0) === r.steps),
+    'health gate: a night carries only start, wake and minutes asleep; a day only its step count and (step 20) its 24 hour-merged counts, adding up to it');
   ok(M.ownRecords([raw16], [ME], { now: NOW16 }).own.length === 0, 'health gate: an email alone names no device, so nothing passes');
   ok(M.ownRecords([raw16, raw16], [ME, WATCH, PHONE], { now: NOW16 }).own.length === 24, 'health gate: the same export named twice counts once');
 
@@ -1772,8 +1783,8 @@ fs.rmSync(h14, { recursive: true, force: true });
   ok(g17.healthDropped.naps === 1 && g17.healthDropped.future === 1 && g17.healthDropped.records === 0 && g17.healthDropped.filesNotRead === 3, 'fitbit gate: a nap and a future night not read as nights: ' + JSON.stringify(g17.healthDropped));
   const day17 = d => (d17.find(r => M.localParts(r.date, TZ17).day === '2026-11-' + p2(d)) || {}).steps;
   ok(d17.length === 12 && day17(1) === 3000 && day17(3) === 4200 && day17(2) === 3000, 'fitbit: steps are UTC instants, counted on their day in --tz (Nov 2 17:00 UTC is Nov 3 in Hong Kong): ' + d17.map(r => r.steps).join());
-  ok(Object.keys(n17[0]).sort().join() === 'date,end,health,kind,line,mins,source' && Object.keys(d17[0]).sort().join() === 'date,health,kind,line,source,steps',
-    'fitbit gate: a night carries only start, wake and minutes asleep; a day only its step count; no offset is invented');
+  ok(Object.keys(n17[0]).sort().join() === 'date,end,health,kind,line,mins,source' && Object.keys(d17[0]).sort().join() === 'date,health,hours,kind,line,source,steps' && d17.every(r => r.hours.length === 24 && r.hours.reduce((p, q) => p + q, 0) === r.steps),
+    'fitbit gate: a night carries only start, wake and minutes asleep; a day only its step count and its hours (step 20); no offset is invented');
   ok(M.localParts(n17[6].date, TZ17).hour === 23 && /Z$/.test(n17[6].date), 'fitbit: a sleep start with no offset is the wall clock in --tz: ' + n17[6].date);
   const fitLines = JSON.parse(realRFS(path.join(fitDir, 'sleep-2026-11-01.json'), 'utf8')), stepLines = JSON.parse(realRFS(path.join(fitDir, 'steps-2026-11-01.json'), 'utf8'));
   ok(n17.every(r => /^sleep-2026-11-01\.json~[0-9a-f]{4}$/.test(r.health) && fitLines[r.line - 1] && fitLines[r.line - 1].minutesAsleep === r.mins) &&
@@ -2193,6 +2204,91 @@ function stepsChecks(Mx) {
   const survived = muts.filter(([, from, to]) => { const Mx = mutantOf(t19, from, to); return !Mx || !stepsChecks(Mx).length; }).map(m => m[0]);
   ok(!survived.length, 'steps seam (step 19): every mutant is caught (none survives): ' + survived.join(', '));
   fs.rmSync(t19, { recursive: true, force: true });
+}
+// --- step 20: when you move (walked hours beside meetings and commits, from the hour-merged steps) ---------------------
+// Hong Kong days. Crowded days (Nov 1–6): a commit at 09:00, four one-hour meetings 10, 11, 13, 14 (working hours 9–14),
+// a 600-step lunch hour (12) and an evening walk at 15 (after the last meeting ends, outside the working hours): 1 of 6.
+// Other days (Nov 7–12): one meeting at 10, a commit at 17 (10–17), walks at 11, 12, 14, 16, and an hour (15) both
+// devices counted 200: 200, never 400, so not a walked hour: 4 of 8. Nov 13: an Oura day total beats the phone's hours,
+// so it has none and is left out, said. Nov 14: steps but no meeting or commit. Nov 15: one commit (a 1-hour span).
+const NOW20 = '2026-12-01T00:00:00Z', TZ20 = 'Asia/Hong_Kong';
+function moveFixture(crowdedDays) {
+  const t = (d, hm) => Date.parse('2026-11-' + String(d).padStart(2, '0') + 'T' + hm + ':00+08:00');
+  const iso = (d, hm) => new Date(t(d, hm)).toISOString();
+  const apple = { source: 'health', key: 'health|20a', file: 'export.xml~a020', sources: ['Phone', 'Watch'], samples: [], notRead: 0, inBed: 0, unreadable: 0 };
+  let line = 10;
+  const s = (src, d, hm, v) => apple.samples.push({ k: 'steps', src, a: t(d, hm), b: t(d, hm) + 6e5, off: '+08:00', offEnd: '+08:00', v, line: line++ });
+  const work = [];
+  let u = 0;
+  const meet = (d, hm) => work.push({ source: 'calendar', cal: 'w.ics', uid: 'm20-' + (u++), date: iso(d, hm), end: new Date(t(d, hm) + 36e5).toISOString(), mins: 60, others: 2, organised: false });
+  const commit = (d, hm) => work.push(rec('move', 900 + (u++), iso(d, hm), ME, 'feat: x'));
+  for (const d of crowdedDays) { commit(d, '09:00'); ['10:00', '11:00', '13:00', '14:00'].forEach(hm => meet(d, hm)); s(0, d, '12:05', 600); s(1, d, '15:05', 900); }
+  for (let d = 7; d <= 12; d++) { meet(d, '10:00'); commit(d, '17:00'); ['11:05', '12:05', '14:05', '16:05'].forEach((hm, i) => s(i % 2, d, hm, 400)); s(0, d, '15:05', 200); s(1, d, '15:10', 200); }
+  meet(13, '10:00'); commit(13, '17:00'); s(0, 13, '12:05', 300);
+  s(0, 14, '12:05', 3000);
+  commit(15, '12:00'); s(0, 15, '12:05', 400);
+  const oura = { source: 'health', key: 'health|20o', account: true, file: 'dailyactivity.csv~0020', sources: ['account'], notRead: 0, inBed: 0, unreadable: 0,
+    samples: [{ k: 'steps', src: 0, a: Date.parse('2026-11-13T04:00:00Z'), b: Date.parse('2026-11-13T04:00:00Z'), v: 8000, line: 2, file: 'dailyactivity.csv~0020', day: true }] };
+  return { raws: [apple, oura], work };
+}
+// The checks on the step 20 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function moveChecks(Mx) {
+  const bad = [];
+  const run = days => { const f = moveFixture(days), st = Mx.ownHealth(f.raws, ['Phone', 'Watch'], drop19(), Date.parse(NOW20), TZ20).filter(r => r.kind === 'steps'); return { st, r: Mx.read(st.concat(f.work), { tz: TZ20, now: NOW20 }) }; };
+  let x;
+  try { x = run([1, 2, 3, 4, 5, 6]); } catch (e) { return ['read threw: ' + e.message]; }
+  const on = d => x.st.find(r => r.date.slice(0, 10) === '2026-11-' + String(d).padStart(2, '0')) || {};
+  if (!(Array.isArray(on(1).hours) && on(1).hours.length === 24 && on(1).hours[12] === 600 && on(1).hours[15] === 900)) bad.push('a step day carries its 24 local hours: ' + JSON.stringify(on(1).hours));
+  if (!(on(7).hours && on(7).hours[15] === 200)) bad.push('an hour both devices counted is the higher count, never the sum (200): ' + (on(7).hours && on(7).hours[15]));
+  if (!(on(13).steps === 8000 && !('hours' in on(13)))) bad.push('a day whose count is a day-only total carries no hours, never guessed: ' + JSON.stringify(on(13)));
+  const c = x.r.claims.find(k => k.id === 'move-meet'), i = x.r.claims.find(k => k.id === 'i-move-meet');
+  if (!c || c.n.crowded !== 17 || c.n.other !== 50) bad.push('move-meet: 6 of 36 working hours walked on crowded days (17%), 24 of 48 on others (50%): ' + JSON.stringify(c && c.n));
+  else {
+    if (!/On 6 days with four or more meetings you walked \(250\+ steps in the hour\) in 17% of your working hours[^\n]*on 6 other working days, 50%\. 1 day counted only as a day total \(no hours, such as Oura's\) is left out, never guessed\./.test(c.text)) bad.push('the English line: ' + c.text);
+    if (!/於 6 個有四個或以上會議之日[^\n]*17%[^\n]*其餘 6 個工作日則為 50%。1 日只有全日總數（無逐小時，如 Oura），不計入，從不推測。/.test(c.zh)) bad.push('the 繁中 line: ' + c.zh);
+    if (!(c.evidence.length === 3 && c.evidence[0].health === 'export.xml~a020' && /^2026-11-06/.test(c.evidence[0].date) && c.evidence[1].cal === 'w.ics' && /^2026-11-12/.test(c.evidence[2].date))) bad.push('evidence: the last crowded day, one of its meetings, the last other day: ' + JSON.stringify(c.evidence));
+  }
+  if (!i || i.restsOn.join() !== 'move-meet' || !/Worth asking/.test(i.text) || !/值得一問/.test(i.zh)) bad.push('i-move-meet asks a question past the threshold (17% vs 50%, 5+ days each side)');
+  const n = Mx.numbersOf(x.r);
+  if (!(n.numbers['move-meet'] && n.numbers['move-meet'].crowded === 17 && n.numbers['move-meet'].other === 50 && Object.keys(n.numbers['move-meet']).join() === 'crowded,other' && n['steps-method'] === 'hour-max')) bad.push('om:numbers carries move-meet (two numbers only) beside steps-method hour-max: ' + JSON.stringify(n));
+  const en = Mx.render(x.r, {});
+  if (/"hours"|\b600\b|\b900\b/.test(en)) bad.push('the reading carries no hour profile and no hourly count');
+  if (typeof Mx.kindSource !== 'function' || Mx.kindSource('move-meet') !== 'days') bad.push('a window counts move-meet from step days');
+  const four = run([1, 2, 3, 4]).r.claims;
+  if (!four.some(k => k.id === 'move-meet') || four.some(k => k.id === 'i-move-meet')) bad.push('4 crowded days: the line, but no question (it needs 5 a side)');
+  if (run([1, 2]).r.claims.some(k => k.id === 'move-meet')) bad.push('2 crowded days: no line (it needs 3 a side)');
+  return bad;
+}
+{
+  const bad20 = moveChecks(M);
+  ok(!bad20.length, 'move seam (step 20): hours leave the gate only hour-merged, walked hours beside meetings and commits, day-only days left out and said, numbers only: ' + bad20.join('; '));
+  // Unchanged: every earlier kind and key, and the steps line itself, whether or not hours ride on a step day.
+  const f20 = moveFixture([1, 2, 3, 4, 5, 6]), st20 = M.ownHealth(f20.raws, ['Phone', 'Watch'], drop19(), Date.parse(NOW20), TZ20).filter(r => r.kind === 'steps');
+  const bare = st20.map(r => { const o = Object.assign({}, r); delete o.hours; return o; });
+  const withH = M.read(st20.concat(f20.work), { tz: TZ20, now: NOW20 }), without = M.read(bare.concat(f20.work), { tz: TZ20, now: NOW20 });
+  const keys = r => r.claims.filter(k => !/move-meet/.test(k.id)).map(k => k.id + ' ' + M.claimKey(k) + ' ' + k.text).join('\n');
+  ok(keys(withH) === keys(without) && !without.claims.some(k => /move-meet/.test(k.id)), 'step 20 adds move-meet only: every other line, id and key is the same with or without hours');
+  const t20 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step20-'));
+  const muts = [
+    ['no hours leave the gate', 'if (d.hours.size && steps === hourMerged)', 'if (false)'],
+    ['a day-only day given hours', 'if (d.hours.size && steps === hourMerged)', 'if (d.hours.size)'],
+    ['hours summed across devices', 'hours[hr] = Math.round(Math.max(...h.values()));', 'hours[hr] = [...h.values()].reduce((p, q) => p + q, 0);'],
+    ['any step is a walked hour', 'if (r.hours[h] >= MOVE_STEPS) moving++;', 'if (r.hours[h] > 0) moving++;'],
+    ['every meeting day crowded', 'w.meets.length >= CROWDED ?', 'w.meets.length >= 1 ?'],
+    ['a meeting runs into the next hour', '(r.mins - 1) * 6e4', 'r.mins * 6e4'],
+    ['commits ignored', 'commits.forEach(r => { const p = localParts(r.date, r.zone || tz); mark(p.day, p.hour, p.hour); });', ''],
+    ['short spans kept', 'if (!w || w.last - w.first + 1 < MOVE_SPAN) continue;', 'if (!w) continue;'],
+    ['line on too few days', 'if (crowded.length < 3 || other.length < 3) return;', 'if (!crowded.length || !other.length) return;'],
+    ['question on too few days', 'if (crowded.length >= 5 && other.length >= 5 && sC <= sO - 15)', 'if (sC <= sO - 15)'],
+    ['question never asked', 'sC <= sO - 15) claims.push', 'sC <= sO - 50) claims.push'],
+    ['day-only left out silently (en)', "(dayOnly ? ' ' + dayOnly", "(false ? ' ' + dayOnly"],
+    ['day-only left out silently (zh)', "(dayOnly ? dayOnly + ' 日", "(false ? dayOnly + ' 日"],
+    ['not in om:numbers', "  'move-meet': { crowded:", "  'move-meet-x': { crowded:"],
+    ['window counts it from commits', "id === 'steps' || id === 'move-meet'", "id === 'steps'"],
+  ];
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t20, from, to); } catch (e) { return false; } return !Mx || !moveChecks(Mx).length; }).map(m => m[0]);
+  ok(!survived.length, 'move seam (step 20): every mutant is caught (none survives): ' + survived.join(', '));
+  fs.rmSync(t20, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');

@@ -69,6 +69,9 @@
  * takes the higher device's count; the day adds them), not the day; a day-only total (Oura) competes with the whole day.
  * A stated method change: om:numbers carries `steps-method: hour-max`, and a reading without it (day-max, steps 16–18) is
  * named "method changed: not compared" for steps and i-still, in both languages.
+ * When you move (step 20): a step day also carries its 24 hour-merged counts out of the gate, used inside the run only:
+ * move-meet is the share of working hours (first meeting or commit to last) with 250+ steps on days with 4+ meetings
+ * against other working days. Only the two shares reach a reading; a day-only day has no hours and is left out, said.
  *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
@@ -1356,8 +1359,13 @@ function ownHealth(rs, me, drop, nowMs, tz) {
     let best = null, steps = 0;
     for (const [, t] of d.srcs) if (!best || t.steps > best.steps) best = t;
     for (const [, h] of d.hours) steps += Math.max(...h.values()); // the higher source in each hour, never the sum
+    const hourMerged = steps;
     for (const [, v] of d.daily) steps = Math.max(steps, v);       // a day-only total competes with the whole day
-    out.push(Object.assign({ source: 'health', kind: 'steps', health: best.file, line: best.line, date: at(best.a, best.off), steps: Math.round(steps) }, best.off ? { off: best.off } : {}));
+    // Step 20: the day's hour profile (the same hour-merged counts, one per local hour) leaves the gate only when those
+    // hours are the day's count. A day whose count is a day-only total (Oura) has no hours: none, never guessed.
+    let hours = null;
+    if (d.hours.size && steps === hourMerged) { hours = new Array(24).fill(0); for (const [hr, h] of d.hours) hours[hr] = Math.round(Math.max(...h.values())); }
+    out.push(Object.assign({ source: 'health', kind: 'steps', health: best.file, line: best.line, date: at(best.a, best.off), steps: Math.round(steps) }, best.off ? { off: best.off } : {}, hours ? { hours } : {}));
   }
   return out;
 }
@@ -1912,6 +1920,43 @@ function restClaims(src, tz, claims) {
         restsOn: ['rest-meet'], evidence: claims.find(c => c.id === 'rest-meet').evidence.slice(0, 2) });
     }
   }
+  moveClaims(stepDays, commits, events, tz, claims);
+}
+// When you move (step 20): on days with 4+ of your meetings, against your other working days, the share of your
+// working hours (from your first meeting or commit that day to your last, 3+ hours) in which you walked 250+ steps,
+// from the same hour-merged steps (step 19). Only the two shares leave this function: the hour profile a step day
+// carries is read here, inside the run, and never written to a reading. A day counted only by a day total (Oura) has
+// no hours and is left out, said in the line; a day with no meeting or commit has no working hours and is left out.
+const MOVE_STEPS = 250, MOVE_SPAN = 3, CROWDED = 4;
+function moveClaims(stepDays, commits, events, tz, claims) {
+  const meetings = events.filter(r => r.others > 0 && r.mins > 0);
+  if (!meetings.length || !stepDays.length) return;
+  const withHours = stepDays.filter(r => Array.isArray(r.hours)), dayOnly = stepDays.length - withHours.length;
+  const work = {}; // local day → first and last working hour, and its meetings
+  const mark = (day, a, b, m) => { const w = work[day] = work[day] || { first: 24, last: -1, meets: [] }; w.first = Math.min(w.first, a); w.last = Math.max(w.last, b); if (m) w.meets.push(m); };
+  meetings.forEach(r => { const z = r.zone || tz, s = localParts(r.date, z), e = localParts(new Date(Date.parse(r.date) + (r.mins - 1) * 6e4).toISOString(), z); mark(s.day, s.hour, e.day === s.day ? e.hour : 23, r); });
+  commits.forEach(r => { const p = localParts(r.date, r.zone || tz); mark(p.day, p.hour, p.hour); });
+  const crowded = [], other = [];
+  for (const r of withHours) {
+    const w = work[r.off ? r.date.slice(0, 10) : localParts(r.date, tz).day]; // the day ownHealth counted it on
+    if (!w || w.last - w.first + 1 < MOVE_SPAN) continue;
+    let moving = 0;
+    for (let h = w.first; h <= w.last; h++) if (r.hours[h] >= MOVE_STEPS) moving++;
+    (w.meets.length >= CROWDED ? crowded : other).push({ r, w, span: w.last - w.first + 1, moving });
+  }
+  if (crowded.length < 3 || other.length < 3) return;
+  const share = xs => pct(xs.reduce((s, x) => s + x.moving, 0), xs.reduce((s, x) => s + x.span, 0));
+  const sC = share(crowded), sO = share(other), lc = crowded[crowded.length - 1], lo = other[other.length - 1];
+  claims.push({ id: 'move-meet', facet: 'rest', kind: 'observation',
+    text: 'On ' + crowded.length + ' days with four or more meetings you walked (250+ steps in the hour) in ' + sC + '% of your working hours (from your first meeting or commit that day to your last); on ' + other.length + ' other working days, ' + sO + '%.' +
+      (dayOnly ? ' ' + dayOnly + ' day' + (dayOnly === 1 ? '' : 's') + ' counted only as a day total (no hours, such as Oura\'s) ' + (dayOnly === 1 ? 'is' : 'are') + ' left out, never guessed.' : ''),
+    zh: '於 ' + crowded.length + ' 個有四個或以上會議之日，你工作時段（由當日首個會議或 commit 至最後一個）中 ' + sC + '% 之小時有走動（該小時 250+ 步）；其餘 ' + other.length + ' 個工作日則為 ' + sO + '%。' +
+      (dayOnly ? dayOnly + ' 日只有全日總數（無逐小時，如 Oura），不計入，從不推測。' : ''),
+    evidence: [cite(lc.r), cite(lc.w.meets[0]), cite(lo.r)], n: { crowded: sC, other: sO } });
+  if (crowded.length >= 5 && other.length >= 5 && sC <= sO - 15) claims.push({ id: 'i-move-meet', facet: 'rest', kind: 'interpretation',
+    text: 'On crowded meeting days you walk in fewer of your working hours than on other days. Worth asking whether those days leave room to stand up between meetings, and whether one of them could be held on foot.',
+    zh: '會議擠滿之日，你於工作時段中走動之小時少於其他日子。值得一問：那些日子可有空隙於會議之間起身，又可否有一個會議邊走邊談？',
+    restsOn: ['move-meet'], evidence: claims.find(c => c.id === 'move-meet').evidence.slice(0, 2) });
 }
 
 // ---- change over time (step 7) ---------------------------------------------------
@@ -1951,6 +1996,7 @@ const MEASURES = {
   steps: { low: ['days under 5,000 steps', 'pct', '少於 5,000 步之日'] },
   'rest-work': { share: ['nights with a commit or message in the hour before sleep', 'pct', '入睡前一小時內有 commit 或訊息之夜'] },
   'rest-meet': { after: ['median sleep after days with 4+ meetings', 'h', '4+ 會議日後之睡眠 median'] },
+  'move-meet': { crowded: ['working hours walked on days with 4+ meetings', 'pct', '4+ 會議日工作時段中有走動之小時'], other: ['working hours walked on other working days', 'pct', '其他工作日工作時段中有走動之小時'] }, // step 20
 };
 const MEASURES_H = ['sleep', 'rest-meet']; // kinds measured in hours asleep (unit h)
 const MOVE = { pct: 5, hw: 1, min: 1.25, minFloor: 5, count: 1, h: 0.5 };   // h: hours asleep a night (step 16)   // past these, a number moved; below, it held
@@ -2114,7 +2160,7 @@ function windowDays(v) {
 function kindSource(id) {
   if (/^msg-/.test(id)) return 'messages';
   if (id === 'sleep' || /^rest-/.test(id)) return 'nights'; // step 16
-  if (id === 'steps') return 'days';
+  if (id === 'steps' || id === 'move-meet') return 'days'; // move-meet: step days with hours (step 20)
   if (/^note-/.test(id) || id === 'people' || id === 'care') return 'notes';
   if (['meet-load', 'meet-hours', 'heavy-days', 'organised', 'focus-blocks'].indexOf(id) !== -1) return 'events';
   return 'commits'; // git kinds, and `during` (a share of commits)
@@ -2623,6 +2669,11 @@ const GUIDE = [
   'when it is higher than the whole hour-merged day. A reading says this method (steps-method: hour-max);',
   'a reading made before it (one day total each) is named "method changed: not compared" for steps.',
   '',
+  'When you move: with --health and your calendar (and commits), the rest facet reads in which of your',
+  'working hours (your first meeting or commit of a day to your last) you walked 250+ steps, on days with',
+  'four or more meetings against your other working days (move-meet). The hours stay inside the run: only',
+  'the two shares reach a reading. A day Oura counted only as a total has no hours: left out, and said.',
+  '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
 const VALUE_FLAGS = ['--me', '--ics', '--notes', '--chat', '--health', '--out', '--tz', '--answers', '--since', '--care', '--lang', '--window', '--date-order'];
@@ -2725,7 +2776,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { kindSource, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
