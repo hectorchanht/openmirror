@@ -72,6 +72,10 @@
  * When you move (step 20): a step day also carries its 24 hour-merged counts out of the gate, used inside the run only:
  * move-meet is the share of working hours (first meeting or commit to last) with 250+ steps on days with 4+ meetings
  * against other working days. Only the two shares reach a reading; a day-only day has no hours and is left out, said.
+ * Hours placed where they fell (step 21): a step record with a span (Apple, Health Connect) is spread over the hours it
+ * covers pro rata by time, and Fitbit's UTC minutes are summed per quarter hour, so each lands in its own local hour even
+ * at +05:30. om:numbers says `steps-method: hour-split`; a reading counted hour-max (steps 19–20) is named "method
+ * changed: not compared" for steps, i-still and move-meet, in both languages. Ids and keys are unchanged.
  *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
@@ -1023,8 +1027,9 @@ function parseHealth(file) {
 // - Fitbit `sleep-YYYY-MM-DD.json`: [{ startTime, endTime, minutesAsleep, ... }]. startTime has no offset: it is the
 //   wall clock of the night, read in --tz and moved by a calendar journey (step 14), as a chat export is.
 // - Fitbit `steps-YYYY-MM-DD.json`: [{ dateTime: "MM/DD/YY HH:MM:SS", value: "12" }], one per minute, in UTC (the
-//   export writes per-minute steps and heart rate in UTC, sleep in local time). Summed per UTC hour inside the parser,
-//   so a year is 9,000 hourly samples, not 500,000 minutes; a minute with 0 steps is not a step.
+//   export writes per-minute steps and heart rate in UTC, sleep in local time). Summed per UTC quarter hour inside the
+//   parser (step 21; per UTC hour before), so a year is about 36,000 samples, not 500,000 minutes, and each sum lies
+//   whole in one local hour even at +05:30 or +05:45; a minute with 0 steps is not a step.
 // - Garmin `…_sleepData.json` (DI_CONNECT/DI-Connect-Wellness): [{ sleepStartTimestampGMT, sleepEndTimestampGMT,
 //   deepSleepSeconds, lightSleepSeconds, remSleepSeconds, awakeSleepSeconds, ... }]. GMT: an instant with no zone of
 //   its own, placed by --tz and journeys. Minutes asleep = deep + light + REM (awake and unmeasured are not sleep).
@@ -1161,9 +1166,9 @@ function parseFitbit(dir, files, tz, other) {
       const m = x && FITBIT_MINUTE.exec(x.dateTime || ''), v = x && Number(x.value);
       if (!m || !(v >= 0) || !isFinite(v)) { raw.unreadable++; return; }
       if (!v) return;
-      const ms = Date.UTC(2000 + +m[3], +m[1] - 1, +m[2], +m[4], +m[5], +m[6]), h = ms - ms % 36e5;
+      const ms = Date.UTC(2000 + +m[3], +m[1] - 1, +m[2], +m[4], +m[5], +m[6]), h = ms - ms % QUARTER; // step 21: per UTC quarter hour
       const t = hours.get(h);
-      if (t) { t.v += v; if (ms < t.a) { t.a = ms; t.line = i + 1; } } else hours.set(h, { k: 'steps', src: 0, a: ms, b: ms + 6e4, v, line: i + 1, file: cite });
+      if (t) { t.v += v; if (ms < t.a) { t.a = ms; t.b = ms; t.line = i + 1; } } else hours.set(h, { k: 'steps', src: 0, a: ms, b: ms, v, line: i + 1, file: cite });
     });
     hours.forEach(t => raw.samples.push(t));
   }
@@ -1196,14 +1201,15 @@ function parseGarmin(dir, files, other) {
 //   phone's own offset: read at it, as an Apple record is), app_info_id. Minutes asleep: the session's stages in
 //   sleep_stages_table (stage_type 2 sleeping, 4 light, 5 deep, 6 REM; 1 awake, 3 out of bed, 7 awake in bed and
 //   0 unknown are not sleep); a session written with no stages is all asleep, as an Apple asleep span is.
-// - steps_record_table: count, start_time, start_zone_offset, app_info_id. Summed per hour and per app in the reader.
+// - steps_record_table: count, start_time, end_time, start_zone_offset, app_info_id. Spread over its span pro rata and
+//   summed per app per quarter hour of UTC in the reader (step 21), so each sum lies in one local hour in any zone.
 // - application_info_table: app_name, package_name: the record's source, which must be one the owner names with --me
 //   (a phone gathers many apps, some of them another person's: the Apple rule, not the account rule). Stays in the gate.
 // Every other table (heart rate, weight, exercise and its route, medical records, read logs) is never read: only its
 // row count is taken, to say how much was left alone.
 const HC_DB = /^health_connect_export\.db$/i, HC_ASLEEP = new Set([2, 4, 5, 6]);
 const HC_NEED = { application_info_table: ['row_id', 'package_name', 'app_name'], sleep_session_record_table: ['start_time', 'end_time', 'start_zone_offset', 'end_zone_offset', 'app_info_id'],
-  steps_record_table: ['count', 'start_time', 'start_zone_offset', 'app_info_id'], sleep_stages_table: ['parent_key', 'stage_start_time', 'stage_end_time', 'stage_type'] };
+  steps_record_table: ['count', 'start_time', 'end_time', 'start_zone_offset', 'app_info_id'], sleep_stages_table: ['parent_key', 'stage_start_time', 'stage_end_time', 'stage_type'] };
 function hcOffset(sec) { // seconds east of UTC → '+08:00'; null when the record carries none
   if (sec === null || sec === undefined || !isFinite(Number(sec)) || Math.abs(Number(sec)) > 18 * 3600) return null;
   const m = Math.round(Number(sec) / 60), a = Math.abs(m);
@@ -1248,12 +1254,15 @@ function parseHealthConnect(f) {
       raw.samples.push(Object.assign({ k: 'sleep', src: src(x.app), a, b, v, line: Number(x.rid), file: sleepCite }, off ? { off, offEnd } : {}));
     }
     const hours = new Map();
-    for (const x of db.prepare('SELECT rowid AS rid, count AS n, start_time AS a, start_zone_offset AS so, app_info_id AS app FROM steps_record_table ORDER BY start_time').iterate()) {
-      const a = Number(x.a), v = Number(x.n);
-      if (!x.a || !isFinite(a) || !(v >= 0) || !isFinite(v)) { raw.unreadable++; continue; }
+    for (const x of db.prepare('SELECT rowid AS rid, count AS n, start_time AS a, end_time AS b, start_zone_offset AS so, app_info_id AS app FROM steps_record_table ORDER BY start_time').iterate()) {
+      const a = Number(x.a), b = x.b === null || x.b === undefined ? a : Number(x.b), v = Number(x.n);
+      if (!x.a || !isFinite(a) || !isFinite(b) || !(v >= 0) || !isFinite(v)) { raw.unreadable++; continue; }
       if (!v) continue;
-      const s = src(x.app), off = hcOffset(x.so), h = s + '|' + (off || '') + '|' + (a - a % 36e5), t = hours.get(h);
-      if (t) t.v += v; else hours.set(h, Object.assign({ k: 'steps', src: s, a, b: a, v, line: Number(x.rid), file: stepsCite }, off ? { off, offEnd: off } : {}));
+      const s = src(x.app), off = hcOffset(x.so);
+      for (const p of quarterPieces(a, b >= a ? b : a, v)) { // step 21: a record spanning quarters is spread over them pro rata
+        const h = s + '|' + (off || '') + '|' + p.q, t = hours.get(h);
+        if (t) t.v += p.v; else hours.set(h, Object.assign({ k: 'steps', src: s, a: p.a, b: p.a, v: p.v, line: Number(x.rid), file: stepsCite }, off ? { off, offEnd: off } : {}));
+      }
     }
     hours.forEach(t => raw.samples.push(t));
   } finally { db.close(); }
@@ -1292,8 +1301,8 @@ function readHealth(p, opts) {
 // is dropped and counted; no source name leaves the gate. What leaves: nights (sleep start, wake, minutes asleep) and
 // days (step count): nothing else. Sleep from two of your devices is merged (overlaps counted once).
 // Steps (step 19, method `hour-max`): two of your devices count the same walk, so their steps are never summed. Each
-// source's steps are bucketed by the local hour they start in (a sample is placed whole in its start hour; Apple's and
-// Health Connect's samples are minutes long, Fitbit's are summed per UTC hour by its reader), and a day is the sum,
+// source's steps are bucketed by local hour (step 21, method `hour-split`: a sample is spread over the hours its span
+// covers, pro rata by time; Fitbit's minutes are summed per UTC quarter hour by its reader), and a day is the sum,
 // hour by hour, of the higher source's count in that hour: a phone counting the morning and a watch the afternoon add
 // up, while an hour both counted counts once. That is never below the old day maximum (steps 16–18: the higher day
 // total) and never above the sum. A source that only gives day totals (Oura dailyactivity.csv: x.day) has no hours:
@@ -1307,6 +1316,21 @@ function readHealth(p, opts) {
 // A record with no UTC offset of its own (x.off absent) is counted on its day in tz, as a chat message is.
 // Step 17: every health export of one run is read together (rs: one raw or a list), so an Apple Watch night and the
 // same night on a Fitbit merge into one, and an hour both counted takes the higher count, as two devices in one export do.
+// Hours placed where they fell (step 21). Every UTC offset in use is a whole number of quarter hours, so a span cut at
+// UTC quarter-hour boundaries gives pieces that each lie in one local hour, in any zone. A sample's steps are spread
+// over its span pro rata by time (the reader knows when the sample began and ended, not when each step fell: an even
+// spread is the least it can assume). A sample with no span (b <= a) is one piece. q is the piece's quarter, a its start.
+const QUARTER = 9e5;
+function quarterPieces(a, b, v) {
+  if (!(b > a)) return [{ q: a - (((a % QUARTER) + QUARTER) % QUARTER), a, v }];
+  const out = [];
+  for (let s = a; s < b;) {
+    const q = s - (((s % QUARTER) + QUARTER) % QUARTER), e = Math.min(b, q + QUARTER);
+    out.push({ q, a: s, v: v * (e - s) / (b - a) });
+    s = e;
+  }
+  return out;
+}
 function ownHealth(rs, me, drop, nowMs, tz) {
   rs = Array.isArray(rs) ? rs : [rs];
   const meNames = new Set(Array.from(me).map(healthNorm));
@@ -1324,15 +1348,18 @@ function ownHealth(rs, me, drop, nowMs, tz) {
       if (x.a > nowMs) { drop.future++; continue; }
       passed++;
       if (x.k === 'sleep') { sleep.push({ a: x.a, b: x.b, v: x.v, off: x.off, offEnd: x.offEnd, line: x.line, file }); continue; }
-      const lp = x.off ? isoAt(x.a, x.off) : null, lt = lp ? null : localParts(new Date(x.a).toISOString(), tz);
-      const day = lp ? lp.slice(0, 10) : lt.day, hour = lp ? Number(lp.slice(11, 13)) : lt.hour;
-      const d = days.get(day) || { srcs: new Map(), hours: new Map(), daily: new Map() }; days.set(day, d);
-      const t = d.srcs.get(src) || { steps: 0, line: x.line, file, a: x.a, off: x.off }; d.srcs.set(src, t);
-      t.steps += x.v;
-      if (x.a < t.a) { t.a = x.a; t.line = x.line; t.file = file; t.off = x.off; }
-      if (x.day) { d.daily.set(src, (d.daily.get(src) || 0) + x.v); continue; }
-      const h = d.hours.get(hour) || new Map(); d.hours.set(hour, h);
-      h.set(src, (h.get(src) || 0) + x.v);
+      // Step 21: a sample is spread over the local hours its span covers (quarterPieces); a day-only total is one piece.
+      for (const p of x.day ? [{ a: x.a, v: x.v }] : quarterPieces(x.a, x.b, x.v)) {
+        const lp = x.off ? isoAt(p.a, x.off) : null, lt = lp ? null : localParts(new Date(p.a).toISOString(), tz);
+        const day = lp ? lp.slice(0, 10) : lt.day, hour = lp ? Number(lp.slice(11, 13)) : lt.hour;
+        const d = days.get(day) || { srcs: new Map(), hours: new Map(), daily: new Map() }; days.set(day, d);
+        const t = d.srcs.get(src) || { steps: 0, line: x.line, file, a: p.a, off: x.off }; d.srcs.set(src, t);
+        t.steps += p.v;
+        if (p.a < t.a) { t.a = p.a; t.line = x.line; t.file = file; t.off = x.off; }
+        if (x.day) { d.daily.set(src, (d.daily.get(src) || 0) + p.v); continue; }
+        const h = d.hours.get(hour) || new Map(); d.hours.set(hour, h);
+        h.set(src, (h.get(src) || 0) + p.v);
+      }
     }
     if (!passed) drop.exportsWithoutYou++;
     base += r.sources.length;
@@ -2004,7 +2031,15 @@ const ASK = { pct: 15, hw: 5, min: 2, minFloor: 30, h: 1.5 };               // p
 // How a day's steps are counted (step 19). A reading before step 19 carries no marker and counted day-max (the higher
 // day total of two devices); from step 19 a reading with a steps line says hour-max. Readings of two methods count the
 // same walking differently, so steps is not compared across them (said, never a fake move). i-still rests on steps.
-const STEPS_METHOD = 'hour-max', STEPS_METHODS = ['day-max', 'hour-max'], STEPS_KINDS = ['steps', 'i-still'];
+// Step 21: hour-split. hour-max (steps 19–20) placed each sample whole in the hour it starts in; hour-split spreads it over
+// the hours its span covers (and Fitbit's minutes land in their own local hour, also at +05:30). Day totals barely move
+// (a sample across midnight); move-meet's walked hours can, so a reading counted hour-max is not compared for those either.
+const STEPS_METHOD = 'hour-split', STEPS_METHODS = ['day-max', 'hour-max', 'hour-split'];
+// The kinds a reading of each earlier method is not compared for: what rests on how its steps were counted.
+const STEPS_KINDS = { 'day-max': ['steps', 'i-still'], 'hour-max': ['steps', 'i-still', 'move-meet'] };
+const STEPS_DESC = { 'day-max': ['two devices on one day: the higher day total', '兩部裝置同日，取全日較高者'],
+  'hour-max': ['the higher device in each hour, added up, each record placed whole in the hour it starts in', '逐小時取較高者再相加，每筆紀錄整筆歸其起始之小時'],
+  'hour-split': ['the higher device in each hour, added up, each record spread over the hours it spans', '逐小時取較高者再相加，每筆紀錄按時長分攤至所跨之小時'] };
 const NUM_RE = /<!-- om:numbers (\{[^\n]*?\}) -->/;
 function fmtNum(v, unit) { return v === null ? 'n/a' : unit === 'pct' ? v + '%' : unit === 'hw' || unit === 'h' ? v + ' h' : unit === 'min' ? mins(v) : String(v); }
 function fmtDelta(a, b, unit, zh) { if (unit === 'min') return ''; const d = Math.round(10 * (b - a)) / 10; return zh ? '（' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' 個百分點' : unit === 'hw' || unit === 'h' ? ' h' : '') + '）' : ' (' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' points' : unit === 'hw' || unit === 'h' ? ' h' : '') + ')'; }
@@ -2106,8 +2141,10 @@ function changeClaims(reading, prev) {
   if (careNow !== carePrev) cmp.careChanged = { kinds: careKinds, prevBuiltin: carePrev === CARE_DEFAULT.fp, now: (reading.care || CARE_DEFAULT).desc, nowZh: (reading.care || CARE_DEFAULT).descZh };
   // Step 19: steps counted by another method in the last reading (day-max before step 19) is not compared: the move
   // would be the method, not you. Said in the section; i-still rests on steps and is named with it.
-  const stepsPrev = prev.stepsMethod || 'day-max', stepsKinds = now.steps && prev.numbers.steps && stepsPrev !== STEPS_METHOD ? ['steps'] : [];
-  if (stepsKinds.length) { cmp.stepsMethod = { was: stepsPrev, now: STEPS_METHOD, kinds: STEPS_KINDS.slice() }; }
+  // Step 21: a reading counted hour-max is not compared for steps, i-still and move-meet (move-meet rests on the hours).
+  const stepsPrev = prev.stepsMethod || 'day-max', methodKinds = stepsPrev !== STEPS_METHOD ? STEPS_KINDS[stepsPrev] : [];
+  const stepsKinds = methodKinds.some(id => now[id] && prev.numbers[id]) ? methodKinds.slice() : [];
+  if (stepsKinds.length) { cmp.stepsMethod = { was: stepsPrev, now: STEPS_METHOD, kinds: stepsKinds.slice() }; }
   cmp.gone = Object.keys(prev.numbers).filter(id => !now[id]).sort();
   cmp.added = Object.keys(now).filter(id => !prev.numbers[id]).sort();
   if (MEASURES_H.some(id => now[id] && prev.numbers[id])) cmp.rest = true; // step 16: the intro then states the hours-asleep threshold
@@ -2440,7 +2477,7 @@ function movedIntro(cmp, zh) {
     const cc = cmp.careChanged;
     if (cc) out.push('', '你的關懷字詞表自上次解讀後已改（上次用' + (cc.prevBuiltin ? '內置字詞表' : '你另一份字詞表') + '；此次用' + (cc.nowZh || cc.now) + '）' +
       (cc.kinds.length ? '，故 ' + cc.kinds.join(' 及 ') + ' 背後數字於兩次解讀計算不同字詞，不作比較：該處變化屬字詞表，不屬你。' : '。兩次解讀並無共同關懷行，故比較未有扣起任何項目。'));
-    if (cmp.stepsMethod) out.push('', '方法已改，不作比較（method changed: not compared）：' + cmp.stepsMethod.kinds.join(' 及 ') + '。上次解讀之步數以 ' + cmp.stepsMethod.was + ' 計（兩部裝置同日，取全日較高者），此次以 ' + cmp.stepsMethod.now + ' 計（逐小時取較高者再相加），同一步行兩法得數不同：該處變化屬方法，不屬你。下次解讀即可比較。');
+    if (cmp.stepsMethod) out.push('', '方法已改，不作比較（method changed: not compared）：' + cmp.stepsMethod.kinds.join(' 及 ') + '。上次解讀之步數以 ' + cmp.stepsMethod.was + ' 計（' + STEPS_DESC[cmp.stepsMethod.was][1] + '），此次以 ' + cmp.stepsMethod.now + ' 計（' + STEPS_DESC[cmp.stepsMethod.now][1] + '），同一步行兩法得數不同：該處變化屬方法，不屬你。下次解讀即可比較。');
     out.push('');
     return out;
   }
@@ -2455,7 +2492,7 @@ function movedIntro(cmp, zh) {
   const cc = cmp.careChanged;
   if (cc) out.push('', 'Your list of care words changed since your last reading (that one used ' + (cc.prevBuiltin ? 'the built-in list' : 'another list of yours') + '; this one uses ' + cc.now + ')' +
     (cc.kinds.length ? ', so the numbers behind ' + cc.kinds.join(' and ') + ' count different words in the two readings and are not compared: a move there would be the list, not you.' : '. No care line was in both readings, so nothing was held back from the comparison.'));
-  if (cmp.stepsMethod) out.push('', 'Method changed: not compared: ' + cmp.stepsMethod.kinds.join(' and ') + '. Your last reading counted steps ' + cmp.stepsMethod.was + ' (two devices on one day: the higher day total); this one counts ' + cmp.stepsMethod.now + ' (the higher device in each hour, added up), so the same walking gives different numbers: a move there would be the method, not you. Your next reading compares them again.');
+  if (cmp.stepsMethod) out.push('', 'Method changed: not compared: ' + cmp.stepsMethod.kinds.join(' and ') + '. Your last reading counted steps ' + cmp.stepsMethod.was + ' (' + STEPS_DESC[cmp.stepsMethod.was][0] + '); this one counts ' + cmp.stepsMethod.now + ' (' + STEPS_DESC[cmp.stepsMethod.now][0] + '), so the same walking gives different numbers: a move there would be the method, not you. Your next reading compares them again.');
   out.push('');
   return out;
 }
@@ -2666,8 +2703,11 @@ const GUIDE = [
   'Steps from two of your devices: a phone and a watch count the same walk, so their steps are never added.',
   'Each hour of a day takes the higher device\'s count, and the day adds the hours up: a phone left on the',
   'desk while the watch walks still counts the walk. A source that only gives a day total (Oura) counts',
-  'when it is higher than the whole hour-merged day. A reading says this method (steps-method: hour-max);',
-  'a reading made before it (one day total each) is named "method changed: not compared" for steps.',
+  'when it is higher than the whole hour-merged day. A record that runs across an hour (or midnight) is',
+  'spread over the hours it covers by time, and Fitbit\'s minutes each land in their own local hour, also',
+  'in a half-hour zone such as India\'s. A reading says this method (steps-method: hour-split, step 21;',
+  'steps-method: hour-max placed a record whole in its first hour); a reading made by an earlier method is',
+  'named "method changed: not compared" for steps (and, after hour-max, move-meet).',
   '',
   'When you move: with --health and your calendar (and commits), the rest facet reads in which of your',
   'working hours (your first meeting or commit of a day to your last) you walked 250+ steps, on days with',
@@ -2769,7 +2809,7 @@ function main(argv) {
   const file = writeReading(dir, reading.generated, render(reading, { othersDropped, eventsDropped, notesDropped, chatsDropped, healthDropped, lang }));
   const nm = ch.claims.filter(c => /^moved-/.test(c.id)).length, nh = ch.claims.filter(c => /^held-/.test(c.id)).length;
   const wm = win.claims.filter(c => /^win-moved-/.test(c.id)).length, wh = win.claims.filter(c => /^win-held-/.test(c.id)).length;
-  if (ch.compare.stepsMethod) console.error('steps are counted ' + ch.compare.stepsMethod.now + ' since step 19; ' + path.basename(prev.file) + ' counted ' + ch.compare.stepsMethod.was + ': ' + ch.compare.stepsMethod.kinds.join(', ') + ' not compared (method changed)');
+  if (ch.compare.stepsMethod) console.error('steps are counted ' + ch.compare.stepsMethod.now + ' since step 21; ' + path.basename(prev.file) + ' counted ' + ch.compare.stepsMethod.was + ': ' + ch.compare.stepsMethod.kinds.join(', ') + ' not compared (method changed)');
   if (ch.compare.careChanged) console.error('your care list changed since ' + path.basename(prev.file) + (ch.compare.careChanged.kinds.length ? ': ' + ch.compare.careChanged.kinds.join(', ') + ' not compared' : ' (no care line in both readings)'));
   console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records; care words: ' + (care.list.builtin ? 'built-in' : 'yours') + '; language: ' + lang + '; over ' + days + ' days: ' + wm + ' moved, ' + wh + ' held; ' +
     (prev && !prev.problem ? 'since ' + path.basename(prev.file) + ': ' + nm + ' moved, ' + nh + ' held' : 'nothing to compare yet') + '): ' + file);

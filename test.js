@@ -869,15 +869,15 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) && /<li data-en="When you move[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 20');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Hours placed where they fell/.test(page) && /<li data-en="Hours placed where they fell[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 21');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
   /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
   /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
   'ROADMAP, STATUS and the count step mark step 19 (steps counted once across devices) shipped, in both languages, and name step 20: ' + status);
 ok(/<li data-en="Steps counted once across devices[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move[^"]*Shipped: on days with 4\+ meetings[^"]*only two shares reach the reading[^"]*left out and said\."[^>]*>[^<]*<\/li>\s*<li data-en="Hours placed where they fell/.test(page) &&
-  /Step 20 shipped: when you move/.test(status) && /250\+ steps in the hour/.test(status) && /the hours themselves never leave your run, only the two shares reach your reading/.test(status) && /Next: hours placed where they fell/.test(status) &&
-  /第二十步已上線：你何時走動/.test(page) && /逐小時之數從不離開你的執行，解讀只載兩個佔比/.test(page) && /下一步：小時歸位/.test(page) &&
+  /Step 20 shipped: when you move/.test(status) && /250\+ steps in the hour/.test(status) && /the hours themselves never leave your run, only the two shares reach your reading/.test(status) && /Step 21 shipped: hours placed where they fell/.test(status) &&
+  /第二十步已上線：你何時走動/.test(page) && /逐小時之數從不離開你的執行，解讀只載兩個佔比/.test(page) && /第二十一步已上線：小時歸位/.test(page) &&
   /in which working hours you walk on crowded meeting days and on others/.test(page) && /工作時段中哪些小時有走動/.test(page),
   'ROADMAP, STATUS and the count step mark step 20 (when you move) shipped, in both languages, and name step 21: ' + status);
 ok(/<li data-en="How you rest, from more devices[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="How you rest, from Oura and Android[^"]*Shipped: Oura's sleepmodel\.csv and dailyactivity\.csv[^"]*Health Connect's own exported database, read-only/.test(page) &&
@@ -917,9 +917,19 @@ ok(/## Steps counted once across devices \(step 19\)/.test(brief14) && /How ofte
 ok(/## When you move \(step 20\)/.test(brief14) && /Is it worth it/.test(brief14) && /What leaves the gate, and why it is still the owner's own/.test(brief14) && /never written to a reading/.test(brief14) && /Day-only days/.test(brief14) &&
   /250 steps/.test(brief14) && /"move-meet"/.test(brief14) && /20\. When you move[^\n]*Shipped/.test(brief14) && /^21\. Hours placed where they fell/m.test(brief14) && /When you move \(step 20\) keeps no state/.test(brief14),
   'BRIEF.md says why step 20 is worth it, what leaves the gate and why it stays the owner\'s, how day-only days are left out, marks step 20 shipped and names step 21');
+ok(/<li data-en="When you move[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Hours placed where they fell[^"]*Shipped: a record is spread over the hours it spans, pro rata by time[^"]*UTC quarter hour[^"]*steps-method: hour-split[^"]*not compared for steps, i-still and move-meet\."[^>]*>[^<]*<\/li>\s*<li data-en="Your working day, with its breaks/.test(page) &&
+  /Step 21 shipped: hours placed where they fell/.test(status) && /steps-method: hour-split/.test(status) && /half-hour zone such as India's \(\+05:30\)/.test(status) && /Next: your working day, with its breaks/.test(status) &&
+  /第二十一步已上線：小時歸位/.test(page) && /steps-method: hour-split，以 hour-max 計之解讀於步數及 move-meet 列為「方法已改，不作比較」/.test(page) && /下一步：你的工作日及其間之休息/.test(page),
+  'ROADMAP and STATUS mark step 21 (hours placed where they fell) shipped, in both languages, and name step 22: ' + status);
+ok(/## Hours placed where they fell \(step 21\)/.test(brief14) && /Where records cross an hour/.test(brief14) && /What the reader knows, and so what it can do/.test(brief14) && /What it costs/.test(brief14) && /quarter hour/.test(brief14) &&
+  /"steps-method":"hour-split"/.test(brief14) && /Method changed: not compared: steps and i-still and move-meet/.test(brief14) && /21\. Hours placed where they fell[^\n]*Shipped/.test(brief14) && /^22\. Your working day, with its breaks/m.test(brief14) &&
+  /Hours placed where they fell \(step 21\) keeps no state/.test(brief14),
+  'BRIEF.md says where records cross an hour, why an even spread and quarter hours, what it costs and what moves, marks step 21 shipped and names step 22');
+ok(/steps-method: hour-split, step 21/.test(M.GUIDE) && /spread over the hours it covers by time/.test(M.GUIDE) && /half-hour zone such as India's/.test(M.GUIDE) && /after hour-max, move-meet/.test(M.GUIDE),
+  'the guide says step 21 spreads a record over its hours, places Fitbit minutes in half-hour zones and names the hour-split method');
 ok(/When you move: with --health and your calendar/.test(M.GUIDE) && /the two shares reach a reading/.test(M.GUIDE) && /move-meet/.test(M.GUIDE),
   'the guide says what step 20 reads and that only two shares reach a reading');
-ok(/Steps from two of your devices/.test(M.GUIDE) && /steps-method: hour-max/.test(M.GUIDE) && /method changed: not compared/.test(M.GUIDE) && /Oura\) counts/.test(M.GUIDE),
+ok(/Steps from two of your devices/.test(M.GUIDE) && /steps-method: hour-split/.test(M.GUIDE) && /method changed: not compared/.test(M.GUIDE) && /Oura\) counts/.test(M.GUIDE),
   'guide: says how steps from two devices merge by the hour, how a day-only total mixes in, and that an older reading is not compared');
 ok(/## How you rest, from more devices \(step 17\)/.test(brief14) && /Fitbit/.test(brief14) && /Garmin/.test(brief14) && /What is not read yet, and why \(step 17\)/.test(brief14) && /Oura/.test(brief14) && /Google Fit/.test(brief14) &&
   /one person's account/.test(brief14) && /wall clock in `--tz`/.test(brief14) && /UTC/.test(brief14) && /count once/.test(brief14) && /17\. How you rest, from more devices[^\n]*Shipped/.test(brief14) && /^18\. /m.test(brief14) &&
@@ -1670,7 +1680,7 @@ fs.rmSync(h14, { recursive: true, force: true });
   const n16 = M.numbersOf(r16);
   ok(n16.numbers.sleep && n16.numbers.steps && n16.numbers['rest-work'] && n16.numbers['rest-meet'] && M.readingNumbers('<!-- om:numbers ' + JSON.stringify(n16) + ' -->').numbers.sleep.hours === 6.8,
     'numbers: sleep, steps, rest-work and rest-meet are stored and read back: ' + JSON.stringify(n16.numbers.sleep));
-  const prev16 = { file: '/x/2026-11-01-000000-work.md', generated: '2026-11-01T00:00:00Z', numbers: { sleep: { hours: 7.5, short: 30, late: 33 }, steps: { low: 98 } }, stepsMethod: 'hour-max' }; // a step-19 reading (an older one: step 19 below)
+  const prev16 = { file: '/x/2026-11-01-000000-work.md', generated: '2026-11-01T00:00:00Z', numbers: { sleep: { hours: 7.5, short: 30, late: 33 }, steps: { low: 98 } }, stepsMethod: 'hour-split' }; // a same-method reading (step 21) (an older one: step 19 below)
   const ch16 = M.changeClaims(r16, prev16).claims;
   ok(ch16.find(c => c.id === 'moved-sleep') && ch16.find(c => c.id === 'held-steps') && !ch16.find(c => c.id === 'i-moved-sleep') && /median hours asleep a night 7\.5 h → 6\.8 h \(-0\.7 h\)/.test(ch16.find(c => c.id === 'moved-sleep').text),
     'what moved: 0.7 h less sleep moved (past 0.5 h), no question until 1.5 h; steps held: ' + ch16.map(c => c.id).join());
@@ -1776,7 +1786,7 @@ fs.rmSync(h14, { recursive: true, force: true });
   ok(fit.length === 1 && fit[0].format === 'fitbit' && fit[0].account === true && fit[0].sources.join() === 'Fitbit account', 'fitbit: a Takeout folder is read as one account export: ' + JSON.stringify(fit.map(r => r.format || r.error)));
   ok(opened.length === 2 && opened.every(f => /(sleep|steps)-2026-11-01\.json$/.test(f)), 'fitbit: only sleep-*.json and steps-*.json are opened; heart rate, exercise and profile never: ' + opened.map(f => path.basename(f)).join());
   ok(fit[0].filesNotRead === 3 && fit[0].unreadable === 2, 'fitbit: other files counted (3), unreadable entries counted (2): ' + JSON.stringify({ files: fit[0].filesNotRead, unreadable: fit[0].unreadable }));
-  ok(fit[0].samples.filter(x => x.k === 'steps').length === 13, 'fitbit: per-minute steps summed per hour inside the reader; minutes with 0 steps are not steps: ' + fit[0].samples.filter(x => x.k === 'steps').length);
+  ok(fit[0].samples.filter(x => x.k === 'steps').length === 50, 'fitbit: per-minute steps summed per UTC quarter hour (step 21: 12 days x 4, and 17:00–17:19 on Nov 2 is 2) inside the reader; minutes with 0 steps are not steps: ' + fit[0].samples.filter(x => x.k === 'steps').length);
   const g17 = M.ownRecords(fit, [ME], { now: NOW17, tz: TZ17 });
   const n17 = g17.own.filter(r => r.kind === 'night'), d17 = g17.own.filter(r => r.kind === 'steps');
   ok(n17.length === 12 && n17.filter(r => r.mins === 400).length === 8 && n17.filter(r => r.mins === 230).length === 4, 'fitbit gate: an account export passes whole; minutes asleep are its own (400, not 450 in bed): ' + n17.map(r => r.mins).join());
@@ -2061,7 +2071,7 @@ function hcChecks(Mx, file) {
   const g = Mx.ownRecords(raws, [ME, 'Samsung Health', 'Fit'], { now: NOW, tz: TZ }), n = g.own.filter(x => x.kind === 'night'), d = g.own.filter(x => x.kind === 'steps');
   if (!(n.length === 12 && n.filter(x => x.mins === 420).length === 11 && n.filter(x => x.mins === 360).length === 1)) bad.push('nights: asleep stages only (420 of 450), no stages = all asleep (360): ' + n.map(x => x.mins).join());
   if (!(n.filter(x => x.off === '+08:00' && /T23:30:00\+08:00$/.test(x.date) && /T07:00:00\+08:00$/.test(x.end)).length === 10 && n.filter(x => !x.off).length === 1)) bad.push('nights read at the offset each carries; none invented: ' + n.map(x => x.date).join());
-  if (!(g.healthDropped.records === 21 && g.healthDropped.sources === 1)) bad.push('someone else\'s app dropped and counted (1 sleep, 20 hourly step sums): ' + JSON.stringify(g.healthDropped));
+  if (!(g.healthDropped.records === 81 && g.healthDropped.sources === 1)) bad.push('someone else\'s app dropped and counted (1 sleep, 80 quarter-hour step sums, step 21): ' + JSON.stringify(g.healthDropped));
   const day = k => (d.find(x => Mx.localParts(x.date, TZ).day === '2026-11-' + String(k).padStart(2, '0')) || {}).steps;
   if (!(d.length === 10 && day(1) === 2000 && day(3) === 3200 && d.every(x => x.off === '+08:00'))) bad.push('steps: per day, the higher of two apps, never the sum: ' + d.map(x => x.steps).join());
   if (!(n.every(x => /^health_connect_export\.db~[0-9a-f]{4}\/sleep_session_record_table$/.test(x.health)) && d.every(x => /^health_connect_export\.db~[0-9a-f]{4}\/steps_record_table$/.test(x.health)))) bad.push('cites the database file and table: ' + (n[0] || {}).health);
@@ -2152,22 +2162,22 @@ function stepsChecks(Mx) {
   if (!(on(3).health === 'export.xml~a019' && on(3).line === 10 + 8 + 1)) bad.push('a split day cites the source that counted most (the watch, 3700), its first record: ' + JSON.stringify(on(3)));
   const own = days.filter(r => r.date < '2026-11-13');
   const r = Mx.read(own.slice(2), { tz: 'UTC', now: NOW19 }), n = Mx.numbersOf(r);
-  if (n['steps-method'] !== 'hour-max' || n.numbers.steps.low !== 0) bad.push('a reading with steps writes steps-method: hour-max: ' + JSON.stringify(n));
+  if (n['steps-method'] !== 'hour-split' || n.numbers.steps.low !== 0) bad.push('a reading with steps writes steps-method: hour-split (step 21): ' + JSON.stringify(n));
   if ('steps-method' in Mx.numbersOf({ generated: NOW19, claims: [{ id: 'late', facet: 'rhythm', n: { share: 7 } }] })) bad.push('a reading without steps writes no steps method');
   let rn;
   try { rn = Mx.readingNumbers('<!-- om:numbers ' + JSON.stringify(n) + ' -->'); } catch (e) { rn = { err: e.message }; }
-  if (rn.stepsMethod !== 'hour-max') bad.push('the method marker is read back: ' + JSON.stringify(rn));
+  if (rn.stepsMethod !== 'hour-split') bad.push('the method marker is read back: ' + JSON.stringify(rn));
   const old = Mx.readingNumbers('<!-- om:numbers {"v":1,"generated":"2026-11-20T00:00:00Z","numbers":{"steps":{"low":100}}} -->');
   if (old.stepsMethod !== 'day-max') bad.push('a reading without the marker (before step 19) counted day-max: ' + JSON.stringify(old));
   if (!throws(() => Mx.readingNumbers('<!-- om:numbers {"v":1,"generated":"2026-11-20T00:00:00Z","numbers":{},"steps-method":"guess"} -->'))) bad.push('an unknown steps method is refused, never guessed');
   const prevOld = Object.assign({ file: '/x/2026-11-20-000000-work.md' }, old), ch = Mx.changeClaims(r, prevOld);
   if (ch.claims.some(c => c.of === 'steps') || !ch.compare.stepsMethod || ch.compare.stepsMethod.was !== 'day-max' || ch.compare.stepsMethod.kinds.join() !== 'steps,i-still') bad.push('an old-method reading: steps not compared, and the compare says so: ' + JSON.stringify({ ids: ch.claims.map(c => c.id), m: ch.compare.stepsMethod }));
-  const ch2 = Mx.changeClaims(r, Object.assign({}, prevOld, { stepsMethod: 'hour-max' }));
+  const ch2 = Mx.changeClaims(r, Object.assign({}, prevOld, { stepsMethod: 'hour-split' }));
   if (!ch2.claims.some(c => c.id === 'moved-steps') || ch2.compare.stepsMethod) bad.push('a same-method reading still compares steps (100% → 0% moved): ' + ch2.claims.map(c => c.id));
   const full = Object.assign({}, r, { claims: r.claims.concat(ch.claims), compare: ch.compare });
   const en = Mx.render(full, {}), zh = Mx.render(full, { lang: 'zh' });
-  if (!/Method changed: not compared: steps and i-still\. Your last reading counted steps day-max[^\n]*hour-max/.test(en)) bad.push('the English reading says method changed: not compared');
-  if (!/方法已改，不作比較（method changed: not compared）：steps 及 i-still。[^\n]*day-max[^\n]*hour-max/.test(zh)) bad.push('the 繁中 reading says 方法已改，不作比較');
+  if (!/Method changed: not compared: steps and i-still\. Your last reading counted steps day-max[^\n]*hour-split/.test(en)) bad.push('the English reading says method changed: not compared');
+  if (!/方法已改，不作比較（method changed: not compared）：steps 及 i-still。[^\n]*day-max[^\n]*hour-split/.test(zh)) bad.push('the 繁中 reading says 方法已改，不作比較');
   if (/Method changed/.test(Mx.render(Object.assign({}, r, { claims: r.claims.concat(ch2.claims), compare: ch2.compare }), {}))) bad.push('a same-method reading says nothing about a method change');
   return bad;
 }
@@ -2189,7 +2199,7 @@ function stepsChecks(Mx) {
   const muts = [
     ['day-max kept (hours ignored)', 'for (const [, h] of d.hours) steps += Math.max(...h.values());', 'steps = best.steps;'],
     ['hours summed across devices', 'steps += Math.max(...h.values());', 'steps += [...h.values()].reduce((p, q) => p + q, 0);'],
-    ['one bucket for every source', 'h.set(src, (h.get(src) || 0) + x.v);', 'h.set(0, (h.get(0) || 0) + x.v);'],
+    ['one bucket for every source', 'h.set(src, (h.get(src) || 0) + p.v);', 'h.set(0, (h.get(0) || 0) + p.v);'],
     ['every hour one bucket', 'hour = lp ? Number(lp.slice(11, 13)) : lt.hour;', 'hour = 0;'],
     ['day-only read as an hour', 'if (x.day) { d.daily.set', 'if (false) { d.daily.set'],
     ['day-only added, not compared', 'steps = Math.max(steps, v);', 'steps += v;'],
@@ -2197,7 +2207,7 @@ function stepsChecks(Mx) {
     ['marker not read back', "stepsMethod: o['steps-method'] || 'day-max' }", "stepsMethod: 'day-max' }"],
     ['no marker read as hour-max', "o['steps-method'] || 'day-max'", "o['steps-method'] || 'hour-max'"],
     ['unknown method accepted', "STEPS_METHODS.indexOf(o['steps-method']) === -1) throw", 'false) throw'],
-    ['old reading compared', 'stepsPrev !== STEPS_METHOD ? [\'steps\'] : []', '[]'],
+    ['old reading compared', 'stepsPrev !== STEPS_METHOD ? STEPS_KINDS[stepsPrev] : []', '[]'],
     ['English reading silent', "if (cmp.stepsMethod) out.push('', 'Method changed", "if (false) out.push('', 'Method changed"],
     ['繁中 reading silent', "if (cmp.stepsMethod) out.push('', '方法已改", "if (false) out.push('', '方法已改"],
   ];
@@ -2250,7 +2260,7 @@ function moveChecks(Mx) {
   }
   if (!i || i.restsOn.join() !== 'move-meet' || !/Worth asking/.test(i.text) || !/值得一問/.test(i.zh)) bad.push('i-move-meet asks a question past the threshold (17% vs 50%, 5+ days each side)');
   const n = Mx.numbersOf(x.r);
-  if (!(n.numbers['move-meet'] && n.numbers['move-meet'].crowded === 17 && n.numbers['move-meet'].other === 50 && Object.keys(n.numbers['move-meet']).join() === 'crowded,other' && n['steps-method'] === 'hour-max')) bad.push('om:numbers carries move-meet (two numbers only) beside steps-method hour-max: ' + JSON.stringify(n));
+  if (!(n.numbers['move-meet'] && n.numbers['move-meet'].crowded === 17 && n.numbers['move-meet'].other === 50 && Object.keys(n.numbers['move-meet']).join() === 'crowded,other' && n['steps-method'] === 'hour-split')) bad.push('om:numbers carries move-meet (two numbers only) beside steps-method hour-split: ' + JSON.stringify(n));
   const en = Mx.render(x.r, {});
   if (/"hours"|\b600\b|\b900\b/.test(en)) bad.push('the reading carries no hour profile and no hourly count');
   if (typeof Mx.kindSource !== 'function' || Mx.kindSource('move-meet') !== 'days') bad.push('a window counts move-meet from step days');
@@ -2289,6 +2299,106 @@ function moveChecks(Mx) {
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t20, from, to); } catch (e) { return false; } return !Mx || !moveChecks(Mx).length; }).map(m => m[0]);
   ok(!survived.length, 'move seam (step 20): every mutant is caught (none survives): ' + survived.join(', '));
   fs.rmSync(t20, { recursive: true, force: true });
+}
+// --- step 21: hours placed where they fell ------------------------------------------------------------------------------
+// Steps 19–20 placed a sample whole in the local hour it starts in. Now a sample with a span (Apple, Health Connect) is
+// spread over the hours it covers pro rata by time, and Fitbit's minutes are summed per UTC quarter hour, so each sum lies
+// in one local hour even at +05:30. A reading says hour-split; one counted hour-max is not compared for steps, i-still
+// and move-meet (which rests on the hours), in both languages.
+const NOW21 = '2026-12-01T00:00:00Z';
+function placeChecks(Mx, dir) {
+  const bad = [], drop = () => ({ exports: 0, notRead: 0, inBed: 0, unreadable: 0, filesNotRead: 0, records: 0, future: 0, exportsWithoutYou: 0, sources: 0, naps: 0 });
+  // Apple (+08:00): 10:50–11:10 600 steps (300 | 300); 14:30–15:10 400 (300 | 100); 23:50–00:10 across midnight 400 (200 | 200).
+  const t = (d, hm) => Date.parse('2026-11-' + String(d).padStart(2, '0') + 'T' + hm + ':00+08:00');
+  const apple = { source: 'health', key: 'health|21a', file: 'export.xml~a021', sources: ['Phone', 'Watch'], samples: [], notRead: 0, inBed: 0, unreadable: 0 };
+  const s = (src, a, b, v, line) => apple.samples.push({ k: 'steps', src, a, b, off: '+08:00', offEnd: '+08:00', v, line });
+  s(0, t(1, '10:50'), t(1, '11:10'), 600, 11); s(1, t(1, '10:55'), t(1, '11:05'), 300, 12); s(0, t(1, '14:30'), t(1, '15:10'), 400, 13); s(0, t(1, '23:50'), t(2, '00:10'), 400, 14);
+  let a;
+  try { a = Mx.ownHealth([apple], ['Phone', 'Watch'], drop(), Date.parse(NOW21), 'UTC').filter(r => r.kind === 'steps'); } catch (e) { return ['apple: ' + e.message]; }
+  const on = (arr, d) => arr.find(r => r.date.slice(0, 10) === '2026-11-' + String(d).padStart(2, '0')) || {};
+  const h1 = on(a, 1).hours || [], h2 = on(a, 2).hours || [];
+  if (!(h1[10] === 300 && h1[11] === 300)) bad.push('apple: a walk across 11:00 is spread over both hours (300 | 300), the watch never added: ' + [h1[10], h1[11]]);
+  if (!(h1[14] === 300 && h1[15] === 100)) bad.push('apple: pro rata by time (30 of 40 min: 300 | 100): ' + [h1[14], h1[15]]);
+  if (!(on(a, 1).steps === 1200 && on(a, 2).steps === 200 && h1[23] === 200 && h2[0] === 200)) bad.push('apple: a walk across midnight counts on both days (1200, 200): ' + [on(a, 1).steps, on(a, 2).steps]);
+  if (!(/^2026-11-02T00:00:00\+08:00$/.test(on(a, 2).date) && on(a, 2).line === 14 && on(a, 2).health === 'export.xml~a021')) bad.push('apple: the day after cites the record it rests on, at its own midnight: ' + JSON.stringify(on(a, 2)));
+  // Fitbit (UTC minutes) in Asia/Kolkata (+05:30): 04:00–04:59 UTC, 10 a minute, is 09:30–10:29 there (300 | 300);
+  // 18:00–18:59 UTC, 5 a minute, is 23:30–00:29 (150 on Nov 1, 150 on Nov 2).
+  const fsteps = [];
+  for (let h = 0; h < 24; h++) for (let m = 0; m < 60; m++) fsteps.push({ dateTime: '11/01/26 ' + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':00', value: String(h === 4 ? 10 : h === 18 ? 5 : 0) });
+  const ff = path.join(dir, 'steps-2026-11-01.json');
+  fs.writeFileSync(ff, JSON.stringify(fsteps));
+  let f;
+  try { f = Mx.ownHealth(Mx.readHealth(ff, { tz: 'Asia/Kolkata' }), ['x'], drop(), Date.parse(NOW21), 'Asia/Kolkata').filter(r => r.kind === 'steps'); } catch (e) { return bad.concat('fitbit: ' + e.message); }
+  const f1 = (f[0] || {}).hours || [], f2 = (f[1] || {}).hours || []; // no offset of its own: a Fitbit day's date is UTC, so by order
+  if (!(f1[9] === 300 && f1[10] === 300)) bad.push('fitbit at +05:30: each minute in its own local hour (300 | 300): ' + [f1[9], f1[10]]);
+  if (!(f.length === 2 && f[0].steps === 750 && f[1].steps === 150 && f1[23] === 150 && f2[0] === 150)) bad.push('fitbit at +05:30: the minutes after local midnight count on the next day (750, 150): ' + f.map(x => x.steps));
+  // Health Connect at +05:30: 04:00–04:15 UTC 150 (09:30, h9); 04:20–04:40 200 (09:50–10:10: 100 | 100); 04:45–05:00 120 (10:15, h10).
+  if (hcSqlite) {
+    const hf = path.join(dir, 'health_connect_export.db');
+    if (fs.existsSync(hf)) fs.rmSync(hf);
+    const db = new hcSqlite.DatabaseSync(hf);
+    db.exec(`CREATE TABLE application_info_table (row_id INTEGER PRIMARY KEY AUTOINCREMENT, package_name TEXT NOT NULL UNIQUE, app_name TEXT);
+      CREATE TABLE sleep_session_record_table (row_id INTEGER PRIMARY KEY AUTOINCREMENT, app_info_id INTEGER, start_time INTEGER, start_zone_offset INTEGER, end_time INTEGER, end_zone_offset INTEGER);
+      CREATE TABLE sleep_stages_table (parent_key INTEGER, stage_start_time INTEGER, stage_end_time INTEGER, stage_type INTEGER);
+      CREATE TABLE steps_record_table (row_id INTEGER PRIMARY KEY AUTOINCREMENT, app_info_id INTEGER, count INTEGER, start_time INTEGER, start_zone_offset INTEGER, end_time INTEGER, end_zone_offset INTEGER);`);
+    db.prepare('INSERT INTO application_info_table (package_name, app_name) VALUES (?, ?)').run('com.sec.android.app.shealth', 'Samsung Health');
+    const st = db.prepare('INSERT INTO steps_record_table (app_info_id, count, start_time, start_zone_offset, end_time, end_zone_offset) VALUES (1, ?, ?, 19800, ?, 19800)'), u = (h, m) => Date.UTC(2026, 10, 1, h, m);
+    st.run(150, u(4, 0), u(4, 15)); st.run(200, u(4, 20), u(4, 40)); st.run(120, u(4, 45), u(5, 0));
+    db.close();
+    let hc;
+    try { hc = Mx.ownHealth(Mx.readHealth(hf, { tz: 'UTC' }), ['Samsung Health'], drop(), Date.parse(NOW21), 'UTC').filter(r => r.kind === 'steps'); } catch (e) { return bad.concat('health connect: ' + e.message); }
+    const c1 = (hc[0] || {}).hours || [];
+    if (!(hc.length === 1 && c1[9] === 250 && c1[10] === 220 && hc[0].steps === 470)) bad.push('health connect at +05:30: records spread over their span, each quarter in its own local hour (250 | 220): ' + [c1[9], c1[10]]);
+  }
+  // The method: hour-split written and read back; a reading counted hour-max is not compared for steps, i-still and move-meet.
+  const f20 = moveFixture([1, 2, 3, 4, 5, 6]), st20 = Mx.ownHealth(f20.raws, ['Phone', 'Watch'], drop(), Date.parse(NOW20), TZ20).filter(r => r.kind === 'steps');
+  const r = Mx.read(st20.concat(f20.work), { tz: TZ20, now: NOW20 }), n = Mx.numbersOf(r);
+  if (!(n['steps-method'] === 'hour-split' && n.numbers['move-meet'] && n.numbers.steps)) bad.push('a reading with steps and move-meet says steps-method: hour-split: ' + n['steps-method']);
+  let rn;
+  try { rn = Mx.readingNumbers('<!-- om:numbers ' + JSON.stringify(Object.assign({}, n, { 'steps-method': 'hour-max' })) + ' -->'); } catch (e) { rn = { err: e.message }; }
+  if (rn.stepsMethod !== 'hour-max') bad.push('a step 19–20 reading (hour-max) is still read: ' + JSON.stringify(rn.stepsMethod || rn.err));
+  const prev = { file: '/x/2026-11-30-000000-work.md', generated: '2026-11-30T00:00:00Z', numbers: n.numbers, care: n.care, stepsMethod: 'hour-max' };
+  const ch = Mx.changeClaims(r, prev);
+  if (ch.claims.some(c => /^(moved|held)-(steps|move-meet)$/.test(c.id)) || !ch.compare.stepsMethod || ch.compare.stepsMethod.was !== 'hour-max' || ch.compare.stepsMethod.kinds.join() !== 'steps,i-still,move-meet') bad.push('an hour-max reading: steps and move-meet not compared: ' + JSON.stringify({ ids: ch.claims.map(c => c.id), m: ch.compare.stepsMethod }));
+  const same = Mx.changeClaims(r, Object.assign({}, prev, { stepsMethod: 'hour-split' }));
+  if (!same.claims.some(c => c.id === 'held-move-meet') || same.compare.stepsMethod) bad.push('a same-method reading compares move-meet: ' + same.claims.map(c => c.id));
+  const onlyRhythm = Mx.changeClaims(r, Object.assign({}, prev, { numbers: { peak: n.numbers.peak } }));
+  if (onlyRhythm.compare.stepsMethod) bad.push('an hour-max reading with no steps or move-meet line says no method change');
+  const full = Object.assign({}, r, { claims: r.claims.concat(ch.claims), compare: ch.compare });
+  const en = Mx.render(full, {}), zh = Mx.render(full, { lang: 'zh' });
+  if (!/Method changed: not compared: steps and i-still and move-meet\. Your last reading counted steps hour-max \(the higher device in each hour, added up, each record placed whole in the hour it starts in\); this one counts hour-split \(the higher device in each hour, added up, each record spread over the hours it spans\)/.test(en)) bad.push('the English reading names both methods');
+  if (!/方法已改，不作比較（method changed: not compared）：steps 及 i-still 及 move-meet。上次解讀之步數以 hour-max 計（逐小時取較高者再相加，每筆紀錄整筆歸其起始之小時），此次以 hour-split 計（逐小時取較高者再相加，每筆紀錄按時長分攤至所跨之小時）/.test(zh)) bad.push('the 繁中 reading names both methods');
+  return bad;
+}
+{
+  const t21 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step21-'));
+  const bad21 = placeChecks(M, t21);
+  ok(!bad21.length, 'place seam (step 21): Apple and Health Connect spread over their span, Fitbit per quarter hour at +05:30, hour-split said and an hour-max reading not compared: ' + bad21.join('; '));
+  ok(!!hcSqlite, 'step 21 checks ran Health Connect too (node:sqlite present)');
+  ok(/console\.error\('steps are counted ' \+ ch\.compare\.stepsMethod\.now \+ ' since step 21; '/.test(src), 'the run names the step 21 method change on stderr');
+  // Ids and keys unchanged: the steps claim and move-meet keep their ids, evidence shape and keys.
+  const f21 = moveFixture([1, 2, 3, 4, 5, 6]), st21 = M.ownHealth(f21.raws, ['Phone', 'Watch'], drop19(), Date.parse(NOW20), TZ20).filter(r => r.kind === 'steps');
+  const r21 = M.read(st21.concat(f21.work), { tz: TZ20, now: NOW20 }), mm = r21.claims.find(c => c.id === 'move-meet'), sc = r21.claims.find(c => c.id === 'steps');
+  ok(mm && sc && M.claimKey(mm) === M.claimKey(JSON.parse(JSON.stringify(mm))) && sc.evidence.every(e => Object.keys(e).sort().join() === 'date,health,line'), 'step 21: steps and move-meet keep their ids, evidence shape and keys');
+  const muts = [
+    ['a span never split', 'if (!(b > a)) return [{ q:', 'if (true) return [{ q:'],
+    ['not pro rata (all to the first piece)', 'v: v * (e - s) / (b - a) });', 'v: s === a ? v : 0 });'],
+    ['apple placed at its start', 'quarterPieces(x.a, x.b, x.v)) {', 'quarterPieces(x.a, x.a, x.v)) {'],
+    ['a piece placed at the sample start', 'const lp = x.off ? isoAt(p.a, x.off) : null, lt = lp ? null : localParts(new Date(p.a)', 'const lp = x.off ? isoAt(x.a, x.off) : null, lt = lp ? null : localParts(new Date(x.a)'],
+    ['fitbit per UTC hour', 'h = ms - ms % QUARTER;', 'h = ms - ms % 36e5;'],
+    ['health connect end ignored', 'quarterPieces(a, b >= a ? b : a, v)', 'quarterPieces(a, a, v)'],
+    ['health connect per UTC hour', "const h = s + '|' + (off || '') + '|' + p.q,", "const h = s + '|' + (off || '') + '|' + (p.q - p.q % 36e5),"],
+    ['method still hour-max', "const STEPS_METHOD = 'hour-split'", "const STEPS_METHOD = 'hour-max'"],
+    ['hour-max reading compared for move-meet', "'hour-max': ['steps', 'i-still', 'move-meet'] }", "'hour-max': ['steps', 'i-still'] }"],
+    ['hour-max reading compared', "methodKinds = stepsPrev !== STEPS_METHOD ? STEPS_KINDS[stepsPrev] : []", "methodKinds = stepsPrev === 'day-max' ? STEPS_KINDS[stepsPrev] : []"],
+    ['method named on any reading', 'methodKinds.some(id => now[id] && prev.numbers[id]) ? methodKinds.slice() : []', 'methodKinds.slice()'],
+    ['hour-max refused', "STEPS_METHODS = ['day-max', 'hour-max', 'hour-split']", "STEPS_METHODS = ['day-max', 'hour-split']"],
+    ['old method described as day-max (en)', "' (' + STEPS_DESC[cmp.stepsMethod.was][0] + ')", "' (' + STEPS_DESC['day-max'][0] + ')"],
+    ['old method described as day-max (zh)', "' 計（' + STEPS_DESC[cmp.stepsMethod.was][1] + '）", "' 計（' + STEPS_DESC['day-max'][1] + '）"],
+  ];
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t21, from, to); } catch (e) { return false; } try { return !Mx || !placeChecks(Mx, t21).length; } catch (e) { return false; } }).map(m => m[0]); // a mutant that throws is caught
+  ok(!survived.length, 'place seam (step 21): every mutant is caught (none survives): ' + survived.join(', '));
+  fs.rmSync(t21, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
