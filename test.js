@@ -2374,7 +2374,7 @@ function placeChecks(Mx, dir) {
   const t21 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step21-'));
   const bad21 = placeChecks(M, t21);
   ok(!bad21.length, 'place seam (step 21): Apple and Health Connect spread over their span, Fitbit per quarter hour at +05:30, hour-split said and an hour-max reading not compared: ' + bad21.join('; '));
-  ok(!!hcSqlite, 'step 21 checks ran Health Connect too (node:sqlite present)');
+  ok(!!hcSqlite || Number(process.versions.node.split('.')[0]) < 22, 'step 21 checks ran Health Connect too (node:sqlite present on Node 22+; Node 20 has none, so that part is skipped there)');
   ok(/console\.error\('steps are counted ' \+ ch\.compare\.stepsMethod\.now \+ ' since step 21; '/.test(src), 'the run names the step 21 method change on stderr');
   // Ids and keys unchanged: the steps claim and move-meet keep their ids, evidence shape and keys.
   const f21 = moveFixture([1, 2, 3, 4, 5, 6]), st21 = M.ownHealth(f21.raws, ['Phone', 'Watch'], drop19(), Date.parse(NOW20), TZ20).filter(r => r.kind === 'steps');
@@ -2396,7 +2396,8 @@ function placeChecks(Mx, dir) {
     ['old method described as day-max (en)', "' (' + STEPS_DESC[cmp.stepsMethod.was][0] + ')", "' (' + STEPS_DESC['day-max'][0] + ')"],
     ['old method described as day-max (zh)', "' 計（' + STEPS_DESC[cmp.stepsMethod.was][1] + '）", "' 計（' + STEPS_DESC['day-max'][1] + '）"],
   ];
-  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t21, from, to); } catch (e) { return false; } try { return !Mx || !placeChecks(Mx, t21).length; } catch (e) { return false; } }).map(m => m[0]); // a mutant that throws is caught
+  // Without node:sqlite (Node 20) the Health Connect part is skipped, so its mutants are not asked to fail there.
+  const survived = muts.filter(([name]) => hcSqlite || !/^health connect/.test(name)).filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t21, from, to); } catch (e) { return false; } try { return !Mx || !placeChecks(Mx, t21).length; } catch (e) { return false; } }).map(m => m[0]); // a mutant that throws is caught
   ok(!survived.length, 'place seam (step 21): every mutant is caught (none survives): ' + survived.join(', '));
   fs.rmSync(t21, { recursive: true, force: true });
 }
