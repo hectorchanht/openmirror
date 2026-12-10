@@ -3910,15 +3910,74 @@ function whoopChecks(Mx, dir) {
   ok(/## Coros \(step 32\)/.test(brief32) && /Does Coros give its wearers an export of sleep and steps\./.test(brief32) && /\*\*workouts only\*\*/.test(brief32) &&
     /\*\*asking Coros' support\*\*/.test(brief32) && /no file format and no time to answer/.test(brief32) && /Is it worth it, beside Apple Health and Health Connect\.\*\* No\./.test(brief32) &&
     /\*\*Sleep Analysis and Steps\*\*/.test(brief32) && /Reopen when/.test(brief32) && /Coros \(step 32\) keeps no state and forks none/.test(brief32) &&
-    /^32\. Coros[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief32) && /^33\. Suunto/m.test(brief32) && !/^34\. /m.test(brief32),
+    /^32\. Coros[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief32) && /^33\. Suunto/m.test(brief32),
     'BRIEF.md says whether Coros gives an export, what each file would give, why it is not read beside Apple Health / Health Connect, when to reopen, marks step 32 decided and names step 33');
   const page32 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status32 = (page32.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 32 decided: Coros is not read\./.test(status32) && /Coros gives its wearers no file of their sleep or steps/.test(status32) && /Next: Suunto/.test(status32) && !/Next: Coros/.test(page32) &&
-    /第三十二步已定：不讀 Coros/.test(page32) && /下一步：Suunto/.test(page32) && !/下一步：Coros/.test(page32) &&
-    /<li data-en="Coros[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Suunto[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page32) &&
-    status32.indexOf('Step 32 decided') < status32.indexOf('Step 31 shipped'),
+  ok(/Step 32 decided: Coros is not read\./.test(status32) && /Coros gives its wearers no file of their sleep or steps/.test(status32) && !/Next: Coros/.test(page32) &&
+    /第三十二步已定：不讀 Coros/.test(page32) && !/下一步：Coros/.test(page32) &&
+    /<li data-en="Coros[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Suunto/.test(page32) &&
+    status32.indexOf('Step 32 decided') > 0 && status32.indexOf('Step 32 decided') < status32.indexOf('Step 31 shipped'),
     'ROADMAP and STATUS mark step 32 (Coros) decided, not read, in both languages, and name step 33: ' + status32.slice(0, 160));
   fs.rmSync(t32, { recursive: true, force: true });
+}
+// --- step 33: Suunto (decided: its export's format is undocumented and unseen, so not read; Apple Health carries steps) --
+// A Suunto wearer who passes Suunto's data export (a zip of folders: workouts as FIT with routes, sleep and wellness as
+// JSON whose names and fields no Suunto document gives): no JSON is taken by another brand's reader (Fitbit's
+// sleep-<date>.json and Polar's sleep_result*.json are near names), a workout .fit is read by its type only, no night,
+// no step and no route reaches a reading; the JSON alone is no health export, said, and nothing is written.
+{
+  const t33 = fs.mkdtempSync(path.join(os.tmpdir(), 'om33-')), sd = path.join(t33, 'suunto_export'), sj = path.join(t33, 'suunto_json_only');
+  const night = JSON.stringify([{ StartTime: '2026-11-02T23:10:00+08:00', EndTime: '2026-11-03T07:05:00+08:00', DeepSleepDuration: 5400, LightSleepDuration: 18000, logId: 1, dateOfSleep: '2026-11-03', startTime: '2026-11-02T23:10:00.000', endTime: '2026-11-03T07:05:00.000', minutesAsleep: 420, mainSleep: true, night: '2026-11-03', sleepResult: { hypnogram: {} } }]);
+  const day = JSON.stringify([{ TimeISO8601: '2026-11-02T12:00:00+08:00', StepCount: 8000, dateTime: '11/02/26 12:00:00', value: '8000' }]);
+  for (const d of [sd, sj]) {
+    fs.mkdirSync(path.join(d, 'sleep'), { recursive: true }); fs.mkdirSync(path.join(d, 'wellness'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'sleep', 'sleep_2026-11-02.json'), night);
+    fs.writeFileSync(path.join(d, 'sleep', 'sleep-stages.json'), night);
+    fs.writeFileSync(path.join(d, 'wellness', 'steps_2026-11-02.json'), day);
+  }
+  fs.mkdirSync(path.join(sd, 'workouts'));
+  fs.writeFileSync(path.join(sd, 'workouts', 'entry_123456789_1730505600.fit'), fitBytes(4, [mon('2026-11-02T07:00:00+08:00', 1, 4000)], { tail: Buffer.from('SECRET-GPS route 60.1,24.9') }));
+  function suuntoChecks(Mx) {
+    const bad = [];
+    let raws;
+    try { raws = Mx.readHealth(sd, { tz: 'Asia/Hong_Kong' }); } catch (e) { return ['read: ' + e.message]; }
+    const r = raws[0] || {};
+    if (!(raws.length === 1 && r.format === 'garmin' && r.fitRead === 0 && r.fitOther === 1 && r.fitRefused === 0)) bad.push('one workout file by its type only, none decoded: ' + JSON.stringify(raws.map(x => ({ format: x.format, read: x.fitRead, other: x.fitOther }))));
+    if (!(Array.isArray(r.samples) && r.samples.length === 0)) bad.push('no night and no step from a Suunto export: ' + (r.samples || []).length);
+    if (r.filesNotRead !== 3) bad.push('the three JSON files counted as not read: ' + r.filesNotRead);
+    if (/SECRET/.test(JSON.stringify(raws))) bad.push('a route reached the reader\'s output');
+    try { const x = Mx.readHealth(sj, { tz: 'Asia/Hong_Kong' }); bad.push('the JSON alone was taken as a health export: ' + JSON.stringify(x.map(y => y.format))); }
+    catch (e) { if (!/no health export in/.test(e.message) || !/Nothing was written\./.test(e.message)) bad.push('the JSON alone stops with the wrong message: ' + e.message); }
+    return bad;
+  }
+  const bad33 = suuntoChecks(M);
+  ok(!bad33.length, 'suunto (step 33): a Suunto export gives no night, no step and no route; its JSON is taken by no other reader, a workout .fit by its type only: ' + bad33.join('; '));
+  const muts = [
+    ['every FIT file decoded, not only monitoring', "if (!FIT_MONITORING.has(type)) { raw.fitOther++; return; }", 'if (false) { raw.fitOther++; return; }'],
+    ['Fitbit\'s sleep name widened to sleep_<date>.json', 'FITBIT_SLEEP = /^sleep-\\d{4}-\\d\\d-\\d\\d\\.json$/i', 'FITBIT_SLEEP = /^sleep[-_]\\d{4}-\\d\\d-\\d\\d\\.json$/i'],
+    ['Polar\'s sleep name widened to any sleep*.json', 'PL_SLEEP = /^sleep_result[\\w-]*\\.json$/i', 'PL_SLEEP = /^sleep[\\w-]*\\.json$/i'],
+    ['Fitbit\'s steps name widened to steps_<date>.json', 'FITBIT_STEPS = /^steps-\\d{4}-\\d\\d-\\d\\d\\.json$/i', 'FITBIT_STEPS = /^steps[-_]\\d{4}-\\d\\d-\\d\\d\\.json$/i'],
+  ];
+  const src33 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src33.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t33, from, to); } catch (e) { return false; } try { return !Mx || !suuntoChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'suunto seam (step 33): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/Suunto: Suunto's data export \(sleep and wellness JSON, workouts as FIT\) has no documented format/.test(M.GUIDE) && /a workout \.fit is read by its type only/.test(M.GUIDE) &&
+    /Settings, turn on Save to Apple Health/.test(M.GUIDE) && /Suunto sends no sleep to Apple Health, so a Suunto wearer's nights are not in the mirror\./.test(M.GUIDE),
+    'the guide (step 33) says Suunto\'s export is not read, where to turn on the Apple Health sync, and that Suunto\'s nights are lost');
+  const brief33 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Suunto \(step 33\)/.test(brief33) && /Does Suunto give its wearers an export of sleep and steps\./.test(brief33) && /\*\*no documented format\*\*/.test(brief33) &&
+    /Is it worth it, beside Apple Health and Health Connect\.\*\* Not now\./.test(brief33) && /\*\*steps, not sleep\*\*/.test(brief33) && /Reopen when/.test(brief33) &&
+    /Suunto \(step 33\) keeps no state and forks none/.test(brief33) &&
+    /^33\. Suunto[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief33) && /^34\. Google Fit/m.test(brief33) && !/^35\. /m.test(brief33),
+    'BRIEF.md says whether Suunto gives an export, what it holds, why it is not read, what a Suunto wearer loses, when to reopen, marks step 33 decided and names step 34');
+  const page33 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status33 = (page33.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 33 decided: Suunto is not read\./.test(status33) && /Suunto sends no sleep to Apple Health/.test(status33) && /Next: Google Fit/.test(status33) && !/Next: Suunto/.test(page33) &&
+    /第三十三步已定：不讀 Suunto/.test(page33) && /下一步：Google Fit/.test(page33) && !/下一步：Suunto/.test(page33) &&
+    /<li data-en="Suunto[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Google Fit[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page33) &&
+    status33.indexOf('Step 33 decided') < status33.indexOf('Step 32 decided'),
+    'ROADMAP and STATUS mark step 33 (Suunto) decided, not read, in both languages, and name step 34: ' + status33.slice(0, 160));
+  fs.rmSync(t33, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
