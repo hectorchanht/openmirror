@@ -869,8 +869,8 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Huawei Health/.test(page) && /<li data-en="Huawei Health[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 28');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Polar Flow/.test(page) && /<li data-en="Polar Flow[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 29');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
   /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
   /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
@@ -968,8 +968,8 @@ ok(/## Zepp \(step 27\)/.test(brief14) && /Is it worth it, beside Apple Health a
   'BRIEF.md says whether Zepp\'s export is worth it beside Apple Health and Health Connect, which files hold what and on what evidence, which clock, what is read and never, the source rule and why, counting once, rough edges, marks step 27 shipped and names step 28');
 ok(/<li data-en="Huawei Health[^"]*Shipped: only sport per minute merged data\.json and the sleep minutes in health detail data\.json read, streamed \(light \+ deep \+ REM asleep; naps never a night\)[^"]*a whole Huawei ID passes, a sub-user never[^"]*kept apart as two trackers merged by the hour[^"]*once beside Apple Health; only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Polar Flow/.test(page) &&
   /Step 28 shipped: Huawei Health/.test(status) && /Request your data/.test(status) && /never added/.test(status) && /a sub-user's \(a family member on a Huawei scale\) never do/.test(status) && /heart rate, SpO2, stress, weight, workouts and their routes are never parsed/.test(status) &&
-  /Next: Polar Flow/.test(status) && !/Next: Huawei/.test(page) && /Samsung Health, Withings, Zepp and Huawei Health exports/.test(status) &&
-  /第二十八步已上線：Huawei Health/.test(page) && /子用戶/.test(page) && /下一步：Polar Flow/.test(page) && !/下一步：Huawei/.test(page) &&
+  !/Next: Huawei/.test(page) && /Samsung Health, Withings, Zepp, Huawei Health/.test(status) &&
+  /第二十八步已上線：Huawei Health/.test(page) && /子用戶/.test(page) && !/下一步：Huawei/.test(page) &&
   status.indexOf('Step 28 shipped') < status.indexOf('Step 27 shipped'),
   'ROADMAP and STATUS mark step 28 (Huawei Health) shipped, in both languages, and name step 29: ' + status);
 ok(/## Huawei Health \(step 28\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
@@ -978,6 +978,21 @@ ok(/## Huawei Health \(step 28\)/.test(brief14) && /Is it worth it, beside Apple
   /`NOON` is a nap/.test(brief14) && /`subUser`/.test(brief14) && /`mergedFlag: 1`/.test(brief14) && /clash with no other reader's/.test(brief14) && /No real Huawei export has been seen here/.test(brief14) &&
   /28\. Huawei Health[^\n]*Shipped/.test(brief14) && /^29\. Polar Flow/m.test(brief14) && /Huawei Health \(step 28\) keeps no state/.test(brief14),
   'BRIEF.md says whether Huawei\'s export is worth it beside Apple Health and Health Connect, which files hold what and on what evidence, which clock, what is read and never, the source rule and why, counting once, rough edges, marks step 28 shipped and names step 29');
+ok(/<li data-en="Polar Flow[^"]*Shipped: only the activity files \(steps per minute, wall time placed by --tz; Polar's day total checking them\) and sleep_result\.json read, streamed night by night[^"]*a whole Polar account passes; a day in two files kept apart as two watches merged by the hour[^"]*once beside Apple Health or Health Connect; only a source added, steps-method unchanged\."/.test(page) &&
+  /Step 29 shipped: Polar Flow/.test(status) && /Download your data/.test(status) && /never added/.test(status) && /two watches' copies of one night count once/.test(status) && /training sessions and their routes, heart rate, PPI samples, nightly recharge and sleep scores never are/.test(status) &&
+  /placed by your --tz \(and your journeys\); each night is read at its own offset/.test(status) && /Next: Xiaomi Mi Fitness/.test(status) && !/Next: Polar/.test(page) && /Samsung Health, Withings, Zepp, Huawei Health and Polar Flow exports/.test(status) &&
+  /第二十九步已上線：Polar Flow/.test(page) && /兩隻手錶記同一晚只計一次/.test(page) && /下一步：小米運動健康 Mi Fitness/.test(page) && !/下一步：Polar/.test(page) && /<li data-en="Xiaomi Mi Fitness[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) &&
+  status.indexOf('Step 29 shipped') < status.indexOf('Step 28 shipped'),
+  'ROADMAP and STATUS mark step 29 (Polar Flow) shipped, in both languages, and name step 30: ' + status);
+ok(/## Polar Flow \(step 29\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
+  /What is read, and what never is/.test(brief14) && /the account rule, with trackers kept apart/.test(brief14) && /Two exports of one night or one walk count once/.test(brief14) && /`steps-method` stays `hour-split`/.test(brief14) &&
+  /fiddur\/aurboda/.test(brief14) && /amrte\/health/.test(brief14) && /\*\*local wall time with no zone\*\*/.test(brief14) && /\*\*placed by `--tz`\*\*/.test(brief14) && /\*\*own UTC offset\*\*/.test(brief14) && /\*\*streamed night by night\*\*/.test(brief14) &&
+  /Sleep Plus/.test(brief14) && /AccessLink API/.test(brief14) && /clash with no other reader's/.test(brief14) && /No real Polar export has been seen here/.test(brief14) &&
+  /29\. Polar Flow[^\n]*Shipped/.test(brief14) && /^30\. Xiaomi Mi Fitness/m.test(brief14) && /Polar Flow \(step 29\) keeps no state/.test(brief14),
+  'BRIEF.md says whether Polar\'s export is worth it beside Apple Health and Health Connect, which files hold what and on what evidence, which clock, what is read and never, the source rule and why, counting once, rough edges, marks step 29 shipped and names step 30');
+ok(/Polar Flow \(Polar watches\): sign in at account\.polar\.com, Download your data/.test(M.GUIDE) && /Only activity-<date>-<id>\.json \(your steps/.test(M.GUIDE) && /sleep_result\.json \(each night/.test(M.GUIDE) &&
+  /training sessions and their routes, heart rate \(247ohr\),/.test(M.GUIDE) && /If Polar also syncs to/.test(M.GUIDE) && /Also a Polar Flow export/.test(M.GUIDE),
+  'the guide (step 29) says how to export Polar Flow, the files read, what is never opened, and that a synced copy counts once');
 ok(/Huawei Health \(Huawei watches and bands; 華為運動健康\)/.test(M.GUIDE) && /Request\n?your data, choose Health/.test(M.GUIDE.replace(/',\n  '/g, ' ')) && /sport per minute merged data\.json \(your steps minute by/.test(M.GUIDE) && /PROFESSIONAL_SLEEP_\*/.test(M.GUIDE) &&
   /a nap is never a night/.test(M.GUIDE) && /heart rate, SpO2, stress, weight, workouts and/.test(M.GUIDE) && /If Huawei Health also/.test(M.GUIDE) && /Also a Huawei Health export/.test(M.GUIDE),
   'the guide (step 28) says how to export Huawei Health, the files read, what is never parsed, and that the phone, the watch and a synced copy count once');
@@ -3421,6 +3436,145 @@ function huaweiChecks(Mx, dir) {
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t28, from, to); } catch (e) { return false; } try { return !Mx || !huaweiChecks(Mx, hd).length; } catch (e) { return false; } }).map(m => m[0]);
   ok(!survived.length && !missing.length, 'huawei seam (step 28): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
   fs.rmSync(t28, { recursive: true, force: true });
+}
+// --- step 29: Polar Flow (its own export: account.polar.com → Download your data) --------------------------------------
+// A flat folder of JSON, as open readers of real exports read it (fiddur/aurboda, amrte/health). --tz is Asia/Hong_Kong.
+// Steps (activity-<date>-<id>.json, wall time): Nov 2 one file has 10:50 (100), 10:59 (200), 11:00 (500), 11:30 (800),
+// 11:45 (0) and Polar's own total 1,600; a second file for Nov 2 (a second watch) has 11:00 (1,500): hour 10 is 300,
+// hour 11 takes 1,500, never 2,800: 1,800 (above the total: the hours stand). Nov 3: 09:00 (1,000) and a total 1,100,
+// short by less than 250: 1,100 with its hours. Nov 4: 09:00 (1,000) and a total 2,000: 2,000 without hours. Nov 5: a
+// total only, 4,000. Nov 6: 23:59 (200) then 00:00 (300): the second is past midnight, Nov 7. Nov 8: 1,440 minutes with
+// no localTime, 50 at minute 720: 12:00 by position. A minute "x" and a value "y" are unreadable, and so is a file with
+// no date (3); Dec 25 is after now. Sleep (sleep_result.json, a list): Nov 1 23:00–07:00 +08:00, the hypnogram awake
+// 10 min, light, deep to 4h, awake 30 min, REM, light: 440 asleep; the same night again from a second watch counts once.
+// Nov 3 23:00–05:00 at +02:00 (away), Sleep Plus (all NONREM3): 360 at its own offset. Nov 5 23:00–07:00 with no state
+// changes: evaluation.asleepDuration PT6H, 360. Thirty minutes awake is time in bed; a sleepStart "x" is unreadable.
+const TZ29 = 'Asia/Hong_Kong', NOW29 = '2026-12-01T00:00:00Z';
+function polarExport(root) {
+  fs.mkdirSync(root, { recursive: true });
+  const put = (file, v) => fs.writeFileSync(path.join(root, file), typeof v === 'string' ? v : JSON.stringify(v, null, 1));
+  const st = (localTime, value) => ({ localTime, value });
+  put('activity-2026-11-02-1111.json', { exportVersion: '1.6', date: '2026-11-02', summary: { stepCount: 1600, calories: 2000 }, samples: { steps: [st('10:50:00.000', 100), st('10:59:00.000', 200), st('11:00:00.000', 500), st('11:30:00.000', 800), st('11:45:00.000', 0)], mets: [{ localTime: '10:50:00.000', value: 'SECRET' }] } });
+  put('activity-2026-11-02-2222.json', { date: '2026-11-02', samples: { steps: [st('11:00:00.000', 1500)] } });
+  put('activity-2026-11-03-3333.json', { date: '2026-11-03', summary: { stepCount: 1100 }, samples: { steps: [st('09:00:00.000', 1000)] } });
+  put('activity-2026-11-04-4444.json', { date: '2026-11-04', summary: { stepCount: 2000 }, samples: { steps: [st('09:00:00.000', 1000)] } });
+  put('activity-2026-11-05-5555.json', { date: '2026-11-05', summary: { stepCount: 4000 } });
+  put('activity-2026-11-06-6666.json', '﻿' + JSON.stringify({ date: '2026-11-06', samples: { steps: [st('23:59:00.000', 200), st('00:00:00.000', 300), st('x', 5), st('00:05:00.000', 'y')] } }));
+  put('activity-2026-11-08-8888.json', { date: '2026-11-08', samples: { steps: Array.from({ length: 1440 }, (_, i) => ({ value: i === 720 ? 50 : 0 })) } });
+  put('activity-2026-11-09-9999.json', { SECRET: 1 });
+  put('activity-2026-12-25-1225.json', { date: '2026-12-25', samples: { steps: [st('12:00:00.000', 900)] } });
+  const ch = (offsetFromStart, state) => ({ offsetFromStart, state });
+  const n1 = dev => ({ night: '2026-11-02', evaluation: { sleepType: 'SLEEP_PLUS_STAGES', asleepDuration: 'PT9H' }, sleepResult: { hypnogram: { sleepStart: '2026-11-01T23:00:00+08:00', sleepEnd: '2026-11-02T07:00:00.000+08:00', deviceId: dev, rating: 'SLEPT_WELL',
+    sleepStateChanges: [ch('PT0S', 'WAKE'), ch('PT10M', 'NONREM2'), ch('PT2H', 'NONREM3'), ch('PT4H', 'WAKE'), ch('PT4H30M', 'REM'), ch('PT5H30M', 'NONREM1')] } } });
+  put('sleep_result.json', '﻿' + JSON.stringify([n1('SECRETDEV1'),
+    { night: '2026-11-04', evaluation: { sleepType: 'SLEEP_PLUS' }, sleepResult: { hypnogram: { sleepStart: '2026-11-03T23:00:00.000+02:00', sleepEnd: '2026-11-04T05:00:00.000+02:00', sleepStateChanges: [ch('PT0S', 'NONREM3')] } } },
+    { night: '2026-11-06', evaluation: { asleepDuration: 'PT6H' }, sleepResult: { hypnogram: { sleepStart: '2026-11-05T23:00:00+08:00', sleepEnd: '2026-11-06T07:00:00+08:00' } } },
+    { night: '2026-11-07', sleepResult: { hypnogram: { sleepStart: '2026-11-07T03:00:00+08:00', sleepEnd: '2026-11-07T03:30:00+08:00', sleepStateChanges: [ch('PT0S', 'WAKE')] } } },
+    { night: '2026-11-08', sleepResult: { hypnogram: { sleepStart: 'x', sleepEnd: '2026-11-08T07:00:00+08:00' } } },
+    n1('SECRETDEV2')], null, 1));
+  put('training-session_2026-11-02T07-00-00_123-0f8fad5b-d9cb-469f-a165-70867728950e.json', '{"SECRET":1}');
+  put('247ohr_2026_11.json', '{"SECRET":1}');
+  put('ppi_samples_2026.json', '{"SECRET":1}');
+  put('sleep_score_123.json', '{"SECRET":1}');
+  put('account-data.json', '{"SECRET":1}');
+  return root;
+}
+function polarHC() { // the same night and walk, also in Apple Health (Polar Flow writes there when the owner turns it on)
+  return { source: 'health', format: 'health-connect', key: 'health|hc29', file: 'export.xml~0029', sources: ['Polar Flow'], notRead: 0, inBed: 0, unreadable: 0,
+    samples: [{ k: 'sleep', src: 0, a: Date.parse('2026-11-01T15:05:00Z'), b: Date.parse('2026-11-01T22:55:00Z'), off: '+08:00', offEnd: '+08:00', v: 430, line: 3 },
+      { k: 'steps', src: 0, a: Date.parse('2026-11-02T03:00:00Z'), b: Date.parse('2026-11-02T04:00:00Z'), off: '+08:00', offEnd: '+08:00', v: 1500, line: 4 }] };
+}
+// The checks on the step 29 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function polarChecks(Mx, dir) {
+  const bad = [];
+  let raws;
+  try { raws = Mx.readHealth(dir, { tz: TZ29 }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'polar' && r.account === true && r.sources.length === 2 && r.sources.every(s => s === 'Polar account'))) bad.push('one Polar account export, two lanes (a minute written twice): ' + JSON.stringify(raws.map(x => [x.format, x.account, x.sources])));
+  if (!(r.unreadable === 4 && r.inBed === 1 && r.filesNotRead === 5)) bad.push('counts: a bad minute, a bad value, a file with no date and a bad night unreadable (4); 30 min awake in bed (1); five other files never opened (5): ' + JSON.stringify({ u: r.unreadable, b: r.inBed, f: r.filesNotRead }));
+  let g;
+  try { g = Mx.ownRecords(raws, [ME], { now: NOW29, tz: TZ29 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+  const day = x => x.off ? x.date.slice(0, 10) : Mx.localParts(x.date, TZ29).day, st = g.own.filter(x => x.kind === 'steps'), on = d => st.find(x => day(x) === '2026-11-0' + d);
+  const got = {};
+  st.forEach(x => { got[+day(x).slice(8, 10)] = x.steps; });
+  if (JSON.stringify(got) !== JSON.stringify({ 2: 1800, 3: 1100, 4: 2000, 5: 4000, 6: 200, 7: 300, 8: 50 })) bad.push('step days: two files of one date merged by the hour (never summed), Polar\'s total checking the minutes, a total alone, past midnight on the next day, minutes by position, never a bad or future one: ' + JSON.stringify(got));
+  if (!(on(2) && on(2).hours && on(2).hours[10] === 300 && on(2).hours[11] === 1500 && !on(2).off)) bad.push('Nov 2 by the hour in --tz (300 at 10, 1500 at 11; no offset of its own): ' + JSON.stringify(on(2) && [on(2).hours, on(2).off]));
+  if (!(on(3) && on(3).hours && on(3).hours[9] === 1000 && on(4) && !on(4).hours && on(5) && !on(5).hours)) bad.push('Polar\'s total checks its minutes: short by under 250 the hours stand, by more none: ' + JSON.stringify([on(3), on(4), on(5)]));
+  if (!(on(6) && on(6).hours && on(6).hours[23] === 200 && on(7) && on(7).hours && on(7).hours[0] === 300 && on(8) && on(8).hours && on(8).hours[12] === 50)) bad.push('a localTime earlier than the last is the next day; a day of minutes with no localTime by position: ' + JSON.stringify([on(6), on(7), on(8)]));
+  if (!(on(2) && /^activity-2026-11-02-1111\.json~[0-9a-f]{4}$/.test(on(2).health))) bad.push('a Polar step day cites its file: ' + JSON.stringify(on(2) && on(2).health));
+  const nights = g.own.filter(x => x.kind === 'night');
+  if (!(nights.length === 3 && nights[0].mins === 440 && Date.parse(nights[0].date) === Date.parse('2026-11-01T15:00:00Z') && Date.parse(nights[0].end) === Date.parse('2026-11-01T23:00:00Z') && nights[0].off === '+08:00' &&
+    nights[1].mins === 360 && nights[1].off === '+02:00' && Date.parse(nights[1].date) === Date.parse('2026-11-03T21:00:00Z') && nights[2].mins === 360 && /^sleep_result\.json~[0-9a-f]{4}$/.test(nights[0].health) && nights[0].line === 1))
+    bad.push('three nights: 440 (NONREM1-3 and REM asleep, WAKE not; a second watch\'s copy once), 360 at its own +02:00 (Sleep Plus), 360 from asleepDuration: ' + JSON.stringify(nights.map(x => [x.date, x.end, x.mins, x.off, x.health, x.line])));
+  if (/SECRET/.test(JSON.stringify(g))) bad.push('no device id, mets, session, heart rate or other file leaves the gate');
+  let both;
+  try { both = Mx.ownRecords(raws.concat([polarHC()]), [ME, 'Polar Flow'], { now: NOW29, tz: TZ29 }).own; } catch (e) { return bad.concat(['with Apple Health: ' + e.message]); }
+  const n2 = both.find(x => x.kind === 'steps' && day(x) === '2026-11-02'), bn = both.filter(x => x.kind === 'night');
+  if (!(n2 && n2.steps === 1800 && bn.length === 3 && bn[0].mins === 440)) bad.push('a night and a walk in both Polar\'s export and Apple Health count once: ' + JSON.stringify([n2 && n2.steps, bn.map(x => x.mins)]));
+  let one;
+  try { one = ['activity-2026-11-03-3333.json', 'sleep_result.json'].map(f => Mx.readHealth(path.join(dir, f), { tz: TZ29 })[0]); } catch (e) { one = [{ error: e.message }]; }
+  if (!(one.length === 2 && one.every(x => x.format === 'polar') && one[0].samples.some(x => x.k === 'steps') && one[1].samples.some(x => x.k === 'sleep'))) bad.push('each Polar file named alone is read as Polar\'s: ' + JSON.stringify(one.map(x => x.error || x.format)));
+  let rd;
+  try { rd = Mx.read(st, { tz: TZ29, now: NOW29 }); } catch (e) { return bad.concat(['read threw: ' + e.message]); }
+  if (Mx.numbersOf(rd)['steps-method'] !== 'hour-split') bad.push('only a source is added: steps-method stays hour-split');
+  return bad;
+}
+{
+  const t29 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step29-'));
+  const pd = polarExport(path.join(t29, 'polar-user-data-export_SECRETUSER'));
+  const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+  fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+  fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+  try { M.readHealth(pd, { tz: TZ29 }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+  ok([...new Set(opened)].sort().join() === 'activity-2026-11-02-1111.json,activity-2026-11-02-2222.json,activity-2026-11-03-3333.json,activity-2026-11-04-4444.json,activity-2026-11-05-5555.json,activity-2026-11-06-6666.json,activity-2026-11-08-8888.json,activity-2026-11-09-9999.json,activity-2026-12-25-1225.json,sleep_result.json',
+    'polar: only activity-<date>-<id>.json and sleep_result*.json are opened; sessions, heart rate, PPI, scores and the account never: ' + [...new Set(opened)].join());
+  const bad29 = polarChecks(M, pd);
+  ok(!bad29.length, 'polar seam (step 29): minutes in --tz, two files of one date merged by the hour, Polar\'s total checking them, past midnight and by position, NONREM1-3 + REM asleep, nights at their own offset, a second watch once, once beside Apple Health, cites, method unchanged: ' + bad29.join('; '));
+  ok(M.polarDuration('PT7H30M') === 27e6 && M.polarDuration('PT5M') === 3e5 && M.polarDuration('PT0S') === 0 && M.polarDuration('PT1.5S') === 1500 && M.polarDuration('PT') === null && M.polarDuration('P1D') === null && M.polarDuration('') === null,
+    'polar durations: PT7H30M, PT5M, PT0S, PT1.5S read; PT, P1D and nothing are not');
+  const pt = M.polarTime('2021-06-02T08:00:00.000+02:00', TZ29), pw = M.polarTime('2021-06-02T08:00:00', TZ29);
+  ok(pt && pt.ms === Date.parse('2021-06-02T06:00:00Z') && pt.off === '+02:00' && pw && pw.ms === Date.parse('2021-06-02T00:00:00Z') && !pw.off && M.polarTime('08:00', TZ29) === null,
+    'polar times: with an offset read at it; without one, wall time in --tz; a bare clock is not a time');
+  const lone = path.join(t29, 'lone'); fs.mkdirSync(lone);
+  fs.writeFileSync(path.join(lone, 'sleep_result_77.json'), JSON.stringify({ night: '2026-11-02', sleepResult: { hypnogram: { sleepStart: '2026-11-01T23:00:00+08:00', sleepEnd: '2026-11-02T07:00:00+08:00', sleepStateChanges: [{ offsetFromStart: 'PT0S', state: 'NONREM2' }] } } }));
+  let lr;
+  try { lr = M.readHealth(lone, { tz: TZ29 })[0]; } catch (e) { lr = { error: e.message }; }
+  ok(lr.format === 'polar' && lr.samples && lr.samples.length === 1 && lr.samples[0].v === 480, 'a sleep_result file holding one night, not a list, is read whole: ' + JSON.stringify(lr.error || lr.samples));
+  const odd = path.join(t29, 'odd'); fs.mkdirSync(odd);
+  fs.writeFileSync(path.join(odd, 'sleep_result.json'), '[{"night":1}');
+  let msg = '';
+  try { M.readHealth(odd, { tz: TZ29 }); } catch (e) { msg = e.message; }
+  ok(/sleep_result\.json is not a Polar sleep result file \(no list of records\)/.test(msg) && /Nothing was written/.test(msg), 'a Polar sleep file that is not one whole list stops the run: ' + msg);
+  const said = lang => {
+    const o = path.join(t29, 'out-' + lang);
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', TZ29, '--lang', lang, '--health', pd, '--out', o, '--answers', path.join(t29, 'ans')], { encoding: 'utf8' });
+    return r.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + r.status + ' ' + r.stderr;
+  };
+  const en29 = said('en'), zh29 = said('zh');
+  ok(/(activity-2026-11-\d\d-\d{4}|sleep_result)\.json~[0-9a-f]{4}/.test(en29) && /(activity-2026-11-\d\d-\d{4}|sleep_result)\.json~[0-9a-f]{4}/.test(zh29) && !/SECRET/.test(en29 + zh29),
+    'a Polar Flow export reads end to end in both languages, cites its files, and leaks no device, session, heart rate, folder name or other file: ' + en29.slice(0, 200));
+  const muts = [
+    ['a minute written twice summed (one lane)', "raw.sources.push('Polar account'); return n; };", "raw.sources.push('Polar account'); return 0; };"],
+    ['past midnight kept on the same day', 'if (m < prev) plus++;', ''],
+    ['minutes with no localTime dropped', 'if (byPosition) minute = i;', 'if (false) minute = i;'],
+    ['Polar\'s day total not read', "else if (total) { // Polar's own day total", "else if (false) { // Polar's own day total"],
+    ['the day total as hours (not a day total)', 'v: total, line: 1, file: cite, day: true });', 'v: total, line: 1, file: cite });'],
+    ['REM not asleep', "PL_ASLEEP = new Set(['NONREM1', 'NONREM2', 'NONREM3', 'REM'])", "PL_ASLEEP = new Set(['NONREM1', 'NONREM2', 'NONREM3'])"],
+    ['awake counted asleep', "PL_ASLEEP = new Set(['NONREM1', 'NONREM2', 'NONREM3', 'REM'])", "PL_ASLEEP = new Set(['NONREM1', 'NONREM2', 'NONREM3', 'REM', 'WAKE'])"],
+    ['the last state not run to sleepEnd', 'const to = i + 1 < at.length ? at[i + 1].t : e.ms - s.ms;', 'const to = i + 1 < at.length ? at[i + 1].t : c.t;'],
+    ['asleepDuration not read', 'const ev = r.evaluation && polarDuration(r.evaluation.asleepDuration);', 'const ev = null;'],
+    ['a night\'s own offset ignored', 's.off ? { off: s.off, offEnd: e.off || s.off } : {}', '{}'],
+    ['the account not passed as the owner\'s', "const raw = accountRaw('polar', dir, other), laneOf", "const raw = Object.assign(accountRaw('polar', dir, other), { account: false }), laneOf"],
+    ['Polar\'s activity files never found', 'else if (PL_ACTIVITY.test(e.name)) found.polarActivity.push(f);', ''],
+    ['Polar\'s sleep file never found', 'else if (PL_SLEEP.test(e.name)) found.polarSleep.push(f);', ''],
+    ['a lone file not routed', 'if (files.polarActivity.length + files.polarSleep.length) return [parsePolar(p, files, tz)];', ''],
+    ['a Polar folder skipped', 'if (files.polarActivity.length + files.polarSleep.length) out.push(parsePolar(p, files, tz, other())); // step 29', ''],
+  ];
+  const src29 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src29.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t29, from, to); } catch (e) { return false; } try { return !Mx || !polarChecks(Mx, pd).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'polar seam (step 29): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  fs.rmSync(t29, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
