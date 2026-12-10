@@ -4096,7 +4096,7 @@ function googleFitChecks(Mx, dir) {
     ['the file name\'s offset ignored', "if (!off && name && name[7] !== 'Z') { // a UTC time", 'if (false) { // a UTC time'],
     ['a session that is not sleep read as a night', "if (String(x.fitnessActivity || '').toLowerCase() !== 'sleep') { raw.notRead++; continue; } // not a sleep session", ''],
     ['a sleep over 24 hours kept', "if (!s || !e || !(e.ms > s.ms) || e.ms - s.ms > 864e5) { raw.unreadable++; continue; }", "if (!s || !e || !(e.ms > s.ms)) { raw.unreadable++; continue; }"],
-    ['a <date>.csv read outside Daily activity metrics', 'else if (GF_DAY.test(e.name) && GF_DAY_DIR.test(path.basename(d))) found.googleFitDay.push(f);', 'else if (GF_DAY.test(e.name)) found.googleFitDay.push(f);'],
+    ['a <date>.csv read outside Daily activity metrics', 'return GF_DAY.test(path.basename(f)) ? GF_LANGS.find(l => l.dir === dn) || null : null;', 'return GF_DAY.test(path.basename(f)) ? GF_LANGS[0] : null;'],
     ['a second copy of a quarter summed', "const s = lane('q|' + a);", 'const s = 0;'],
     ['the account not passed as the owner\'s', "const raw = accountRaw('googlefit', dir, other), laneOf = new Map();", "const raw = Object.assign(accountRaw('googlefit', dir, other), { account: false }), laneOf = new Map();"],
     ['a clock read as UTC', "+ c[3] + off) : wallToUtc(", "+ c[3] + 'Z') : wallToUtc("],
@@ -4117,16 +4117,109 @@ function googleFitChecks(Mx, dir) {
     /Which files hold sleep and steps, and what each gives\./.test(brief34) && /\*\*its own UTC offset\*\*/.test(brief34) && /\*\*Google's own merge\*\*/.test(brief34) && /\*\*Google Fit marks no nap\*\*/.test(brief34) &&
     /\*\*file name's offset\*\*/.test(brief34) && /DavidMetcalfe\/Google-Fit-consolidate-data-export/.test(brief34) && /james\.cridland\.net/.test(brief34) && /aurboda issue 2084/.test(brief34) &&
     /File names, beside the readers already here\./.test(brief34) && /Whose records: the account rule\./.test(brief34) && /No real Takeout of Fit has been seen here/.test(brief34) && /\*\*English only\*\*/.test(brief34) &&
-    /Google Fit \(step 34\) keeps no state/.test(brief34) && /^34\. Google Fit[^\n]*\*\*Shipped 2026-12-10\*\*/m.test(brief34) && /^35\. A Takeout in any language/m.test(brief34) && !/^36\. /m.test(brief34),
+    /Google Fit \(step 34\) keeps no state/.test(brief34) && /^34\. Google Fit[^\n]*\*\*Shipped 2026-12-10\*\*/m.test(brief34) && /^35\. A Takeout in any language/m.test(brief34),
     'BRIEF.md says whether a Google Fit Takeout is worth it beside Health Connect and Fitbit, what it holds and on what evidence, which clock, what is read and never, the name clashes, the source rule, counting once, rough edges, marks step 34 shipped and names step 35');
   const page34 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status34 = (page34.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 34 shipped: Google Fit\./.test(status34) && /at takeout\.google\.com choose Fit only/.test(status34) && /Google Fit marks no nap, so a sleep under 3 hours is never a night/.test(status34) &&
-    /steps-method: hour-split/.test(status34) && /Next: a Takeout in any language/.test(status34) && !/Next: Google Fit/.test(page34) &&
-    /第三十四步已上線：Google Fit/.test(page34) && /下一步：他語之 Takeout/.test(page34) && !/下一步：Google Fit/.test(page34) &&
-    /<li data-en="Google Fit[^"]*Shipped: only Daily activity metrics[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="A Takeout in any language[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page34) &&
-    status34.indexOf('Step 34 shipped') < status34.indexOf('Step 33 decided'),
+  ok(/Step 34 shipped: Google Fit\./.test(status34) && /at takeout\.google\.com choose Fit only/.test(status34) && /Google Fit marks no nap, so a sleep under 3 hours is never a night/.test(status34) &&
+    /steps-method: hour-split/.test(status34) && !/Next: Google Fit/.test(page34) &&
+    /第三十四步已上線：Google Fit/.test(page34) && !/下一步：Google Fit/.test(page34) &&
+    /<li data-en="Google Fit[^"]*Shipped: only Daily activity metrics[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="A Takeout in any language/.test(page34) &&
+    status34.indexOf('Step 34 shipped') > 0 && status34.indexOf('Step 34 shipped') < status34.indexOf('Step 33 decided'),
     'ROADMAP and STATUS mark step 34 (Google Fit) shipped, in both languages, and name step 35: ' + status34.slice(0, 160));
   fs.rmSync(t34, { recursive: true, force: true });
+}
+// --- step 35: a Takeout in any language (Google Fit's localised names) -------------------------------------------------
+// Takeout names Fit's folders and columns in the account's language. Seen: English and Spanish (jgomezsa/googlefitstatistics,
+// a real Spanish export: Métricas de actividad diaria/, Hora de inicio, Recuento de pasos). The Spanish Takeout below: Nov 2
+// 08:00 500 and 08:15 300 (+01:00), 12:00 1000 (+01:00); its day summary (Métricas de actividad diaria.csv) never opened.
+// A second account folder written decomposed (NFD, as macOS may give it): Nov 3 09:00 700 at +01:00. A stranger's
+// <date>.csv in notas/ never read; a French-looking folder (not seen) never read; a Takeout in that language alone is no
+// health export, said.
+const TZ35 = 'Europe/Madrid', NOW35 = '2026-12-01T00:00:00Z';
+const GF_HEAD_ES = ['Hora de inicio', 'Hora de finalización', 'Recuento de minutos activos', 'Calorías (kcal)', 'Distancia (m)', 'Puntos cardio', 'Minutos de cardio', 'Velocidad media (m/s)', 'Recuento de pasos', 'Peso medio (kg)'];
+function gfRowEs(start, end, steps) { return [start, end, 3, 'SECRETKCAL', 412.5, 1, 1, 1.2, steps, 'SECRETKG'].join(','); }
+function googleFitTakeoutEs(root) {
+  const dam = path.join(root, 'Takeout', 'Fit', 'Métricas de actividad diaria'.normalize('NFC'));
+  gfDay(dam, '2026-11-02', [gfRowEs('08:00:00.000+01:00', '08:15:00.000+01:00', 500), gfRowEs('08:15:00.000+01:00', '08:30:00.000+01:00', 300), gfRowEs('12:00:00.000+01:00', '12:15:00.000+01:00', 1000)], GF_HEAD_ES);
+  fs.writeFileSync(path.join(dam, 'Métricas de actividad diaria.csv'), 'Fecha,Recuento de pasos\n2026-11-02,SECRETSUM\n');
+  gfDay(path.join(root, 'otra', 'Takeout', 'Fit', 'Métricas de actividad diaria'.normalize('NFD')), '2026-11-03', [gfRowEs('09:00:00.000+01:00', '09:15:00.000+01:00', 700)], GF_HEAD_ES);
+  gfDay(path.join(root, 'notas'), '2026-11-04', [gfRowEs('10:00:00.000+01:00', '10:15:00.000+01:00', 9999)], GF_HEAD_ES);
+  gfDay(path.join(root, 'fr', 'Takeout', 'Fit', 'Métriques d\'activité quotidienne'), '2026-11-05', ['10:00:00.000+01:00,10:15:00.000+01:00,SECRETFR'], ['Heure de début', 'Heure de fin', 'Nombre de pas']);
+  return root;
+}
+// The checks on the step 35 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function googleFitEsChecks(Mx, dir) {
+  const bad = [];
+  let raws;
+  try { raws = Mx.readHealth(dir, { tz: TZ35 }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'googlefit' && r.account === true)) bad.push('one Google Fit account export: ' + JSON.stringify(raws.map(x => [x.format, x.account])));
+  if (!(r && r.unreadable === 0 && r.filesNotRead === 3)) bad.push('counts: the Spanish day summary, a stranger\'s <date>.csv and an unseen language\'s <date>.csv never read (3), none unreadable: ' + JSON.stringify(r && { u: r.unreadable, f: r.filesNotRead }));
+  let g;
+  try { g = Mx.ownRecords(raws, [ME], { now: NOW35, tz: TZ35 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+  const days = g.own.filter(x => x.kind === 'steps'), d2 = days.find(x => x.date.startsWith('2026-11-02')), d3 = days.find(x => x.date.startsWith('2026-11-03'));
+  if (!(days.length === 2 && d2 && d2.steps === 1800 && d2.off === '+01:00' && d2.hours && d2.hours[8] === 800 && d2.hours[12] === 1000 && d3 && d3.steps === 700 && d3.hours && d3.hours[9] === 700))
+    bad.push('two Spanish step days: Nov 2 1800 at +01:00 (08:00 800, 12:00 1000), Nov 3 700 from a folder name written decomposed; none from notas/ or an unseen language: ' + JSON.stringify(days.map(x => [x.date, x.steps, x.off])));
+  if (/SECRET/.test(JSON.stringify(g))) bad.push('no calories, weight, summary or unseen-language figure leaves the gate');
+  let alone;
+  try { alone = Mx.readHealth(path.join(dir, 'Takeout', 'Fit', 'Métricas de actividad diaria', '2026-11-02.csv'), { tz: TZ35 })[0]; } catch (e) { alone = { error: e.message }; }
+  if (!(alone.format === 'googlefit' && alone.samples.length === 3)) bad.push('a Spanish <date>.csv named alone is read as Google Fit\'s: ' + JSON.stringify(alone.error || alone.format));
+  let fr;
+  try { fr = Mx.readHealth(path.join(dir, 'fr'), { tz: TZ35 }); } catch (e) { fr = e.message; }
+  if (!(typeof fr === 'string' && /no health export/.test(fr) && /a Takeout in a language other than English or Spanish is not read yet/.test(fr) && !/SECRETFR/.test(fr))) bad.push('a Takeout in an unseen language alone is no health export, said: ' + JSON.stringify(fr).slice(0, 200));
+  return bad;
+}
+{
+  const t35 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step35-'));
+  const gd = googleFitTakeoutEs(path.join(t35, 'takeout_SECRETUSER'));
+  const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+  fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+  fs.readFileSync = function (f) { opened.push(String(f)); return realRFS.apply(fs, arguments); };
+  try { M.readHealth(gd, { tz: TZ35 }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+  const op = [...new Set(opened)];
+  ok(op.length === 2 && op.every(f => /^2026-11-0[23]\.csv$/.test(path.basename(f)) && M.gfNorm(path.basename(path.dirname(f))) === 'metricas de actividad diaria'),
+    'google fit in Spanish: only Métricas de actividad diaria/<date>.csv opened; the summary, notas/ and an unseen language never: ' + op.map(f => path.basename(f)).join());
+  ok(M.GF_LANGS.length === 2 && M.GF_LANGS.every(l => l.lang && l.dir && l.start && l.steps && l.seen) && M.GF_LANGS.map(l => l.lang).join() === 'en,es' &&
+    M.gfNorm('Métricas de actividad diaria'.normalize('NFD')) === 'metricas de actividad diaria' && M.gfNorm(' HORA DE INICIO ') === 'hora de inicio' &&
+    M.gfDayFile(path.join('Métricas de actividad diaria', '2026-11-02.csv')) && M.gfDayFile(path.join('METRICAS DE ACTIVIDAD DIARIA', '2026-11-02.csv')) &&
+    !M.gfDayFile(path.join('notas', '2026-11-02.csv')) && !M.gfDayFile(path.join('Métricas de actividad diaria', 'Métricas de actividad diaria.csv')) && !M.gfDayFile(path.join('Métriques d\'activité quotidienne', '2026-11-02.csv')),
+    'google fit names (step 35): one table entry per seen language, each with its source; names compared without case or accents; the folder rule holds for every entry');
+  const bad35 = googleFitEsChecks(M, gd);
+  ok(!bad35.length, 'google fit seam (step 35): a Spanish Takeout\'s quarter-hour steps read at their offset, a decomposed folder name too; a stranger\'s and an unseen language\'s <date>.csv never; said when only an unseen language is passed: ' + bad35.join('; '));
+  const bad34again = googleFitChecks(M, googleFitTakeout(path.join(t35, 'en_SECRETUSER')));
+  ok(!bad34again.length, 'google fit (step 35): the English Takeout still reads as in step 34: ' + bad34again.join('; '));
+  const muts = [
+    ['the Spanish entry dropped', "  { lang: 'es', dir: 'metricas de actividad diaria',", "  { lang: 'xx', dir: 'xx',"],
+    ['accents not dropped', "function gfNorm(v) { return String(v || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim().toLowerCase(); }", "function gfNorm(v) { return String(v || '').trim().toLowerCase(); }"],
+    ['a decomposed folder name not composed', "function gfNorm(v) { return String(v || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim().toLowerCase(); }", "function gfNorm(v) { return String(v || '').replace(/é/g, 'e').trim().toLowerCase(); }"],
+    ['the folder rule dropped for a localised name', 'return GF_DAY.test(path.basename(f)) ? GF_LANGS.find(l => l.dir === dn) || null : null;', "return GF_DAY.test(path.basename(f)) ? GF_LANGS.find(l => l.dir === dn) || GF_LANGS[1] : null;"],
+    ['English columns in a Spanish file', 'plainCsvRows(f, [L.start], \'Google Fit\', (x, n) => {', "plainCsvRows(f, ['start time'], 'Google Fit', (x, n) => {"],
+    ['the step column not localised', 'if (steps === null) steps = L.steps in x;', "if (steps === null) steps = 'step count' in x;"],
+    ['an unseen language not said', "; a Takeout in a language other than English or Spanish is not read yet)", ')'],
+  ];
+  const src35 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src35.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t35, from, to); } catch (e) { return false; } try { return !Mx || !googleFitEsChecks(Mx, gd).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'google fit seam (step 35): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  const o = path.join(t35, 'out');
+  const run = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', TZ35, '--health', gd, '--out', o, '--answers', path.join(t35, 'ans')], { encoding: 'utf8' });
+  const outEs = run.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + run.status + ' ' + run.stderr;
+  ok(/2026-11-02\.csv~[0-9a-f]{4}/.test(outEs) && !/SECRET/.test(outEs) && /"steps-method":"hour-split"/.test(outEs),
+    'a Spanish Google Fit Takeout reads end to end, cites its file, keeps steps-method hour-split, and leaks no figure or folder name: ' + outEs.slice(0, 200));
+  ok(/English and Spanish \(Métricas de actividad diaria, Hora de inicio, Recuento de pasos\) are read; any other/.test(M.GUIDE) && /language is not read yet: set your Google account to English/.test(M.GUIDE),
+    'the guide (step 35) names the languages read and says any other is not read yet');
+  const brief35 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## A Takeout in any language \(step 35\)/.test(brief35) && /Which names change\./.test(brief35) && /What has been seen\./.test(brief35) && /jgomezsa\/googlefitstatistics/.test(brief35) &&
+    /Rejected: telling a Fit `<date>\.csv` by its header shape/.test(brief35) && /A Takeout in any language \(step 35\) keeps no state/.test(brief35) &&
+    /^35\. A Takeout in any language[^\n]*\*\*Shipped 2026-12-10: English and Spanish\*\*/m.test(brief35) && /^36\. /m.test(brief35) && !/^37\. /m.test(brief35),
+    'BRIEF.md says which names change, what was seen and where, what was rejected, marks step 35 shipped and names step 36');
+  const page35 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status35 = (page35.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 35 shipped: a Takeout in Spanish too\./.test(status35) && /Métricas de actividad diaria/.test(status35) && /steps-method: hour-split/.test(status35) &&
+    !/Next: a Takeout in any language/.test(page35) && /第三十五步已上線/.test(page35) && !/下一步：他語之 Takeout/.test(page35) &&
+    /<li data-en="A Takeout in any language[^"]*Shipped: English and Spanish[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page35) &&
+    status35.indexOf('Step 35 shipped') < status35.indexOf('Step 34 shipped'),
+    'ROADMAP and STATUS mark step 35 shipped (English and Spanish), in both languages, and name step 36: ' + status35.slice(0, 160));
+  fs.rmSync(t35, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
