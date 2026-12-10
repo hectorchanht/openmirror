@@ -1007,8 +1007,8 @@ ok(/Xiaomi Mi Fitness \(Xiaomi Smart Band 7 and later, Xiaomi and Redmi watches\
   'the guide (step 30) says how to export Mi Fitness, the file read, what is never opened, and that a synced copy counts once');
 ok(/<li data-en="Whoop[^"]*Shipped: only sleeps\.csv read, row by row[^"]*a nap never a night\); the export holds no steps; a whole Whoop account passes, a sleep in two copies once; physiological_cycles\.csv, workouts and the journal never opened; once beside Apple Health or Health Connect; only a source added, steps-method unchanged\."/.test(page) &&
   /Step 31 shipped: Whoop/.test(status) && /More, App Settings, Data Export/.test(status) && /A sleep Whoop marks as a nap is never a night/.test(status) && /Whoop's export holds no steps/.test(status) &&
-  /at the cycle's own timezone \(else placed by your --tz\)/.test(status) && /Next: Coros/.test(status) && !/Next: Whoop/.test(page) && /Polar Flow, Mi Fitness and Whoop exports/.test(status) &&
-  /第三十一步已上線：Whoop/.test(page) && /Whoop 匯出檔不載步數/.test(page) && /下一步：Coros/.test(page) && !/下一步：Whoop/.test(page) && /<li data-en="Coros[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) &&
+  /at the cycle's own timezone \(else placed by your --tz\)/.test(status) && !/Next: Whoop/.test(page) && /Polar Flow, Mi Fitness and Whoop exports/.test(status) &&
+  /第三十一步已上線：Whoop/.test(page) && /Whoop 匯出檔不載步數/.test(page) && !/下一步：Whoop/.test(page) && /<li data-en="Whoop[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Coros/.test(page) &&
   status.indexOf('Step 31 shipped') < status.indexOf('Step 30 shipped'),
   'ROADMAP and STATUS mark step 31 (Whoop) shipped, in both languages, and name step 32: ' + status);
 ok(/## Whoop \(step 31\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
@@ -3872,6 +3872,53 @@ function whoopChecks(Mx, dir) {
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t31, from, to); } catch (e) { return false; } try { return !Mx || !whoopChecks(Mx, wd).length; } catch (e) { return false; } }).map(m => m[0]);
   ok(!survived.length && !missing.length, 'whoop seam (step 31): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
   fs.rmSync(t31, { recursive: true, force: true });
+}
+// --- step 32: Coros (decided: no file of sleep or steps to read; Apple Health / Health Connect carry them) ---------------
+// A Coros wearer who passes the Training Hub's workout export (loose .fit files: an activity, type 4, with its route) by
+// mistake: each file's type only, never decoded; no night, no step, no route reaches a reading. The guide says why and
+// where the sync is turned on; BRIEF and the page say Coros is decided, not read, and name step 33.
+{
+  const t32 = fs.mkdtempSync(path.join(os.tmpdir(), 'om32-')), cd = path.join(t32, 'coros_workouts');
+  fs.mkdirSync(cd);
+  const h32 = hms => '2026-11-02T' + hms + '+08:00';
+  fs.writeFileSync(path.join(cd, '433290123456.fit'), fitBytes(4, [mon(h32('07:00:00'), 1, 4000)], { tail: Buffer.from('SECRET-GPS route 22.3,114.1') }));
+  fs.writeFileSync(path.join(cd, '433290123457.fit'), fitBytes(4, [mon(h32('18:00:00'), 1, 6000)]));
+  function corosChecks(Mx) {
+    const bad = [];
+    let raws;
+    try { raws = Mx.readHealth(cd, { tz: 'Asia/Hong_Kong' }); } catch (e) { return ['read: ' + e.message]; }
+    const r = raws[0] || {};
+    if (!(raws.length === 1 && r.fitRead === 0 && r.fitOther === 2 && r.fitRefused === 0)) bad.push('two workout files by their type only, none decoded: ' + JSON.stringify(raws.map(x => ({ read: x.fitRead, other: x.fitOther, refused: x.fitRefused }))));
+    if (!(Array.isArray(r.samples) && r.samples.length === 0)) bad.push('no night and no step from a workout: ' + (r.samples || []).length);
+    if (/SECRET/.test(JSON.stringify(raws))) bad.push('a route reached the reader\'s output');
+    return bad;
+  }
+  const bad32 = corosChecks(M);
+  ok(!bad32.length, 'coros (step 32): a folder of Coros workout FIT files gives no night, no step and no route; each file read by its type only: ' + bad32.join('; '));
+  const muts = [
+    ['every FIT file decoded, not only monitoring', "if (!FIT_MONITORING.has(type)) { raw.fitOther++; return; }", 'if (false) { raw.fitOther++; return; }'],
+    ['an activity type taken for monitoring', "if (!FIT_MONITORING.has(type)) { raw.fitOther++; return; }", 'if (!FIT_MONITORING.has(type) && type !== 4) { raw.fitOther++; return; }'],
+  ];
+  const src32 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src32.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t32, from, to); } catch (e) { return false; } try { return !Mx || !corosChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'coros seam (step 32): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/Coros: Coros gives its wearers no file of their sleep or steps \(the Training Hub exports workouts only/.test(M.GUIDE) && /3rd Party Apps, Data Sync, turn on/.test(M.GUIDE) &&
+    /Apple Health \(or Health Connect\) with Sleep and Steps/.test(M.GUIDE) && /from the day you turn it on/.test(M.GUIDE),
+    'the guide (step 32) says Coros gives no file of sleep or steps and where to turn on the Apple Health / Health Connect sync');
+  const brief32 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Coros \(step 32\)/.test(brief32) && /Does Coros give its wearers an export of sleep and steps\./.test(brief32) && /\*\*workouts only\*\*/.test(brief32) &&
+    /\*\*asking Coros' support\*\*/.test(brief32) && /no file format and no time to answer/.test(brief32) && /Is it worth it, beside Apple Health and Health Connect\.\*\* No\./.test(brief32) &&
+    /\*\*Sleep Analysis and Steps\*\*/.test(brief32) && /Reopen when/.test(brief32) && /Coros \(step 32\) keeps no state and forks none/.test(brief32) &&
+    /^32\. Coros[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief32) && /^33\. Suunto/m.test(brief32) && !/^34\. /m.test(brief32),
+    'BRIEF.md says whether Coros gives an export, what each file would give, why it is not read beside Apple Health / Health Connect, when to reopen, marks step 32 decided and names step 33');
+  const page32 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status32 = (page32.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 32 decided: Coros is not read\./.test(status32) && /Coros gives its wearers no file of their sleep or steps/.test(status32) && /Next: Suunto/.test(status32) && !/Next: Coros/.test(page32) &&
+    /第三十二步已定：不讀 Coros/.test(page32) && /下一步：Suunto/.test(page32) && !/下一步：Coros/.test(page32) &&
+    /<li data-en="Coros[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Suunto[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page32) &&
+    status32.indexOf('Step 32 decided') < status32.indexOf('Step 31 shipped'),
+    'ROADMAP and STATUS mark step 32 (Coros) decided, not read, in both languages, and name step 33: ' + status32.slice(0, 160));
+  fs.rmSync(t32, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
