@@ -4838,15 +4838,72 @@ function googleFitRawChecks(Mx, dir) {
   const brief43 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
   ok(/## Fitbit after the move to Google accounts \(step 43\)/.test(brief43) && /What was searched\./.test(brief43) && /What has been seen\./.test(brief43) && /What has not been seen\./.test(brief43) &&
     /Reopen when/.test(brief43) && /Fitbit after the move to Google accounts \(step 43\) keeps no state/.test(brief43) &&
-    /^43\. Fitbit after the move to Google accounts[^\n]*\*\*Decided and shipped 2026-12-10: changed, read\*\*/m.test(brief43) && /^44\. /m.test(brief43) && !/^45\. /m.test(brief43),
+    /^43\. Fitbit after the move to Google accounts[^\n]*\*\*Decided and shipped 2026-12-10: changed, read\*\*/m.test(brief43) && /^44\. /m.test(brief43),
     'BRIEF.md says what was searched, seen and not, what is read, when to reopen, marks step 43 shipped and names step 44');
   const page43 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status43 = (page43.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 43 shipped: Fitbit after the move to Google accounts\./.test(status43) && /steps-method: hour-split unchanged/.test(status43) &&
+  ok(/Step 43 shipped: Fitbit after the move to Google accounts\./.test(status43) && /steps-method: hour-split unchanged/.test(status43) &&
     /第四十三步已成/.test(page43) && /Next: /.test(status43) && !/Next: Fitbit after the move/.test(page43) && !/下一步：Fitbit 遷往/.test(page43) &&
-    /<li data-en="Fitbit after the move to Google accounts[^"]*Shipped: changed, read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page43) &&
+    /<li data-en="Fitbit after the move to Google accounts[^"]*Shipped: changed, read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Fitbit's new Takeout checked against a real export[^"]*"[^>]*>[^<]*<\/li>/.test(page43) &&
     status43.indexOf('Step 43 shipped') < status43.indexOf('Step 42 decided'),
     'ROADMAP and STATUS mark step 43 shipped, in both languages, and name step 44: ' + status43.slice(0, 160));
   fs.rmSync(t43, { recursive: true, force: true });
+}
+// --- step 44: Fitbit's new Takeout, looked for in a real export (none printed; the reader unchanged) -----------------------
+// No row of a real UserSleeps_*.csv or steps_*.csv is printed anywhere seen (2026-12-10). The fullest printed rows are
+// digital-wellbeing/universal-data-donor's test fixture (src/parsers/fitbitParser.test.js, synthetic, it says): its
+// UserSleeps header in its own column order, times as 'Z' instants, offsets '+01:00', and Steps/steps_2026-01-01.csv with
+// '.000Z' timestamps, one row per data source at the same minute. Built from those rows verbatim: the reader takes the
+// columns by name in any order, the instants with their milliseconds, the night at its own offset (+01:00, not --tz),
+// and the minute three sources counted at the highest, never the sum.
+{
+  const t44 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step44-')), ex44 = path.join(t44, 'ex');
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(ex44, rel)), { recursive: true }); fs.writeFileSync(path.join(ex44, rel), text); };
+  const gh = 'Takeout/Google Health/';
+  put(gh + 'Health Fitness Data_GoogleData/UserSleeps_2026-01-01.csv', ['sleep_id,sleep_type,minutes_in_sleep_period,minutes_asleep,minutes_awake,start_utc_offset,sleep_start,end_utc_offset,sleep_end,data_source',
+    '700,STAGES,480,400,40,+01:00,2026-01-09T22:00:00Z,+01:00,2026-01-10T06:00:00Z,DEVICE',
+    '701,STAGES,450,450,0,+01:00,2026-01-11T22:30:00Z,+01:00,2026-01-12T06:00:00Z,DEVICE', ''].join('\n'));
+  put(gh + 'Physical Activity_GoogleData/Steps/steps_2026-01-01.csv', ['timestamp,steps,data source',
+    '2026-01-15T09:00:00.000Z,4000,Google Health App', '2026-01-15T09:00:00.000Z,4100,Fit Health Connect', '2026-01-15T09:00:00.000Z,3000,Google Pixel Watch 3', ''].join('\n'));
+  const TZ44 = 'Asia/Hong_Kong', NOW44 = Date.parse('2026-12-10T00:00:00Z');
+  function fitbitFixtureChecks(Mx) {
+    const bad = [];
+    let raws;
+    try { raws = Mx.readHealth(ex44, { tz: TZ44 }); } catch (e) { return ['read: ' + e.message]; }
+    const drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    const out = Mx.ownHealth(raws, ['me@example.com'], drop, NOW44, TZ44);
+    const nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+    const want = [['2026-01-09T23:00:00+01:00', '2026-01-10T07:00:00+01:00', 400], ['2026-01-11T23:30:00+01:00', '2026-01-12T07:00:00+01:00', 450]];
+    if (JSON.stringify(nights) !== JSON.stringify(want)) bad.push('nights (by column name, at their own +01:00, minutes asleep): ' + JSON.stringify(nights));
+    const steps = out.filter(x => x.kind === 'steps').map(x => [x.date.slice(0, 10), x.steps]);
+    if (JSON.stringify(steps) !== JSON.stringify([['2026-01-15', 4100]])) bad.push('steps (.000Z read; three sources at one minute: the highest, never the sum): ' + JSON.stringify(steps));
+    if (drop.unreadable) bad.push('nothing unreadable in the fixture rows: ' + drop.unreadable);
+    return bad;
+  }
+  const bad44 = fitbitFixtureChecks(M);
+  ok(!bad44.length, 'fitbit (step 44): the fullest printed rows of the new layout (a reader\'s fixture) are read as step 43 says: ' + bad44.join('; '));
+  const muts44 = [
+    ['milliseconds in a time refused', "(\\d\\d:\\d\\d:\\d\\d)(\\.\\d+)?\\s*(Z|[+-]\\d\\d:?\\d\\d)$/;", "(\\d\\d:\\d\\d:\\d\\d)()\\s*(Z|[+-]\\d\\d:?\\d\\d)$/;"],
+    ['the wearer\'s offset dropped', 'const off = whoopOffset(x.start_utc_offset), offEnd', 'const off = null, offEnd'],
+    ['every CSV lane is one (sources summed)', "if (!laneOf.has(k)) { laneOf.set(k, raw.sources.length); raw.sources.push('Fitbit account'); }\n    return laneOf.get(k);", "return 0;"],
+  ];
+  const src44 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing44 = muts44.filter(([, from]) => !src44.includes(from)).map(m => m[0]);
+  const survived44 = muts44.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t44, from, to); } catch (e) { return false; } try { return !Mx || !fitbitFixtureChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived44.length && !missing44.length, 'fitbit seam (step 44): every mutant is caught (none survives): ' + survived44.join(', ') + (missing44.length ? ' | not found in mirror.js: ' + missing44.join(', ') : ''));
+  const brief44 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Fitbit's new Takeout, looked for in a real export \(step 44\)/.test(brief44) && /What was searched\./.test(brief44) && /What has been seen\./.test(brief44) &&
+    /What has not been seen\./.test(brief44) && /Does it match step 43\?/.test(brief44) && /Rejected:/.test(brief44) && /Reopen when/.test(brief44) &&
+    /Fitbit's new Takeout, looked for in a real export \(step 44\) keeps no state and forks none/.test(brief44) &&
+    /^44\. Fitbit's new Takeout[^\n]*\*\*Decided 2026-12-10: not seen; the reader unchanged\*\*/m.test(brief44) && /^45\. Offsets read only in the forms seen/m.test(brief44) && !/^46\. /m.test(brief44),
+    'BRIEF.md says what was searched, seen and not, whether it matches step 43, what was rejected, when to reopen, marks step 44 decided and names step 45');
+  const page44 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status44 = (page44.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 44 decided: Fitbit's new Takeout looked for in a real export; not seen, the reader unchanged\./.test(status44) &&
+    /steps-method: hour-split unchanged/.test(status44) && /第四十四步已定/.test(page44) && /Next: offsets read only in the forms seen/.test(status44) &&
+    !/Next: Fitbit's new Takeout/.test(page44) && !/下一步：以真實匯出核 Fitbit/.test(page44) && /下一步：偏移只讀所見之式/.test(page44) &&
+    /<li data-en="Fitbit's new Takeout checked against a real export[^"]*Decided: not seen, the reader unchanged[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Offsets read only in the forms seen[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page44) &&
+    status44.indexOf('Step 44 decided') < status44.indexOf('Step 43 shipped'),
+    'ROADMAP and STATUS mark step 44 decided (not seen), in both languages, and name step 45: ' + status44.slice(0, 160));
+  fs.rmSync(t44, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
