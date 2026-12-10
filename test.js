@@ -3833,9 +3833,9 @@ function whoopChecks(Mx, dir) {
     'whoop: sleeps.csv matches none of Oura\'s, Zepp\'s or Withings\' sleep file names');
   const bad31 = whoopChecks(M, wd);
   ok(!bad31.length, 'whoop seam (step 31): onset and wake at the cycle\'s timezone or --tz, asleep minutes or light + deep + REM, a nap never a night, a second copy once, a stranger\'s sleeps.csv never read, once beside Apple Health, cites: ' + bad31.join('; '));
-  ok(M.whoopOffset('UTC+08:00') === '+08:00' && M.whoopOffset('UTC-05:00') === '-05:00' && M.whoopOffset('+0530') === '+05:30' && M.whoopOffset('UTC-3:30') === '-03:30' && M.whoopOffset('UTC') === '+00:00' &&
+  ok(M.whoopOffset('UTC+08:00') === '+08:00' && M.whoopOffset('UTC-05:00') === '-05:00' && M.whoopOffset('+0530') === '+05:30' && M.whoopOffset('UTC-3:30') === null && M.whoopOffset('UTC') === '+00:00' &&
     M.whoopOffset('Z') === '+00:00' && M.whoopOffset('') === null && M.whoopOffset('America/New_York') === null && M.whoopOffset('UTC+15:00') === null,
-    'whoop timezone: UTC±hh:mm, ±hhmm, UTC or Z; a name or out of range is none');
+    'whoop timezone: UTC±hh:mm, ±hhmm, UTC or Z; a name, a one-digit hour (step 45) or out of range is none');
   ok(M.whoopTime('2026-11-01 23:00:00', '+08:00', TZ31) === Date.parse('2026-11-01T15:00:00Z') && M.whoopTime('2026-11-01 23:00:00', null, 'Europe/London') === Date.parse('2026-11-01T23:00:00Z') &&
     M.whoopTime('2026-11-01T23:00:00-05:00', '+08:00', TZ31) === Date.parse('2026-11-02T04:00:00Z') && M.whoopTime('x', '+08:00', TZ31) === null,
     'whoop times: a wall time at the cycle\'s offset, else --tz; a time with its own zone at it');
@@ -3854,10 +3854,10 @@ function whoopChecks(Mx, dir) {
     'a Whoop export reads end to end in both languages, cites its file, and leaks no score, heart rate, folder name or other file: ' + en31.slice(0, 200));
   const muts = [
     ['a nap read as a night', "if (nap === 'true' || nap === '1' || nap === 'yes') { raw.notRead++; return; }", "if (false) { raw.notRead++; return; }"],
-    ['the cycle\'s timezone ignored', "const off = col['cycle timezone'] ? whoopOffset(x[col['cycle timezone']]) : null;", 'const off = null;'],
+    ['the cycle\'s timezone ignored', "const wo = col[l.tz] ? wearerOffset(x[col[l.tz]]) : { off: null }, off = wo.off;", 'const wo = { off: null }, off = null;'],
     ['a wall time read as UTC', "(m[6] || '00') + off);\n  return isNaN(ms) ? null : ms;\n}\nconst whoopCol", "(m[6] || '00') + 'Z');\n  return isNaN(ms) ? null : ms;\n}\nconst whoopCol"],
-    ['stage minutes not read', ": m('light sleep duration') + m('deep duration') + m('rem duration');", ': 0;'],
-    ['time in bed read as asleep', "? m('asleep duration') :", "? m('in bed duration') :"],
+    ['stage minutes not read', ": m(l.light) + m(l.deep) + m(l.rem);", ': 0;'],
+    ['time in bed read as asleep', "? m(l.asleep) :", "? m('in bed duration') :"],
     ['units kept in column names', "const whoopCol = c => c.replace(/\\([^)]*\\)|%/g, ' ')", 'const whoopCol = c => c'],
     ['a stranger\'s sleeps.csv read', 'else if (WH_SLEEP.test(e.name) && whoopSleepFile(f)) found.whoopSleep.push(f);', 'else if (WH_SLEEP.test(e.name)) found.whoopSleep.push(f);'],
     ['a sleep over 24 hours or backwards kept', "if (a === null || b === null || !(b > a) || b - a > 864e5) { raw.unreadable++; return; }\n      const m = k", "if (a === null || b === null) { raw.unreadable++; return; }\n      const m = k"],
@@ -4555,15 +4555,617 @@ function googleFitRawChecks(Mx, dir) {
   const brief39 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
   ok(/## Google Fit's sleep in activity segments \(step 39\)/.test(brief39) && /What has been seen\./.test(brief39) && /merge_activity_segments/.test(brief39) && /What has not been seen\./.test(brief39) &&
     /Rejected:/.test(brief39) && /Reopen when/.test(brief39) && /Google Fit's sleep in activity segments \(step 39\) keeps no state and forks none/.test(brief39) &&
-    /^39\. Google Fit's sleep in activity segments[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief39) && /^40\. /m.test(brief39) && !/^41\. /m.test(brief39),
+    /^39\. Google Fit's sleep in activity segments[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief39) && /^40\. /m.test(brief39),
     'BRIEF.md says what was seen and not, what was rejected, when to reopen, marks step 39 decided and names step 40');
   const page39 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status39 = (page39.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 39 decided: Google Fit's sleep in activity segments is not read\./.test(status39) && /activity 72/.test(status39) && /steps-method: hour-split unchanged/.test(status39) &&
-    !/Next: Google Fit's sleep in activity segments/.test(page39) && /Next: a Suunto wearer's sleep, reopened/.test(status39) && /下一步：重開 Suunto/.test(page39) && /第三十九步已定/.test(page39) && !/下一步：Google Fit 活動片段中之睡眠/.test(page39) &&
-    /<li data-en="Google Fit's sleep in activity segments[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page39) &&
+  ok(status39.indexOf('Step 39 decided: Google Fit\'s sleep in activity segments is not read.') > 0 && /activity 72/.test(status39) && /steps-method: hour-split unchanged/.test(status39) &&
+    !/Next: Google Fit's sleep in activity segments/.test(page39) && !/Next: a Suunto wearer's sleep, reopened/.test(status39) && !/下一步：重開 Suunto/.test(page39) && /第三十九步已定/.test(page39) && !/下一步：Google Fit 活動片段中之睡眠/.test(page39) &&
+    /<li data-en="Google Fit's sleep in activity segments[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Suunto reopened[^"]*"[^>]*>[^<]*<\/li>/.test(page39) &&
     status39.indexOf('Step 39 decided') < status39.indexOf('Step 38 decided'),
     'ROADMAP and STATUS mark step 39 decided (not read), in both languages, and name step 40: ' + status39.slice(0, 160));
   fs.rmSync(t39, { recursive: true, force: true });
+}
+// --- step 40: Suunto reopened (decided: still not read; no real file of its export's sleep has been seen) -------------
+// Suunto's export (Account settings, Export data) is reported as a zip of folders: workouts as FIT and GPX, the rest
+// JSON; no open reader, post or Suunto page shows a sleep file's name or keys. An export shaped as reported, with sleep
+// and wellness in the shapes Suunto's (non-public) cloud API returns (entryData.isNap, a 7-hour night; per-15-min steps)
+// and as NDJSON, gives no night and no step: no JSON, NDJSON or GPX is opened, each is counted not read, the workout
+// .fit is read by its type only, and nothing of it leaves the gate.
+{
+  const t40 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step40-')), sd = path.join(t40, 'suunto_SECRETUSER_export');
+  const nightApi = JSON.stringify([{ sleepId: 1, timestamp: '2026-11-03T07:05:00+08:00', entryData: { isNap: false, quality: 0.8, hrAvg: 0.9, duration: 25500, deepSleepDuration: 5400, bedtimeStart: '2026-11-02T23:10:00+08:00', bedtimeEnd: '2026-11-03T07:05:00+08:00' } }]);
+  const stepsApi = [0, 1, 2, 3].map(i => JSON.stringify({ timestamp: '2026-11-02T12:' + String(i * 15).padStart(2, '0') + ':00+08:00', entryData: { steps: 900, energy: 40, hr: 1.5 } })).join('\n');
+  const files = {
+    'sleep/sleep.json': nightApi, 'sleep/sleep_2026-11-03.json': nightApi, 'sleep/sleepstages.ndjson': nightApi,
+    'wellness/247samples.ndjson': stepsApi, 'wellness/steps.json': stepsApi, 'wellness/dailyactivity.json': stepsApi,
+    'workouts/entry_SECRET_1730505600.gpx': '<?xml version="1.0"?><gpx><trk><trkseg><trkpt lat="60.1" lon="24.9"/></trkseg></trk></gpx>',
+  };
+  for (const [rel, body] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(sd, rel)), { recursive: true }); fs.writeFileSync(path.join(sd, rel), body); }
+  fs.writeFileSync(path.join(sd, 'workouts', 'entry_SECRET_1730505600.fit'), fitBytes(4, [mon('2026-11-02T07:00:00+08:00', 1, 4000)], { tail: Buffer.from('SECRET-GPS route 60.1,24.9') }));
+  function suuntoReopenedChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    let raws;
+    fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+    try { raws = Mx.readHealth(sd, { tz: 'Asia/Hong_Kong' }); } catch (e) { return ['read: ' + e.message]; } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    const notFit = [...new Set(opened)].filter(b => /\.(nd)?json$|\.gpx$/i.test(b));
+    if (notFit.length) bad.push('a Suunto JSON, NDJSON or GPX file was opened: ' + notFit.join());
+    const r = raws[0] || {};
+    if (!(raws.length === 1 && r.format === 'garmin' && r.fitRead === 0 && r.fitOther === 1)) bad.push('one workout file by its type only, none decoded: ' + JSON.stringify(raws.map(x => ({ format: x.format, read: x.fitRead, other: x.fitOther }))));
+    if (!(Array.isArray(r.samples) && r.samples.length === 0)) bad.push('no night and no step from a Suunto export: ' + (r.samples || []).length);
+    if (r.filesNotRead !== 7) bad.push('the six JSON and NDJSON files and the GPX counted as not read: ' + r.filesNotRead);
+    let own;
+    try { own = Mx.ownRecords(raws, [ME], { now: '2026-11-10T00:00:00+08:00', tz: 'Asia/Hong_Kong' }).own; } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+    if (own.some(x => x.kind === 'night' || x.kind === 'steps')) bad.push('a night or a step day from a Suunto export: ' + JSON.stringify(own.map(x => [x.kind, x.date])));
+    const leak = (JSON.stringify(raws).split(JSON.stringify(sd).slice(1, -1)).join('<dir>') + JSON.stringify(own)).match(/.{0,80}SECRET.{0,20}/);
+    if (leak) bad.push('a route, the account or a workout id left the gate: ' + leak[0]);
+    return bad;
+  }
+  const bad40 = suuntoReopenedChecks(M);
+  ok(!bad40.length, 'suunto (step 40): an export shaped as reported (sleep and wellness JSON and NDJSON, workouts as FIT and GPX) gives no night and no step; no JSON, NDJSON or GPX is opened, each counted not read: ' + bad40.join('; '));
+  const muts = [
+    ['Polar\'s sleep name widened to any sleep*.json', 'PL_SLEEP = /^sleep_result[\\w-]*\\.json$/i', 'PL_SLEEP = /^sleep[\\w-]*\\.json$/i'],
+    ['Garmin\'s sleep name widened to any sleep*.json', 'GARMIN_SLEEP = /(^|_)sleepData\\.json$/i', 'GARMIN_SLEEP = /(^|_)sleep\\w*\\.json$/i'],
+    ['Fitbit\'s steps name widened to any steps*.json', 'FITBIT_STEPS = /^steps-\\d{4}-\\d\\d-\\d\\d\\.json$/i', 'FITBIT_STEPS = /^steps[\\w-]*\\.json$/i'],
+    ['JSON, NDJSON and GPX passed over uncounted', '      else found.other++;', '      else if (!/\\.(nd)?json$|\\.gpx$/i.test(e.name)) found.other++;'],
+  ];
+  const src40 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src40.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t40, from, to); } catch (e) { return false; } try { return !Mx || !suuntoReopenedChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'suunto seam (step 40): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/Looked for again \(step 40\): no open reader, post or Suunto page shows a file of that export's sleep/.test(M.GUIDE) &&
+    /its JSON, NDJSON and GPX files are never opened, only counted\.\nIf you have one, its nights are not read yet\./.test(M.GUIDE),
+    'the guide (step 40) says Suunto\'s export was looked for again, what is never opened, and that a Suunto wearer\'s nights are not read yet');
+  const brief40 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Suunto reopened \(step 40\)/.test(brief40) && /What was searched\./.test(brief40) && /What has been seen\./.test(brief40) && /What has not been seen\./.test(brief40) &&
+    /Rejected:/.test(brief40) && /Reopen when/.test(brief40) && /Suunto reopened \(step 40\) keeps no state and forks none/.test(brief40) &&
+    /^40\. Suunto reopened[^\n]*\*\*Decided and shipped 2026-12-10: still not read\*\*/m.test(brief40) && /^41\. /m.test(brief40),
+    'BRIEF.md says what was searched, seen and not, what was rejected, when to reopen, marks step 40 decided and names step 41');
+  const page40 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status40 = (page40.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/Step 40 decided: Suunto is still not read\./.test(status40) && /steps-method: hour-split unchanged/.test(status40) &&
+    /第四十步已定/.test(page40) && /Next: /.test(status40) && /下一步：/.test(page40) &&
+    /<li data-en="Suunto reopened[^"]*Decided: still not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Zepp checked against a real export[^"]*"[^>]*>[^<]*<\/li>/.test(page40) &&
+    status40.indexOf('Step 40 decided') < status40.indexOf('Step 39 decided'),
+    'ROADMAP and STATUS mark step 40 decided (still not read), in both languages, and name step 41: ' + status40.slice(0, 160));
+  fs.rmSync(t40, { recursive: true, force: true });
+}
+// --- step 41: a real Zepp export, looked for (decided: confirmed by a second reader; one row rule fixed) ---------------
+// No raw Zepp file is printed anywhere seen. What is seen: jimliddle/Zeitgeber (checked against real exports, it says)
+// needs date,time,steps / date,deepSleepTime,shallowSleepTime / date,steps,distance,runDistance,calories, reads the
+// minutes as local wall time and SLEEP's start and stop as UTC +0000, files with a BOM, and a quote inside a quoted cell
+// escaped with a backslash. Rows seen: Gadgetbridge's wiki (2017-07-04,13:18,11; a 2017 SLEEP row with +0000 times and
+// start = stop), zepp-health/rest-api #4 (a 2022 Zepp Life export: 00:02, 00:10, and clocks past 23:59). An export built
+// from exactly those: minutes 00:02 and 00:10 in Hong Kong fall in one quarter of 2022-06-24 16:00Z (252), 13:18 is
+// 05:18Z; 25:54, 26:02, 26:03 and 63:54 are unreadable, never a later day; the 2017 row with start = stop and 393
+// minutes asleep is unreadable; a night whose naps cell holds \" quotes is read (390), as is one with "" quotes (290).
+{
+  const t41 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step41-')), zd41 = path.join(t41, 'zepp_seen_1657462842085');
+  const put = (dirName, file, lines) => { fs.mkdirSync(path.join(zd41, dirName), { recursive: true }); fs.writeFileSync(path.join(zd41, dirName, file), lines.join('\r\n')); };
+  put('ACTIVITY_MINUTE', 'ACTIVITY_MINUTE_1657462842085.csv', ['﻿date,time,steps', '2017-07-04,13:18,11',
+    '2022-06-25,00:02,126', '2022-06-25,00:10,126', '2022-06-25,25:54,126', '2022-06-25,26:02,112', '2022-06-25,26:03,73', '2022-06-25,63:54,126', '']);
+  put('ACTIVITY', 'ACTIVITY_1657462842085.csv', ['﻿date,steps,distance,runDistance,calories', '2022-06-25,6000,4200,0,180', '']);
+  put('SLEEP', 'SLEEP_1499317099000.csv', ['﻿date,deepSleepTime,shallowSleepTime,wakeTime,start,stop',
+    '2017-07-05,45,348,0,2017-07-05 08:23:00+0000,2017-07-05 08:23:00+0000', '2017-07-06,45,348,0,2017-07-05 15:00:00+0000,2017-07-05 22:00:00+0000', '']);
+  put('SLEEP', 'SLEEP_1657462842085.csv', ['﻿date,deepSleepTime,shallowSleepTime,wakeTime,start,stop,REMTime,naps',
+    '2022-06-25,100,250,10,2022-06-24 15:30:00+0000,2022-06-24 22:00:00+0000,40,"[{\\"start\\":1656090000,\\"end\\":1656091800}]"',
+    '2022-06-27,60,200,0,2022-06-26 15:00:00+0000,2022-06-26 21:00:00+0000,30,"[{""start"":1656262800}]"', '']);
+  function zeppSeenChecks(Mx) {
+    const bad = [];
+    let raws;
+    try { raws = Mx.readHealth(zd41, { tz: 'Asia/Hong_Kong' }); } catch (e) { return ['read: ' + e.message]; }
+    const r = raws[0] || { samples: [] };
+    if (!(raws.length === 1 && r.format === 'zepp')) bad.push('one Zepp export: ' + JSON.stringify(raws.map(x => x.format)));
+    const mins = r.samples.filter(x => x.k === 'steps' && !x.day).map(x => [new Date(x.a).toISOString(), x.v]).sort();
+    if (JSON.stringify(mins) !== JSON.stringify([['2017-07-04T05:18:00.000Z', 11], ['2022-06-24T16:02:00.000Z', 252]])) bad.push('the seen minutes as wall time in --tz (00:02 HK is 16:02Z the day before), a clock past 23:59 never a later day: ' + JSON.stringify(mins));
+    const days = r.samples.filter(x => x.day).map(x => x.v);
+    if (JSON.stringify(days) !== '[6000]') bad.push('the seen day total: ' + JSON.stringify(days));
+    const nights = r.samples.filter(x => x.k === 'sleep').map(x => [new Date(x.a).toISOString(), x.v]).sort();
+    if (JSON.stringify(nights) !== JSON.stringify([['2017-07-05T15:00:00.000Z', 393], ['2022-06-24T15:30:00.000Z', 390], ['2022-06-26T15:00:00.000Z', 290]])) bad.push('the seen nights as instants, a naps cell with \\" or "" quotes no longer losing its night: ' + JSON.stringify(nights));
+    if (r.unreadable !== 5) bad.push('four clocks past 23:59 and the 2017 night with start = stop counted unreadable: ' + r.unreadable);
+    const line = 'a,"x\\"y",b';
+    if (!(JSON.stringify(Mx.csvCells(line, ',', true)) === '["a","x\\"y","b"]' && Mx.csvCells(line, ',')[1] !== 'x"y')) bad.push('only Zepp\'s rows read \\" as a quote: ' + JSON.stringify([Mx.csvCells(line, ',', true), Mx.csvCells(line, ',')]));
+    return bad;
+  }
+  const bad41 = zeppSeenChecks(M);
+  ok(!bad41.length, 'zepp (step 41): an export built from the seen headers and rows reads the minutes as wall time in --tz, nights as instants, a backslash-quoted naps cell, and counts clocks past 23:59 unreadable: ' + bad41.join('; '));
+  const muts = [
+    ['a minute column renamed', "plainCsvRows(f, ['date', 'time', 'steps'], 'Zepp'", "plainCsvRows(f, ['date', 'time', 'step'], 'Zepp'"],
+    ['a sleep column renamed', "['start', 'stop', 'deepsleeptime', 'shallowsleeptime']", "['start', 'stop', 'deepsleeptime', 'lightsleeptime']"],
+    ['a day column renamed', "plainCsvRows(f, ['date', 'steps'], 'Zepp'", "plainCsvRows(f, ['date', 'step'], 'Zepp'"],
+    ['the minute clock read as UTC', 'const ms = wallToUtc({ y: +d[1], mo: +d[2], d: +d[3], h: +c[1], mi: +c[2], s: 0 }, tz)', 'const ms = Date.UTC(+d[1], +d[2] - 1, +d[3], +c[1], +c[2])'],
+    ['a zoned start read as wall time', 'if (!m[7]) return wallToUtc(', 'if (true) return wallToUtc('],
+    ['a backslash quote never a quote', '{ if (bs && line[i] ===', '{ if (false && line[i] ==='],
+    ['Zepp\'s SLEEP split without it', "raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: n, file: cite });\n    }, true);", "raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: n, file: cite });\n    });"],
+    ['every CSV split with it', 'function csvCells(line, d, bs) {', 'function csvCells(line, d, bs = true) {'],
+    ['a clock past 23:59 rolled into a later day', '!isFinite(v) || +c[1] > 23)', '!isFinite(v))'],
+  ];
+  const src41 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src41.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t41, from, to); } catch (e) { return false; } try { return !Mx || !zeppSeenChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'zepp seam (step 41): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/Checked again \(step 41\): a second reader of real exports reads the\nsame columns and the same clocks; a quote escaped with a backslash inside a cell is read as a quote, and a\nminute past 23:59 \(63:54 has been seen\) is counted unreadable, never moved to a later day\./.test(M.GUIDE),
+    'the guide (step 41) says Zepp was checked again, the backslash quote rule and a clock past 23:59');
+  const brief41 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## A real Zepp export, looked for \(step 41\)/.test(brief41) && /What was searched\./.test(brief41) && /What has been seen\./.test(brief41) && /What has not been seen\./.test(brief41) &&
+    /Where they disagree\./.test(brief41) && /jimliddle\/Zeitgeber/.test(brief41) && /zepp-health\/rest-api #4/.test(brief41) && /Reopen when/.test(brief41) &&
+    /A real Zepp export, looked for \(step 41\) keeps no state and forks none/.test(brief41) && /Step 41 checked again/.test(brief41) &&
+    /^41\. Zepp checked against a real export[^\n]*\*\*Decided and shipped 2026-12-10: confirmed by a second reader, one row rule fixed\*\*/m.test(brief41) && /^42\. Zepp's sleep minutes/m.test(brief41),
+    'BRIEF.md says what was searched, seen and not, where readers disagree, what changed, when to reopen, marks step 41 decided and names step 42');
+  const page41 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status41 = (page41.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/Step 41 decided: Zepp checked again\./.test(status41) && /steps-method: hour-split unchanged/.test(status41) &&
+    /第四十一步已定/.test(page41) && /Next: /.test(status41) && /下一步：/.test(page41) && !/Next: a real Zepp export/.test(page41) &&
+    /<li data-en="Zepp checked against a real export[^"]*Decided: confirmed by a second reader[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Zepp's sleep minutes[^"]*"[^>]*>[^<]*<\/li>/.test(page41) &&
+    status41.indexOf('Step 41 decided') < status41.indexOf('Step 40 decided'),
+    'ROADMAP and STATUS mark step 41 decided, in both languages, and name step 42: ' + status41.slice(0, 160));
+  fs.rmSync(t41, { recursive: true, force: true });
+}
+// --- step 42: Zepp's sleep minutes (decided: not read) ------------------------------------------------------------------
+// No SLEEP_MINUTE row is printed anywhere seen; one reader (jimliddle/Zeitgeber) needs date,time,stage, takes stages
+// LIGHT, DEEP, REM, WAKE, takes every night from SLEEP and says SLEEP_MINUTE's date can be a day ahead. An export built
+// from those: SLEEP holds two nights; SLEEP_MINUTE holds the first night dated a day ahead (Zeitgeber's shift) and a
+// 4-hour run no SLEEP row holds. The nights are SLEEP's two, never three and never a shifted copy; SLEEP_MINUTE is never
+// opened, counted among the files not read; named alone, it stops the run and says why, opening nothing.
+{
+  const t42 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step42-')), zd42 = path.join(t42, 'zepp_export');
+  const put = (dirName, file, lines) => { fs.mkdirSync(path.join(zd42, dirName), { recursive: true }); fs.writeFileSync(path.join(zd42, dirName, file), lines.join('\r\n')); };
+  put('SLEEP', 'SLEEP_1657462842085.csv', ['﻿date,deepSleepTime,shallowSleepTime,wakeTime,start,stop,REMTime,naps',
+    '2026-11-02,90,300,10,2026-11-01 15:00:00+0000,2026-11-01 22:30:00+0000,60,', '2026-11-03,80,280,5,2026-11-02 15:10:00+0000,2026-11-02 22:00:00+0000,50,', '']);
+  const sm = ['﻿date,time,stage'];
+  for (let m = 0; m < 450; m++) { const t = 23 * 60 + m; sm.push((t < 1440 ? '2026-11-02' : '2026-11-03') + ',' + String(Math.floor(t / 60) % 24).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0') + ',' + ['LIGHT', 'DEEP', 'REM', 'WAKE'][m % 4]); } // night 1, a day ahead
+  for (let m = 0; m < 240; m++) sm.push('2026-11-05,' + String(1 + Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + ',' + (m % 3 ? 'LIGHT' : 'DEEP')); // a run no SLEEP row holds
+  put('SLEEP_MINUTE', 'SLEEP_MINUTE_1657462842085.csv', sm.concat(['']));
+  put('ACTIVITY_MINUTE', 'ACTIVITY_MINUTE_1657462842085.csv', ['﻿date,time,steps', '2026-11-02,10:00,50', '']);
+  const lone = path.join(zd42, 'SLEEP_MINUTE', 'SLEEP_MINUTE_1657462842085.csv');
+  function zeppSleepMinuteChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    let raws, loneErr = '';
+    fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+    try {
+      try { raws = Mx.readHealth(zd42, { tz: 'Asia/Hong_Kong' }); } catch (e) { return ['read: ' + e.message]; }
+      try { Mx.readHealth(lone, { tz: 'Asia/Hong_Kong' }); } catch (e) { loneErr = e.message; }
+    } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    if (opened.some(b => /^sleep_minute/i.test(b))) bad.push('SLEEP_MINUTE was opened: ' + opened.filter(b => /^sleep_minute/i.test(b)).length + ' time(s)');
+    const r = raws[0] || { samples: [] };
+    if (!(raws.length === 1 && r.format === 'zepp')) bad.push('one Zepp export: ' + JSON.stringify(raws.map(x => x.format)));
+    const nights = r.samples.filter(x => x.k === 'sleep').map(x => [new Date(x.a).toISOString(), x.v]).sort();
+    if (JSON.stringify(nights) !== JSON.stringify([['2026-11-01T15:00:00.000Z', 450], ['2026-11-02T15:10:00.000Z', 410]])) bad.push('the nights are SLEEP\'s two, none from the minutes, none twice: ' + JSON.stringify(nights));
+    if (r.filesNotRead !== 1) bad.push('SLEEP_MINUTE counted among the files never opened: ' + r.filesNotRead);
+    if (!/SLEEP_MINUTE_1657462842085\.csv is Zepp's sleep minutes \(SLEEP_MINUTE\), which are not read: they hold no night that Zepp's SLEEP file lacks and their date can be a day off\. Pass the unzipped Zepp export folder/.test(loneErr)) bad.push('a lone SLEEP_MINUTE stops the run and says why: ' + loneErr);
+    return bad;
+  }
+  const bad42 = zeppSleepMinuteChecks(M);
+  ok(!bad42.length, 'zepp (step 42): sleep minutes built from the seen columns and stages (a night a day ahead, a run SLEEP lacks) give no night, are never opened, are counted, and a lone file stops the run: ' + bad42.join('; '));
+  const muts = [
+    ['SLEEP_MINUTE taken for Zepp\'s SLEEP', 'const ZP_SLEEP = /^sleep(_\\d+)?\\.csv$/i', 'const ZP_SLEEP = /^sleep(_minute)?(_\\d+)?\\.csv$/i'],
+    ['SLEEP_MINUTE fed to the minute reader', 'ZP_MINUTE = /^activity_minute(_\\d+)?\\.csv$/i', 'ZP_MINUTE = /^(activity|sleep)_minute(_\\d+)?\\.csv$/i'],
+    ['SLEEP_MINUTE passed over uncounted', 'else if (ZP_SLEEP_MIN.test(e.name)) found.other++;', 'else if (ZP_SLEEP_MIN.test(e.name)) found.other += 0;'],
+    ['a lone SLEEP_MINUTE read as an Apple export', '    else if (ZP_SLEEP_MIN.test(b)) throw new Error(', '    else if (false) throw new Error('],
+  ];
+  const src42 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src42.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t42, from, to); } catch (e) { return false; } try { return !Mx || !zeppSleepMinuteChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'zepp seam (step 42): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/Sleep minutes\n\(SLEEP_MINUTE, step 42\) are never opened: they hold no night SLEEP lacks, and their date can be a day off\./.test(M.GUIDE),
+    'the guide (step 42) says Zepp\'s sleep minutes are never opened, and why');
+  const brief42 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Zepp's sleep minutes \(step 42\)/.test(brief42) && /What was searched\./.test(brief42) && /What has been seen\./.test(brief42) && /What has not been seen\./.test(brief42) &&
+    /Does it hold a night `SLEEP` lacks\./.test(brief42) && /Does it place a night better\./.test(brief42) && /Rejected:/.test(brief42) && /Reopen when/.test(brief42) &&
+    /Zepp's sleep minutes \(step 42\) keeps no state and forks none/.test(brief42) &&
+    /^42\. Zepp's sleep minutes[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief42) && /^43\. /m.test(brief42),
+    'BRIEF.md says what was searched, seen and not, whether it adds or places a night, what was rejected, when to reopen, marks step 42 decided and names step 43');
+  const page42 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status42 = (page42.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/Step 42 decided: Zepp's sleep minutes are not read\./.test(status42) && /steps-method: hour-split unchanged/.test(status42) &&
+    /第四十二步已定/.test(page42) && /Next: /.test(status42) && !/Next: sleep minutes from Zepp/.test(page42) && !/下一步：讀 Zepp 之睡眠分鐘/.test(page42) &&
+    /<li data-en="Zepp's sleep minutes[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Fitbit after the move to Google accounts[^"]*"[^>]*>[^<]*<\/li>/.test(page42) &&
+    status42.indexOf('Step 42 decided') < status42.indexOf('Step 41 decided'),
+    'ROADMAP and STATUS mark step 42 decided (not read), in both languages, and name step 43: ' + status42.slice(0, 160));
+  fs.rmSync(t42, { recursive: true, force: true });
+}
+// --- step 43: Fitbit after the move to Google accounts (changed: the new CSVs read) ---------------------------------------
+// A migrated account's Takeout of 2026-11-11 holds no Global Export Data/ (jflynn99/joeflynnpm.com issue 80); its sleep is
+// Health Fitness Data_GoogleData/UserSleeps_*.csv and its steps Physical Activity_GoogleData/steps_*.csv (or Steps/ below),
+// columns as two independent readers read them (armixlabs/FitbitToGarminConverter: '2025-12-03 21:12:30+0000';
+// digital-wellbeing/universal-data-donor: steps timestamp in 'Z', a `data source` column). Built from those: an older
+// Takeout (sleep-*.json, steps-*.json) and a migrated one beside it hold the same night and the same walk: one night, the
+// hour at the higher lane, never summed. A night written at +0900 is that instant; a time with no zone is unreadable; a
+// nap is no night; minutes_asleep, never the time in bed; a steps_*.csv outside Physical Activity_GoogleData is not read.
+{
+  const t43 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step43-')), ex = path.join(t43, 'ex');
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(ex, rel)), { recursive: true }); fs.writeFileSync(path.join(ex, rel), text); };
+  put('Takeout-2025/Fitbit/Global Export Data/sleep-2026-11-01.json', JSON.stringify([{ logId: 1, startTime: '2026-11-02T23:10:00.000', endTime: '2026-11-03T06:40:00.000', minutesAsleep: 410, levels: {} }]));
+  put('Takeout-2025/Fitbit/Global Export Data/steps-2026-11-01.json', JSON.stringify([{ dateTime: '11/03/26 01:00:00', value: '500' }]));
+  const gh = 'Takeout-2026/Google Health/';
+  put(gh + 'Health Fitness Data_GoogleData/UserSleeps_2026-11-11.csv', ['sleep_id,sleep_type,sleep_start,sleep_end,start_utc_offset,end_utc_offset,minutes_asleep,minutes_awake,minutes_in_sleep_period,data_source',
+    '1,stages,2026-11-02 15:10:00+0000,2026-11-02 22:40:00+0000,+08:00,+08:00,410,40,450,Pixel Watch', // the older Takeout's night again
+    '2,stages,2026-11-04 00:00:00+0900,2026-11-04 07:30:00+0900,+08:00,+08:00,400,50,450,Pixel Watch', // written at +0900: 15:00Z
+    '3,stages,2026-11-05 15:00:00,2026-11-05 22:00:00,+08:00,+08:00,380,40,420,Pixel Watch',             // no zone: unreadable
+    '4,classic,2026-11-06 06:00:00+0000,2026-11-06 07:00:00+0000,+08:00,+08:00,55,5,60,Pixel Watch', ''].join('\n')); // a nap
+  put(gh + 'Health Fitness Data_GoogleData/UserSleepStages_2026-11-11.csv', 'sleep_id,sleep_stage_type,sleep_stage_start,sleep_stage_end\n1,DEEP,2026-11-02 15:30:00+0000,2026-11-02 16:30:00+0000\n');
+  put(gh + 'Health Fitness Data_GoogleData/UserExercises_2026-11-11.csv', 'exercise_start,exercise_end,utc_offset,activity_name\n');
+  put(gh + 'Health Fitness Data_GoogleData/UserSleeps_readme.txt', 'columns\n');
+  put(gh + 'Physical Activity_GoogleData/Steps/steps_2026-11-01.csv', ['timestamp,steps,data source', '2026-11-03T01:00:00Z,500,Pixel Watch', '2026-11-03T01:00:00Z,450,Pixel 9',
+    '2026-11-03T01:01:00Z,300,Pixel Watch', '2026-11-03 02:00:00,700,Pixel Watch', ''].join('\n')); // the last: no zone, unreadable
+  put(gh + 'Physical Activity_GoogleData/steps_all.csv', 'timestamp,steps,data source\n2026-11-03T01:00:00Z,500,Pixel Watch\n'); // the same minute again: a copy, never added
+  put(gh + 'Other/steps_2026-11-01.csv', 'timestamp,steps\n2026-11-03T03:00:00Z,9999\n'); // not Fitbit's folder: never opened
+  const noMins = path.join(t43, 'nomins', 'Health Fitness Data_GoogleData'); fs.mkdirSync(noMins, { recursive: true });
+  fs.writeFileSync(path.join(noMins, 'UserSleeps_2026-11-11.csv'), 'sleep_id,sleep_start,sleep_end,minutes_in_sleep_period\n1,2026-11-02 15:10:00+0000,2026-11-02 22:40:00+0000,450\n');
+  const TZ43 = 'Asia/Hong_Kong', NOW43 = Date.parse('2026-12-10T00:00:00Z');
+  function fitbitGoogleChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    let raws, noMinsErr = '';
+    fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(String(f)); return realRFS.apply(fs, arguments); };
+    try {
+      try { raws = Mx.readHealth(ex, { tz: TZ43 }); } catch (e) { return ['read: ' + e.message]; }
+      try { Mx.readHealth(path.join(t43, 'nomins'), { tz: TZ43 }); } catch (e) { noMinsErr = e.message; }
+    } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    const never = opened.filter(f => /UserSleepStages|UserExercises|readme|[\/\\]Other[\/\\]/.test(f));
+    if (never.length) bad.push('opened what is never read: ' + never.map(f => path.basename(f)).join(', '));
+    if (!(raws.length === 1 && raws[0].format === 'fitbit')) return bad.concat('one Fitbit export: ' + JSON.stringify(raws.map(x => x.format)));
+    const r = raws[0], drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    const out = Mx.ownHealth(raws, ['me@example.com'], drop, NOW43, TZ43);
+    const nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+    const want = [['2026-11-02T15:10:00.000Z', '2026-11-02T22:40:00.000Z', 410], ['2026-11-03T23:00:00+08:00', '2026-11-04T06:30:00+08:00', 400]];
+    if (JSON.stringify(nights) !== JSON.stringify(want)) bad.push('nights (one per night, at the instant and the wearer\'s offset, minutes asleep): ' + JSON.stringify(nights));
+    const steps = out.filter(x => x.kind === 'steps').map(x => [x.date.slice(0, 10), x.steps, x.hours && x.hours[9]]);
+    if (JSON.stringify(steps) !== JSON.stringify([['2026-11-03', 800, 800]])) bad.push('steps: the hour takes the higher lane, never the sum, nothing from another folder: ' + JSON.stringify(steps));
+    if (drop.unreadable !== 2) bad.push('a time with no zone is unreadable, counted (2): ' + drop.unreadable);
+    if (drop.naps !== 1) bad.push('the nap is no night (1): ' + drop.naps);
+    if (r.filesNotRead !== 4) bad.push('stages, exercises, readme and another folder\'s steps counted never opened (4): ' + r.filesNotRead);
+    if (!/UserSleeps_2026-11-11\.csv is not a Fitbit \(Google Takeout\) UserSleeps export file this mirror can read \(no minutes_asleep column\)/.test(noMinsErr)) bad.push('a UserSleeps without minutes_asleep stops the run and names it: ' + noMinsErr);
+    return bad;
+  }
+  const bad43 = fitbitGoogleChecks(M);
+  ok(!bad43.length, 'fitbit (step 43): a migrated account\'s UserSleeps and steps CSVs are read through the one gate, a night and an hour in both layouts once, zones never guessed: ' + bad43.join('; '));
+  const muts = [
+    ['time in bed read as asleep', "v = x.minutes_asleep === '' ? NaN : Number(x.minutes_asleep);", "v = Number(x.minutes_in_sleep_period);"],
+    ['a time\'s own zone ignored (read as UTC)', "const z = m[4] === 'Z' ? 'Z' : m[4].length === 5 ? m[4].slice(0, 3) + ':' + m[4].slice(3) : m[4], ms = Date.parse(m[1] + 'T' + m[2] + (m[3] || '') + z);\n  return isNaN(ms) ? null : ms;\n}\nconst fitbitStepsCsv", "const z = 'Z', ms = Date.parse(m[1] + 'T' + m[2] + (m[3] || '') + z);\n  return isNaN(ms) ? null : ms;\n}\nconst fitbitStepsCsv"],
+    ['a time with no zone guessed as UTC', "(\\.\\d+)?\\s*(Z|[+-]\\d\\d:?\\d\\d)$/;", "(\\.\\d+)?\\s*(Z|[+-]\\d\\d:?\\d\\d)?$/;"],
+    ['the wearer\'s offset dropped', 'off = so.off, offEnd = eo.off || off;', 'off = null, offEnd = null;'],
+    ['every CSV lane is steps-*.json\'s (a walk twice summed)', "if (!laneOf.has(k)) { laneOf.set(k, raw.sources.length); raw.sources.push('Fitbit account'); }\n    return laneOf.get(k);", "return 0;"],
+    ['a source\'s duplicate timestamp kept in its lane', "const k = ds + '#' + n;", "const k = ds + '#0';"],
+    ['steps_*.csv read in any folder', "FB_STEPS_CSV.test(path.basename(f)) && FB_ACTIVITY_DIR.test(path.dirname(f))", "FB_STEPS_CSV.test(path.basename(f))"],
+    ['UserSleeps not found', "else if (FB_SLEEP_CSV.test(e.name)) found.fitbitSleepCsv.push(f);", "else if (false) found.fitbitSleepCsv.push(f);"],
+    ['a night in both layouts counted twice', 'if (cur && x.a - cur.b <= NIGHT_GAP) {', 'if (cur && x.a - cur.b <= NIGHT_GAP && x.file === cur.file) {'],
+  ];
+  const src43 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src43.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t43, from, to); } catch (e) { return false; } try { return !Mx || !fitbitGoogleChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'fitbit seam (step 43): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/A Fitbit account moved to\na Google account \(step 43\) writes no sleep-\*\.json or steps-\*\.json/.test(M.GUIDE) && /UserSleeps_\*\.csv or Physical Activity_GoogleData\/steps_\*\.csv/.test(src43),
+    'the guide and the no-export message (step 43) name the migrated account\'s files');
+  const brief43 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Fitbit after the move to Google accounts \(step 43\)/.test(brief43) && /What was searched\./.test(brief43) && /What has been seen\./.test(brief43) && /What has not been seen\./.test(brief43) &&
+    /Reopen when/.test(brief43) && /Fitbit after the move to Google accounts \(step 43\) keeps no state/.test(brief43) &&
+    /^43\. Fitbit after the move to Google accounts[^\n]*\*\*Decided and shipped 2026-12-10: changed, read\*\*/m.test(brief43) && /^44\. /m.test(brief43),
+    'BRIEF.md says what was searched, seen and not, what is read, when to reopen, marks step 43 shipped and names step 44');
+  const page43 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status43 = (page43.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/Step 43 shipped: Fitbit after the move to Google accounts\./.test(status43) && /steps-method: hour-split unchanged/.test(status43) &&
+    /第四十三步已成/.test(page43) && /Next: /.test(status43) && !/Next: Fitbit after the move/.test(page43) && !/下一步：Fitbit 遷往/.test(page43) &&
+    /<li data-en="Fitbit after the move to Google accounts[^"]*Shipped: changed, read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Fitbit's new Takeout checked against a real export[^"]*"[^>]*>[^<]*<\/li>/.test(page43) &&
+    status43.indexOf('Step 43 shipped') < status43.indexOf('Step 42 decided'),
+    'ROADMAP and STATUS mark step 43 shipped, in both languages, and name step 44: ' + status43.slice(0, 160));
+  fs.rmSync(t43, { recursive: true, force: true });
+}
+// --- step 44: Fitbit's new Takeout, looked for in a real export (none printed; the reader unchanged) -----------------------
+// No row of a real UserSleeps_*.csv or steps_*.csv is printed anywhere seen (2026-12-10). The fullest printed rows are
+// digital-wellbeing/universal-data-donor's test fixture (src/parsers/fitbitParser.test.js, synthetic, it says): its
+// UserSleeps header in its own column order, times as 'Z' instants, offsets '+01:00', and Steps/steps_2026-01-01.csv with
+// '.000Z' timestamps, one row per data source at the same minute. Built from those rows verbatim: the reader takes the
+// columns by name in any order, the instants with their milliseconds, the night at its own offset (+01:00, not --tz),
+// and the minute three sources counted at the highest, never the sum.
+{
+  const t44 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step44-')), ex44 = path.join(t44, 'ex');
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(ex44, rel)), { recursive: true }); fs.writeFileSync(path.join(ex44, rel), text); };
+  const gh = 'Takeout/Google Health/';
+  put(gh + 'Health Fitness Data_GoogleData/UserSleeps_2026-01-01.csv', ['sleep_id,sleep_type,minutes_in_sleep_period,minutes_asleep,minutes_awake,start_utc_offset,sleep_start,end_utc_offset,sleep_end,data_source',
+    '700,STAGES,480,400,40,+01:00,2026-01-09T22:00:00Z,+01:00,2026-01-10T06:00:00Z,DEVICE',
+    '701,STAGES,450,450,0,+01:00,2026-01-11T22:30:00Z,+01:00,2026-01-12T06:00:00Z,DEVICE', ''].join('\n'));
+  put(gh + 'Physical Activity_GoogleData/Steps/steps_2026-01-01.csv', ['timestamp,steps,data source',
+    '2026-01-15T09:00:00.000Z,4000,Google Health App', '2026-01-15T09:00:00.000Z,4100,Fit Health Connect', '2026-01-15T09:00:00.000Z,3000,Google Pixel Watch 3', ''].join('\n'));
+  const TZ44 = 'Asia/Hong_Kong', NOW44 = Date.parse('2026-12-10T00:00:00Z');
+  function fitbitFixtureChecks(Mx) {
+    const bad = [];
+    let raws;
+    try { raws = Mx.readHealth(ex44, { tz: TZ44 }); } catch (e) { return ['read: ' + e.message]; }
+    const drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    const out = Mx.ownHealth(raws, ['me@example.com'], drop, NOW44, TZ44);
+    const nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+    const want = [['2026-01-09T23:00:00+01:00', '2026-01-10T07:00:00+01:00', 400], ['2026-01-11T23:30:00+01:00', '2026-01-12T07:00:00+01:00', 450]];
+    if (JSON.stringify(nights) !== JSON.stringify(want)) bad.push('nights (by column name, at their own +01:00, minutes asleep): ' + JSON.stringify(nights));
+    const steps = out.filter(x => x.kind === 'steps').map(x => [x.date.slice(0, 10), x.steps]);
+    if (JSON.stringify(steps) !== JSON.stringify([['2026-01-15', 4100]])) bad.push('steps (.000Z read; three sources at one minute: the highest, never the sum): ' + JSON.stringify(steps));
+    if (drop.unreadable) bad.push('nothing unreadable in the fixture rows: ' + drop.unreadable);
+    return bad;
+  }
+  const bad44 = fitbitFixtureChecks(M);
+  ok(!bad44.length, 'fitbit (step 44): the fullest printed rows of the new layout (a reader\'s fixture) are read as step 43 says: ' + bad44.join('; '));
+  const muts44 = [
+    ['milliseconds in a time refused', "(\\d\\d:\\d\\d:\\d\\d)(\\.\\d+)?\\s*(Z|[+-]\\d\\d:?\\d\\d)$/;", "(\\d\\d:\\d\\d:\\d\\d)()\\s*(Z|[+-]\\d\\d:?\\d\\d)$/;"],
+    ['the wearer\'s offset dropped', 'off = so.off, offEnd = eo.off || off;', 'off = null, offEnd = null;'],
+    ['every CSV lane is one (sources summed)', "if (!laneOf.has(k)) { laneOf.set(k, raw.sources.length); raw.sources.push('Fitbit account'); }\n    return laneOf.get(k);", "return 0;"],
+  ];
+  const src44 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing44 = muts44.filter(([, from]) => !src44.includes(from)).map(m => m[0]);
+  const survived44 = muts44.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t44, from, to); } catch (e) { return false; } try { return !Mx || !fitbitFixtureChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived44.length && !missing44.length, 'fitbit seam (step 44): every mutant is caught (none survives): ' + survived44.join(', ') + (missing44.length ? ' | not found in mirror.js: ' + missing44.join(', ') : ''));
+  const brief44 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Fitbit's new Takeout, looked for in a real export \(step 44\)/.test(brief44) && /What was searched\./.test(brief44) && /What has been seen\./.test(brief44) &&
+    /What has not been seen\./.test(brief44) && /Does it match step 43\?/.test(brief44) && /Rejected:/.test(brief44) && /Reopen when/.test(brief44) &&
+    /Fitbit's new Takeout, looked for in a real export \(step 44\) keeps no state and forks none/.test(brief44) &&
+    /^44\. Fitbit's new Takeout[^\n]*\*\*Decided 2026-12-10: not seen; the reader unchanged\*\*/m.test(brief44) && /^45\. Offsets read only in the forms seen/m.test(brief44),
+    'BRIEF.md says what was searched, seen and not, whether it matches step 43, what was rejected, when to reopen, marks step 44 decided and names step 45');
+  const page44 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status44 = (page44.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 44 decided: Fitbit's new Takeout looked for in a real export; not seen, the reader unchanged\./.test(status44) &&
+    /steps-method: hour-split unchanged/.test(status44) && /第四十四步已定/.test(page44) && /^45\. /m.test(fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8')) &&
+    !/Next: Fitbit's new Takeout/.test(page44) && !/下一步：以真實匯出核 Fitbit/.test(page44) &&
+    /<li data-en="Fitbit's new Takeout checked against a real export[^"]*Decided: not seen, the reader unchanged[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Offsets read only in the forms seen[^"]*"[^>]*>[^<]*<\/li>/.test(page44) &&
+    status44.indexOf('Step 44 decided') < status44.indexOf('Step 43 shipped'),
+    'ROADMAP and STATUS mark step 44 decided (not seen), in both languages, and name step 45: ' + status44.slice(0, 160));
+  fs.rmSync(t44, { recursive: true, force: true });
+}
+// Step 45: offsets read only in the forms seen. The wearer's offset beside a UTC instant (Fitbit's new start_utc_offset /
+// end_utc_offset, Whoop's cycle timezone) is read only as ±hh:mm, ±hhmm, UTC±… or UTC/Z, each seen in an export or a
+// reader. Before, a bare "-300" read as -03:00 and placed a night three hours off without a word. Any other form is not
+// an offset: the night is placed by --tz, counted, and the run says so on stderr.
+{
+  const t45 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step45-')), fb45 = path.join(t45, 'fb'), wh45 = path.join(t45, 'wh');
+  const put = (root, rel, text) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
+  put(fb45, 'Takeout/Google Health/Health Fitness Data_GoogleData/UserSleeps_2026-11-01.csv', ['sleep_id,sleep_type,start_utc_offset,sleep_start,end_utc_offset,sleep_end,minutes_asleep',
+    '1,STAGES,+08:00,2026-11-01T15:00:00Z,+08:00,2026-11-01T23:00:00Z,420',          // ±hh:mm (universal-data-donor's fixture)
+    '2,STAGES,-0500,2026-11-03T04:00:00Z,-0500,2026-11-03T12:00:00Z,420',            // ±hhmm (armixlabs; Samsung)
+    '3,STAGES,UTC+0900,2026-11-04T14:00:00Z,UTC+0900,2026-11-04T22:00:00Z,420',      // UTC±hhmm (Samsung; universal-data-donor)
+    '4,STAGES,-300,2026-11-06T15:00:00Z,-300,2026-11-06T23:00:00Z,420',              // minutes? not seen: --tz, counted
+    '5,STAGES,,2026-11-08T15:00:00Z,,2026-11-08T23:00:00Z,420',                      // none: --tz, not counted
+    '6,STAGES,+530,2026-11-10T15:00:00Z,+05:30,2026-11-10T23:00:00Z,420',            // a start not seen: counted once
+    '7,STAGES,Z,2026-11-12T15:00:00Z,Z,2026-11-12T23:00:00Z,420', ''].join('\n'));    // Z: zero
+  put(wh45, 'sleeps.csv', [WH_HEAD.join(','),
+    whoopRow('2026-11-01 07:30:00', '-300', '2026-11-01 23:00:00', '2026-11-02 07:00:00', 440, 250, 100, 90, 'false'),
+    whoopRow('2026-11-03 07:30:00', 'UTC+08:00', '2026-11-03 23:00:00', '2026-11-04 07:00:00', 440, 250, 100, 90, 'false'), ''].join('\n'));
+  const TZ45 = 'Asia/Hong_Kong', NOW45 = Date.parse('2026-12-10T00:00:00Z');
+  const drop0 = () => ({ exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 });
+  function offsetChecks(Mx, file) {
+    const bad = [];
+    const seen = [['+08:00', '+08:00'], ['-05:00', '-05:00'], ['+0530', '+05:30'], ['UTC+0900', '+09:00'], ['UTC-04:00', '-04:00'], ['UTC', '+00:00'], ['Z', '+00:00']];
+    const unseen = ['-300', '+530', '+8', '+08', '+5:3', 'UTC-3:30', 'GMT+8', 'GMT', 'UTC +08:00', '-030', '+08:0', 'America/New_York', 'UTC+15:00', '+08:60'];
+    seen.forEach(([v, w]) => { if (Mx.whoopOffset(v) !== w) bad.push(v + ' read as ' + Mx.whoopOffset(v) + ', not ' + w); });
+    unseen.forEach(v => { if (Mx.whoopOffset(v) !== null) bad.push(v + ' read as ' + Mx.whoopOffset(v)); if (!Mx.wearerOffset || !Mx.wearerOffset(v).unseen) bad.push(v + ' not said unseen'); });
+    if (Mx.wearerOffset && (Mx.wearerOffset('').unseen || Mx.wearerOffset(undefined).unseen)) bad.push('an empty cell said unseen');
+    let raws;
+    try { raws = Mx.readHealth(fb45, { tz: TZ45 }); } catch (e) { return bad.concat('read fitbit: ' + e.message); }
+    const drop = drop0(), out = Mx.ownHealth(raws, ['me@example.com'], drop, NOW45, TZ45);
+    const nights = out.filter(x => x.kind === 'night').map(x => x.date + ' ' + x.end);
+    const want = ['2026-11-01T23:00:00+08:00 2026-11-02T07:00:00+08:00', '2026-11-02T23:00:00-05:00 2026-11-03T07:00:00-05:00', '2026-11-04T23:00:00+09:00 2026-11-05T07:00:00+09:00',
+      '2026-11-06T15:00:00.000Z 2026-11-06T23:00:00.000Z', '2026-11-08T15:00:00.000Z 2026-11-08T23:00:00.000Z', '2026-11-10T15:00:00.000Z 2026-11-10T23:00:00.000Z', '2026-11-12T15:00:00+00:00 2026-11-12T23:00:00+00:00'];
+    if (JSON.stringify(nights) !== JSON.stringify(want)) bad.push('fitbit nights (seen forms at their offset; -300, +530 and none placed by --tz): ' + JSON.stringify(nights));
+    if (drop.offUnseen !== 2) bad.push('fitbit: nights with an unseen offset counted ' + drop.offUnseen + ', not 2');
+    if (drop.unreadable) bad.push('fitbit: a night with an unseen offset is still a night, not unreadable: ' + drop.unreadable);
+    try { raws = Mx.readHealth(wh45, { tz: TZ45 }); } catch (e) { return bad.concat('read whoop: ' + e.message); }
+    const dw = drop0(), ow = Mx.ownHealth(raws, ['me@example.com'], dw, NOW45, TZ45).filter(x => x.kind === 'night').map(x => x.date);
+    if (JSON.stringify(ow) !== JSON.stringify(['2026-11-01T15:00:00.000Z', '2026-11-03T23:00:00+08:00'])) bad.push('whoop nights (-300 placed by --tz, not -03:00): ' + JSON.stringify(ow));
+    if (dw.offUnseen !== 1) bad.push('whoop: unseen offset counted ' + dw.offUnseen + ', not 1');
+    const r = require('child_process').spawnSync(process.execPath, [file, '--me', ME, '--tz', TZ45, '--health', fb45, '--out', path.join(t45, 'out-' + path.basename(file)), '--answers', path.join(t45, 'ans')], { encoding: 'utf8' });
+    if (r.status !== 0) bad.push('run: exit ' + r.status + ' ' + r.stderr.slice(0, 200));
+    else if (!/health export: 2 night\(s\) carried a UTC offset in a form no export or reader shows .*placed by --tz instead/.test(r.stderr)) bad.push('the run does not say the unseen offsets on stderr: ' + r.stderr.slice(0, 300));
+    return bad;
+  }
+  const bad45 = offsetChecks(M, path.join(__dirname, 'mirror.js'));
+  ok(!bad45.length, 'offsets (step 45): only ±hh:mm, ±hhmm, UTC±… and UTC/Z are read; "-300", "+530" and the rest are no offset: the night placed by --tz, counted, said on stderr: ' + bad45.join('; '));
+  const OLD_WHOOP = "function whoopOffset(v) {\n  v = String(v || '').trim();\n  if (/^(utc|gmt|z)$/i.test(v)) return '+00:00';\n  const m = /^(?:utc|gmt)?\\s*([+-])(\\d\\d?)(?::?(\\d\\d))?$/i.exec(v);\n  if (!m || +m[2] > 14 || +(m[3] || 0) > 59) return null;\n  return m[1] + m[2].padStart(2, '0') + ':' + (m[3] || '00');\n}";
+  const src45 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8'), newWhoop = (src45.match(/function whoopOffset\(v\) \{[\s\S]*?\n\}/) || [''])[0];
+  const muts45 = [
+    ['the old loose reader (steps 31-44)', newWhoop || 'function whoopOffset(v) {', OLD_WHOOP],
+    ['a one-digit hour taken', 'const WEARER_OFF = /^(?:UTC)?([+-])(\\d\\d):?(\\d\\d)$/i;', 'const WEARER_OFF = /^(?:UTC)?([+-])(\\d\\d?):?(\\d\\d)$/i;'],
+    ['minutes made optional', 'const WEARER_OFF = /^(?:UTC)?([+-])(\\d\\d):?(\\d\\d)$/i;', 'const WEARER_OFF = /^(?:UTC)?([+-])(\\d\\d):?(\\d\\d)?$/i;'],
+    ['GMT taken', "if (/^(utc|z)$/i.test(v)) return '+00:00';", "if (/^(utc|gmt|z)$/i.test(v)) return '+00:00';"],
+    ['an unseen form not said', ': { off: null, unseen: true };', ': { off: null };'],
+    ['fitbit: unseen not counted', 'if (so.unseen || eo.unseen) raw.offUnseen++;', ''],
+    ['whoop: unseen not counted', 'if (wo.unseen) raw.offUnseen++;', ''],
+    ['the gate drops the count', 'drop.offUnseen = (drop.offUnseen || 0) + (r.offUnseen || 0);', ''],
+    ['the run says nothing', 'if (healthDropped.offUnseen) console.error(', 'if (false) console.error('],
+  ];
+  const missing45 = muts45.filter(([, from]) => !src45.includes(from)).map(m => m[0]);
+  const survived45 = muts45.filter(([, from, to]) => {
+    let Mx; try { Mx = mutantOf(t45, from, to); } catch (e) { return false; }
+    if (!Mx) return false;
+    const f = path.join(t45, 'mutant-' + crypto.createHash('sha256').update(from + '\0' + to).digest('hex').slice(0, 8) + '.js');
+    try { return !offsetChecks(Mx, f).length; } catch (e) { return false; }
+  }).map(m => m[0]);
+  ok(!survived45.length && !missing45.length, 'offsets seam (step 45): every mutant is caught, the old loose reader included (none survives): ' + survived45.join(', ') + (missing45.length ? ' | not found in mirror.js: ' + missing45.join(', ') : ''));
+  ok(/Your offset \(Fitbit's new CSVs, Whoop's cycle timezone\) is read only as \+08:00, \+0800, UTC\+08:00 or/.test(M.GUIDE) && /Any other \(-300, \+530, \+8, a zone name\) is not/.test(M.GUIDE) && /that night is placed by --tz, and the run says how many/.test(M.GUIDE),
+    'the guide (step 45) names the offset forms read and says what happens to any other');
+  const brief45 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Offsets read only in the forms seen \(step 45\)/.test(brief45) && /The forms read, and where each was seen\./.test(brief45) && /What is not read\./.test(brief45) &&
+    /The other offset readers, checked\./.test(brief45) && /Rejected:/.test(brief45) && /universal-data-donor/.test(brief45) && /armixlabs/.test(brief45) &&
+    /Offsets read only in the forms seen \(step 45\) keeps no state and forks none/.test(brief45) &&
+    /^45\. Offsets read only in the forms seen[^\n]*\*\*Shipped 2026-12-10\*\*/m.test(brief45) && /^46\. Whoop's export, checked against a real one/m.test(brief45),
+    'BRIEF.md lists each offset form read with its source, what is not read, the other readers checked, what was rejected, marks step 45 shipped and names step 46');
+  const page45 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status45 = (page45.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 45 shipped: offsets read only in the forms seen\./.test(status45) && /a bare -300, which was read as -03:00/.test(status45) &&
+    /steps-method: hour-split unchanged/.test(status45) && /第四十五步已成：偏移只讀所見之式/.test(page45) &&
+    !/Next: offsets read only/.test(page45) && !/下一步：偏移只讀所見之式/.test(page45) &&
+    /<li data-en="Offsets read only in the forms seen[^"]*Shipped: \+hh:mm, \+hhmm[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Whoop's export checked against a real one[^"]*"[^>]*>[^<]*<\/li>/.test(page45) &&
+    status45.indexOf('Step 45 shipped') < status45.indexOf('Step 44 decided') && (page45.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status45,
+    'ROADMAP and STATUS mark step 45 shipped, in both languages, and name step 46: ' + status45.slice(0, 160));
+  fs.rmSync(t45, { recursive: true, force: true });
+}
+// Step 46: Whoop's export, checked against a real one. An owner's own export, committed in full (Taylor-C-Powell/whoop-n-
+// of-1, data/whoop/sleeps.csv, commit 36bf171, 31 cycles of May–June 2026): the header is the 18 columns step 31 reads,
+// in its order; Cycle timezone is "UTC-04:00" on every row; onset and wake "YYYY-MM-DD HH:MM:SS". Its header and first
+// three rows, verbatim: the cycle still open (empty Cycle end time), a 3-hour morning sleep, and a nap (Nap true, Sleep
+// consistency % empty). Read: two nights at their own -04:00 (not --tz, Asia/Hong_Kong), asleep 631 and 181 (not in
+// bed 665, 214), the nap never a night, nothing unreadable, no offset unseen. A Spanish account's sueño.csv (Stebandido77/
+// whoop-lab, an anonymised copy of a real export: Spanish columns, "UTC-05:00") is not read yet: beside sleeps.csv it is
+// never opened; alone the run stops and says no Whoop sleeps.csv was found.
+{
+  const t46 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step46-')), wh46 = path.join(t46, 'my_whoop_data'), es46 = path.join(t46, 'es');
+  const REAL46 = ['Cycle start time,Cycle end time,Cycle timezone,Sleep onset,Wake onset,Sleep performance %,Respiratory rate (rpm),Asleep duration (min),In bed duration (min),Light sleep duration (min),Deep (SWS) duration (min),REM duration (min),Awake duration (min),Sleep need (min),Sleep debt (min),Sleep efficiency %,Sleep consistency %,Nap',
+    '2026-06-02 22:04:00,,UTC-04:00,2026-06-02 22:04:00,2026-06-03 09:09:02,80,15.2,631,665,339,124,168,34,581,93,94,47,false',
+    '2026-06-02 06:27:17,2026-06-02 22:04:00,UTC-04:00,2026-06-02 06:27:17,2026-06-02 10:01:51,42,15.5,181,214,89,60,32,33,367,105,84,36,false',
+    '2026-05-31 23:24:15,2026-06-02 06:27:17,UTC-04:00,2026-06-01 23:28:46,2026-06-02 02:57:01,35,14.2,200,208,84,84,32,8,568,105,96,,true'];
+  const ES46 = ['Hora de inicio del ciclo,Hora de finalización del ciclo,Zona horaria del ciclo,Inicio del sueño,Inicio de la vigilia,Calificación del sueño (%),Frecuencia respiratoria (rpm),Duración del sueño (min),Tiempo en la cama (min),Duración de sueño ligero (min),Duración de sueño profundo (SWS) (min),Duración de sueño REM (min),Tempo despierto/a (min),Sueño necesario (min),Deuda de sueño (min),Eficiencia del sueño %,Regularidad del sueño %,Siesta',
+    '1987-03-01 00:46:56,,UTC-05:00,1987-03-01 00:46:56,1987-03-01 07:25:57,75,14.6,385,398,163,102,120,13,583,137,95,83,false'];
+  fs.mkdirSync(wh46, { recursive: true }); fs.mkdirSync(es46, { recursive: true });
+  fs.writeFileSync(path.join(wh46, 'sleeps.csv'), REAL46.join('\n') + '\n');
+  fs.writeFileSync(path.join(es46, 'sueño.csv'), ES46.join('\n') + '\n');
+  const TZ46 = 'Asia/Hong_Kong', NOW46 = Date.parse('2026-12-10T00:00:00Z');
+  function realWhoopChecks(Mx) {
+    const bad = [];
+    let raws;
+    try { raws = Mx.readHealth(wh46, { tz: TZ46 }); } catch (e) { return ['read: ' + e.message]; }
+    if (!(raws.length === 1 && raws[0].format === 'whoop')) bad.push('one Whoop export: ' + JSON.stringify(raws.map(r => r.format)));
+    const drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    const out = Mx.ownHealth(raws, [ME], drop, NOW46, TZ46);
+    const nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+    const want = [['2026-06-02T06:27:17-04:00', '2026-06-02T10:01:51-04:00', 181], ['2026-06-02T22:04:00-04:00', '2026-06-03T09:09:02-04:00', 631]];
+    if (JSON.stringify(nights) !== JSON.stringify(want)) bad.push('nights (at their own UTC-04:00, asleep minutes, the nap never one): ' + JSON.stringify(nights));
+    if (drop.notRead !== 1) bad.push('the nap counted not read once: ' + drop.notRead);
+    if (drop.unreadable || drop.offUnseen) bad.push('nothing unreadable, no offset unseen: ' + drop.unreadable + ', ' + drop.offUnseen);
+    // step 47: sueño.csv is read now; its checks are step 47's (below)
+    return bad;
+  }
+  const bad46 = realWhoopChecks(M);
+  ok(!bad46.length, 'whoop (step 46): a real export\'s header and rows, verbatim, are read as step 31 says: ' + bad46.join('; '));
+  const muts46 = [
+    ['the cycle timezone dropped', "const wo = col[l.tz] ? wearerOffset(x[col[l.tz]]) : { off: null }, off = wo.off;", "const wo = { off: null }, off = wo.off;"],
+    ['UTC before the offset refused', 'const WEARER_OFF = /^(?:UTC)?([+-])', 'const WEARER_OFF = /^([+-])'],
+    ['a nap read as a night', "if (nap === 'true' || nap === '1' || nap === 'yes') { raw.notRead++; return; }", ''],
+    ['in bed read as asleep', "? m(l.asleep) :", "? m('in bed duration') :"],
+  ];
+  const src46 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing46 = muts46.filter(([, from]) => !src46.includes(from)).map(m => m[0]);
+  const survived46 = muts46.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t46, from, to); } catch (e) { return false; } try { return !Mx || !realWhoopChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived46.length && !missing46.length, 'whoop seam (step 46): every mutant is caught on the real rows (none survives): ' + survived46.join(', ') + (missing46.length ? ' | not found in mirror.js: ' + missing46.join(', ') : ''));
+  const brief46 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Whoop's export, checked against a real one \(step 46\)/.test(brief46) && /What was searched\./.test(brief46) && /What has been seen\./.test(brief46) &&
+    /Does it match step 31\?/.test(brief46) && /Rejected:/.test(brief46) && /Reopen when/.test(brief46) && /whoop-n-of-1/.test(brief46) && /whoop-lab/.test(brief46) &&
+    /Whoop's export, checked against a real one \(step 46\) keeps no state and forks none/.test(brief46) &&
+    /^46\. Whoop's export, checked against a real one[^\n]*\*\*Decided 2026-12-10: seen; matches, the reader unchanged\*\*/m.test(brief46) && /^47\. The Spanish Whoop export/m.test(brief46),
+    'BRIEF.md says what was searched and seen, that it matches step 31, what was rejected, when to reopen, marks step 46 decided and names step 47');
+  const page46 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status46 = (page46.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 46 decided: Whoop's export checked against a real one; seen, it matches, the reader unchanged\./.test(status46) && /UTC-04:00/.test(status46) &&
+    /steps-method: hour-split unchanged/.test(status46) && /第四十六步已定/.test(page46) &&
+    !/Next: a real Whoop export, checked/.test(page46) && !/下一步：以真實匯出核 Whoop/.test(page46) &&
+    /<li data-en="Whoop's export checked against a real one[^"]*Decided: seen, it matches, the reader unchanged[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="The Spanish Whoop export[^"]*"[^>]*>[^<]*<\/li>/.test(page46) &&
+    status46.indexOf('Step 46 decided') < status46.indexOf('Step 45 shipped') && (page46.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status46,
+    'ROADMAP and STATUS mark step 46 decided (seen, matches), in both languages, and name step 47: ' + status46.slice(0, 160));
+  fs.rmSync(t46, { recursive: true, force: true });
+}
+// Step 47: the Spanish Whoop export. A Spanish account's export (Stebandido77/whoop-lab src/test/fixtures/sueño.csv,
+// commit e050057, an anonymised copy of a real export, names and headers kept): its header and three rows, verbatim, and
+// its first nap row. Read as step 31 says, through the language table: three nights at their own UTC-05:00 (not --tz),
+// asleep 229, 414 and 385 (Duración del sueño, never Tiempo en la cama 256, 500, 398), the nap (Siesta true) never a
+// night; under the composed and the decomposed name (sueño.csv, NFC and NFD). A Whoop export in a language not read
+// (physiological_cycles.csv, its name kept in English, beside a sleep file of another name) is counted and said, beside
+// another export and alone; its sleep file is never opened.
+{
+  const t47 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step47-'));
+  const ES47 = ['Hora de inicio del ciclo,Hora de finalización del ciclo,Zona horaria del ciclo,Inicio del sueño,Inicio de la vigilia,Calificación del sueño (%),Frecuencia respiratoria (rpm),Duración del sueño (min),Tiempo en la cama (min),Duración de sueño ligero (min),Duración de sueño profundo (SWS) (min),Duración de sueño REM (min),Tempo despierto/a (min),Sueño necesario (min),Deuda de sueño (min),Eficiencia del sueño %,Regularidad del sueño %,Siesta',
+    '1987-03-01 00:46:56,,UTC-05:00,1987-03-01 00:46:56,1987-03-01 07:25:57,75,14.6,385,398,163,102,120,13,583,137,95,83,false',
+    '1987-02-28 00:08:53,1987-03-01 00:46:56,UTC-05:00,1987-02-28 00:08:53,1987-02-28 08:43:20,82,16.6,414,500,207,112,94,86,600,117,87,71,false',
+    '1987-02-27 00:51:20,1987-02-28 00:08:53,UTC-05:00,1987-02-27 00:51:20,1987-02-27 05:15:00,46,15.6,229,256,91,82,57,27,602,139,91,84,false',
+    '1987-01-18 00:17:56,1987-01-19 00:43:58,UTC-05:00,1987-01-18 14:28:00,1987-01-18 15:54:00,16,17.6,38,80,1,37,0,42,550,128,73,,true'];
+  const EN47 = ['Cycle start time,Cycle end time,Cycle timezone,Sleep onset,Wake onset,Sleep performance %,Respiratory rate (rpm),Asleep duration (min),In bed duration (min),Light sleep duration (min),Deep (SWS) duration (min),REM duration (min),Awake duration (min),Sleep need (min),Sleep debt (min),Sleep efficiency %,Sleep consistency %,Nap',
+    '2026-06-02 22:04:00,,UTC-04:00,2026-06-02 22:04:00,2026-06-03 09:09:02,80,15.2,631,665,339,124,168,34,581,93,94,47,false'];
+  const nfc = path.join(t47, 'nfc'), nfd = path.join(t47, 'nfd'), mix = path.join(t47, 'mix'), lone = path.join(t47, 'lone');
+  for (const d of [nfc, nfd, path.join(mix, 'whoop_en'), path.join(mix, 'whoop_pt'), lone]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(nfc, 'sueño'.normalize('NFC') + '.csv'), ES47.join('\n') + '\n');
+  fs.writeFileSync(path.join(nfd, 'sueño'.normalize('NFD') + '.csv'), ES47.join('\n') + '\n');
+  // derived, said so: the 27 Feb row with Duración del sueño emptied, so asleep is light + deep + REM (91 + 82 + 57)
+  const stg = path.join(t47, 'stages'); fs.mkdirSync(stg);
+  fs.writeFileSync(path.join(stg, 'sueño.csv'), [ES47[0], ES47[3].replace(',229,256,', ',,256,')].join('\n') + '\n');
+  for (const d of [nfc, nfd]) ['physiological_cycles.csv', 'journal_entries.csv', 'entrenamientos.csv'].forEach(n => fs.writeFileSync(path.join(d, n), 'SECRETCYCLE\n'));
+  // a language not read: Whoop's cycles file (its English name, as in the Spanish export) beside a sleep file of another name
+  fs.writeFileSync(path.join(mix, 'whoop_en', 'sleeps.csv'), EN47.join('\n') + '\n');
+  fs.writeFileSync(path.join(mix, 'whoop_pt', 'physiological_cycles.csv'), 'SECRETCYCLE\n');
+  fs.writeFileSync(path.join(mix, 'whoop_pt', 'sono.csv'), 'SECRETSONO\n');
+  fs.writeFileSync(path.join(lone, 'physiological_cycles.csv'), 'SECRETCYCLE\n');
+  fs.writeFileSync(path.join(lone, 'sono.csv'), 'SECRETSONO\n');
+  const TZ47 = 'Asia/Hong_Kong', NOW47 = Date.parse('1987-03-10T00:00:00Z');
+  const drop0 = () => ({ exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 });
+  const want47 = [['1987-02-27T00:51:20-05:00', '1987-02-27T05:15:00-05:00', 229], ['1987-02-28T00:08:53-05:00', '1987-02-28T08:43:20-05:00', 414], ['1987-03-01T00:46:56-05:00', '1987-03-01T07:25:57-05:00', 385]];
+  function spanishWhoopChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    for (const [name, d] of [['NFC', nfc], ['NFD', nfd]]) {
+      let raws;
+      fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+      try { raws = Mx.readHealth(d, { tz: TZ47 }); } catch (e) { bad.push(name + ' read: ' + e.message); continue; } finally { fs.openSync = realOpen; }
+      if (!(raws.length === 1 && raws[0].format === 'whoop' && raws[0].account === true)) { bad.push(name + ': one Whoop account export: ' + JSON.stringify(raws.map(r => r.format))); continue; }
+      const drop = drop0(), out = Mx.ownHealth(raws, [ME], drop, NOW47, TZ47);
+      const nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+      if (JSON.stringify(nights) !== JSON.stringify(want47)) bad.push(name + ': nights at their own UTC-05:00, asleep (never in bed), the nap never one: ' + JSON.stringify(nights));
+      if (drop.notRead !== 1 || drop.unreadable || drop.offUnseen || drop.whUnseen) bad.push(name + ': the nap counted once, nothing unreadable, no offset or language unseen: ' + [drop.notRead, drop.unreadable, drop.offUnseen, drop.whUnseen]);
+      if (!(out[0] && /^sue.+o\.csv~[0-9a-f]{4}$/.test(out[0].health))) bad.push(name + ': a night cites its file: ' + JSON.stringify(out[0] && out[0].health));
+      if (/SECRETCYCLE/.test(JSON.stringify(out))) bad.push(name + ': the cycles file leaks');
+    }
+    const csvOpened = [...new Set(opened.map(f => path.basename(f)))].filter(f => /\.csv$/.test(f));
+    if (csvOpened.length !== 2 || !csvOpened.every(f => /^sue/.test(f))) bad.push('only sueño.csv is opened, cycles, journal and workouts never: ' + csvOpened.join());
+    let st;
+    try { st = Mx.readHealth(stg, { tz: TZ47 }); } catch (e) { st = null; bad.push('stages read: ' + e.message); }
+    if (st && !(st[0].samples.length === 1 && st[0].samples[0].v === 230)) bad.push('no Duración del sueño: asleep is ligero + profundo + REM (230): ' + JSON.stringify(st[0].samples.map(x => x.v)) + ' unreadable ' + st[0].unreadable);
+    let one;
+    try { one = Mx.readHealth(path.join(nfd, 'sueño'.normalize('NFD') + '.csv'), { tz: TZ47 }); } catch (e) { one = { error: e.message }; }
+    if (!(Array.isArray(one) && one[0] && one[0].format === 'whoop' && one[0].samples.length === 3)) bad.push('a sueño.csv named alone is read as Whoop\'s: ' + JSON.stringify(one && (one.error || one.map(r => [r.format, r.samples.length]))));
+    // a language not read, beside a read export: counted and said; its files never opened
+    const op2 = [];
+    let raws, only, cyc;
+    fs.openSync = function (f) { op2.push(String(f)); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { op2.push(String(f)); return realRFS.apply(fs, arguments); };
+    try {
+      try { raws = Mx.readHealth(mix, { tz: TZ47 }); } catch (e) { raws = null; bad.push('mix read: ' + e.message); }
+      try { only = Mx.readHealth(lone, { tz: TZ47 }); } catch (e) { only = e.message; }
+      try { cyc = Mx.readHealth(path.join(lone, 'physiological_cycles.csv'), { tz: TZ47 }); } catch (e) { cyc = e.message; }
+    } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    if (op2.some(f => /whoop_pt|lone/.test(f) && /\.csv$/.test(f))) bad.push('a Whoop file in a language not read was opened: ' + op2.filter(f => /\.csv$/.test(f)).map(f => path.basename(f)).join());
+    if (raws) {
+      let g;
+      try { g = Mx.ownRecords(raws, [ME], { now: Date.parse('2026-12-10T00:00:00Z'), tz: TZ47 }); } catch (e) { g = null; bad.push('ownRecords: ' + e.message); }
+      if (g && !(g.healthDropped && g.healthDropped.whUnseen === 1)) bad.push('beside a read Whoop export, a folder in a language not read is counted once and carried by the gate: ' + JSON.stringify(g.healthDropped && g.healthDropped.whUnseen));
+      if (g && !g.own.some(x => x.kind === 'night')) bad.push('the English export beside it is still read');
+    }
+    const said = m => typeof m === 'string' && /1 Whoop export folder\(s\) hold physiological_cycles\.csv but no sleep file in a language read/.test(m) && /never opened/.test(m) && /never guessed/.test(m) && /English or Spanish/.test(m) && /Nothing was written\./.test(m) && !/SECRET/.test(m);
+    if (!(said(only) && /^--health: no health export read in /.test(only))) bad.push('a Whoop export in a language not read, alone, is said: ' + JSON.stringify(only).slice(0, 240));
+    if (!(typeof cyc === 'string' && /physiological_cycles\.csv is Whoop's cycles file/.test(cyc) && /sueño\.csv/.test(cyc))) bad.push('physiological_cycles.csv named alone is said, never read: ' + JSON.stringify(cyc).slice(0, 200));
+    return bad;
+  }
+  const bad47 = spanishWhoopChecks(M);
+  ok(!bad47.length, 'whoop (step 47): a Spanish export\'s real header and rows (sueño.csv, NFC and NFD) read at their own UTC-05:00, asleep not in bed, the nap never a night; a language not read counted and said: ' + bad47.join('; '));
+  ok(M.WH_LANGS.map(l => l.lang).join() === 'en,es' && M.WH_LANGS.every(l => l.seen && l.file && l.onset && l.wake && l.nap && l.asleep) && M.WH_LANGS.find(l => l.lang === 'es').file === M.gfNorm('sueño.csv'),
+    'WH_LANGS: English and Spanish only, each with its source; names compared without case or accents');
+  const muts47 = [
+    ['an NFD name missed', "const WH_SLEEP = { test: n => WH_LANGS.some(l => l.file === gfNorm(n)) }", "const WH_SLEEP = { test: n => WH_LANGS.some(l => l.file === gfNorm(n.normalize('NFC') === n ? n : '')) }"],
+    ['Spanish not in the table', "  { lang: 'es', file: 'sueno.csv',", "  { lang: 'es', file: 'xx-sueno.csv',"],
+    ['Tiempo en la cama read as asleep', "asleep: 'duracion del sueno', light:", "asleep: 'tiempo en la cama', light:"],
+    ['a Spanish stage mismapped', "light: 'duracion de sueno ligero', deep: 'duracion de sueno profundo', rem: 'duracion de sueno rem'", "light: 'duracion de sueno ligero', deep: 'duracion de sueno profundo', rem: 'tiempo en la cama'"],
+    ['Siesta not the nap', "nap: 'siesta', tz:", "nap: 'regularidad del sueno', tz:"],
+    ['the Spanish timezone not read', "tz: 'zona horaria del ciclo',", "tz: 'zona horaria',"],
+    ['headers compared with accents', "    }, undefined, gfNorm);\n  }\n  return raw;", "    }, undefined, c => c.trim().toLowerCase());\n  }\n  return raw;"],
+    ['a language not read not counted', "    if (whoopCycles && found.whoopSleep.length === whoopBefore) found.whUnseen++;", ""],
+    ['not said when alone', "    if (!out.length) throw new Error('--health: no health export read in ' + p + ': ' + whoopUnseenSay(", "    if (!out.length && 0) throw new Error('--health: no health export read in ' + p + ': ' + whoopUnseenSay("],
+    ['not carried beside a read export', "    out[0].whUnseen = (out[0].whUnseen || 0) + files.whUnseen;", ""],
+    ['not carried by the gate', "    drop.whUnseen = (drop.whUnseen || 0) + (r.whUnseen || 0); // step 47", ""],
+    ['the cycles file named alone not said', "    else if (WH_CYCLES.test(b)) throw new Error(", "    else if (false) throw new Error("],
+  ];
+  const src47 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing47 = muts47.filter(([, from]) => !src47.includes(from)).map(m => m[0]);
+  const survived47 = muts47.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t47, from, to); } catch (e) { return false; } try { return !Mx || !spanishWhoopChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived47.length && !missing47.length, 'whoop seam (step 47): every mutant is caught (none survives): ' + survived47.join(', ') + (missing47.length ? ' | not found in mirror.js: ' + missing47.join(', ') : ''));
+  ok(/Spanish Whoop export \(sueño\.csv,/.test(M.GUIDE) && /a Whoop export in any other language is not read, and the run says so/.test(M.GUIDE), 'the guide (step 47) says a Spanish Whoop export is read and any other language is said');
+  const brief47 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## The Spanish Whoop export \(step 47\)/.test(brief47) && /What has been seen\./.test(brief47) && /What is read\./.test(brief47) && /Any other language\./.test(brief47) && /Rejected:/.test(brief47) && /Reopen when/.test(brief47) &&
+    /WH_LANGS/.test(brief47) && /e050057/.test(brief47) && /languages\.ts/.test(brief47) && /10 rows unreadable/.test(brief47) &&
+    /The Spanish Whoop export \(step 47\) keeps no state and forks none/.test(brief47) &&
+    /^47\. The Spanish Whoop export[^\n]*\*\*Shipped 2026-12-10\*\*/m.test(brief47) && /^48\. Whoop's other languages, looked for/m.test(brief47) && !/^49\. /m.test(brief47),
+    'BRIEF.md says what was seen, what is read, what any other language gets, what was rejected, when to reopen, marks step 47 shipped and names step 48');
+  const page47 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status47 = (page47.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 47 shipped: the Spanish Whoop export\./.test(status47) && /UTC-05:00/.test(status47) && /12 mutants/.test(status47) &&
+    /steps-method: hour-split unchanged/.test(status47) && /Next: other languages of Whoop's export, looked for\./.test(status47) && /第四十七步已成：讀 Whoop 西班牙文匯出/.test(page47) && /下一步：尋 Whoop 其他語言之匯出/.test(page47) &&
+    !/Next: the Spanish Whoop export/.test(page47) && !/下一步：讀 Whoop 西班牙文匯出/.test(page47) && /sueño\.csv with Spanish columns: read since step 47/.test(status47) &&
+    /<li data-en="The Spanish Whoop export[^"]*Shipped: sueño\.csv read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Whoop's other languages, looked for[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page47) &&
+    status47.indexOf('Step 47 shipped') < status47.indexOf('Step 46 decided') && (page47.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status47,
+    'ROADMAP and STATUS mark step 47 shipped, in both languages, and name step 48: ' + status47.slice(0, 160));
+  fs.rmSync(t47, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

@@ -61,6 +61,9 @@
  * and a Garmin export (*_sleepData.json), a file at a time; every other file is never opened. A whole account export is one
  * person's, so its records pass as the owner's (no device names). Fitbit sleep is wall clock in --tz; Fitbit steps and
  * Garmin sleep are UTC instants; all are placed by --tz and journeys. Exports of one night from two devices count once.
+ * Fitbit after the move to Google accounts (step 43): a migrated account's Takeout writes no Global Export Data/; its
+ * Health Fitness Data_GoogleData/UserSleeps_*.csv (a night per row, UTC instants and the wearer's offset) and Physical
+ * Activity_GoogleData/steps_*.csv (UTC instants, a lane per data source) are read through the same gate instead.
  * How you rest, from Oura and Android (step 18): `--health` also reads an Oura export (sleepmodel.csv: sleep periods at the
  * ring's own offset; dailyactivity.csv: steps per day; a whole account is one person's) and Android's Health Connect export
  * (health_connect_export.db: the database the person exported, read-only through node:sqlite, Node 22.13+; only sleep and
@@ -125,6 +128,9 @@
  * cycle's own timezone or --tz, and its asleep minutes (or light + deep + REM). A row Whoop marks Nap is never a night.
  * The export holds no steps. physiological_cycles.csv (recovery, strain, heart rate, HRV, SpO2, skin temperature, and a
  * copy of each cycle's main sleep), workouts.csv and journal_entries.csv are never opened. Only a source added.
+ * Step 47: a Spanish account's export (sueño.csv, Spanish columns: Inicio del sueño, Inicio de la vigilia, Duración del
+ * sueño, Siesta …) is read by the same reader, through a table of the names seen per language (WH_LANGS), compared
+ * without case or accents; any other language is not read, counted and said.
  * Google Fit (step 34): a Google Takeout of Fit is read for two kinds only: Daily activity metrics/<date>.csv (steps
  * per quarter hour, Google's own merge of the account's sources, at each row's own UTC offset or --tz) and All
  * Sessions/*_SLEEP.json (one sleep session a file: light, deep and REM asleep, awake not; no segments, the whole
@@ -145,6 +151,10 @@
  * (com.google.activity.segment, activity 72 sleep) are seen only by a file name in a real export (merge_activity_segments),
  * never a point of them nor a night held only there; Google writes a sleep as a session or as sleep stages, both read.
  * Never opened, counted. Nothing new read: steps-method unchanged.
+ * Suunto reopened (step 40): decided, still not read. Suunto's data export (Account settings, Export data: a zip of
+ * folders, workouts as FIT and GPX, the rest JSON) is reported by its owners, but no open reader, post or Suunto page
+ * shows a file of its sleep, its names or its keys; Suunto's cloud API (not public) is no export. Nothing guessed:
+ * its JSON, NDJSON and GPX are never opened, counted; a workout .fit by its type only. steps-method unchanged.
  *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
@@ -1111,8 +1121,31 @@ function parseHealth(file) {
 //   step day. Fields per community readers of real exports (no Garmin document); a file without them reads as
 //   unreadable, counted. Garmin's finer steps are its monitoring FIT files (step 24, below).
 // - Garmin `UploadedFiles_*.zip` (DI-Connect-Uploaded-Files; step 24), or `*.fit` files already unzipped: see fitFile.
+// - Fitbit after the move to Google accounts (step 43): a migrated account's Takeout (Takeout/Fitbit/ or Takeout/Google
+//   Health/) no longer writes Global Export Data/ (seen in a real export of 2026-11-11: jflynn99/joeflynnpm.com issue 80);
+//   sleep and steps are CSVs in two folders, both read:
+//   `Health Fitness Data_GoogleData/UserSleeps_*.csv`: one sleep per row; read: sleep_start, sleep_end (UTC instants with
+//   their zone, '2025-12-03 21:12:30+0000'), minutes_asleep (not minutes_in_sleep_period, the time in bed), and
+//   start_utc_offset, end_utc_offset (the wearer's own offset: the night is read at it, as an Apple record is; none,
+//   placed by --tz). Columns per two independent readers (armixlabs/FitbitToGarminConverter, digital-wellbeing/
+//   universal-data-donor, Oct 2026) and two more that read the same names; no real row is printed anywhere seen.
+//   `Physical Activity_GoogleData/steps_<date>.csv` (or in a Steps/ folder below it): timestamp (a UTC instant, 'Z'),
+//   steps, and maybe `data source` (the same walk once per source: phone, band, Health Connect). Each source, and a
+//   timestamp written twice for one, is its own lane: an hour two lanes counted takes the higher, never the sum (step
+//   19), and so does an hour the legacy steps-*.json (lane 0) holds too. A time with no zone of its own is unreadable,
+//   counted: never guessed. A file named like these without the columns stops the run and names the column.
+//   Never opened: UserSleepStages, UserSleepScores, UserExercises, heart rate, calories and every other CSV and readme.
 // Never opened: every other file (heart rate, HRV, SpO2, calories, weight, exercise and its GPS, profile, menstrual
 // health, and the rest): counted.
+const FB_SLEEP_CSV = /^UserSleeps(_[\w.-]*)?\.csv$/i, FB_STEPS_CSV = /^steps(_\d{4}-\d\d-\d\d|_all)?\.csv$/i, FB_ACTIVITY_DIR = /(^|[\/\\])Physical Activity_GoogleData([\/\\]|$)/i;
+const FB_CSV_TIME = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(\.\d+)?\s*(Z|[+-]\d\d:?\d\d)$/;
+function fitbitCsvTime(v) { // a UTC instant with its own zone ('2025-12-03 21:12:30+0000', '…T…Z'); null with none: never guessed
+  const m = FB_CSV_TIME.exec(String(v || '').trim());
+  if (!m) return null;
+  const z = m[4] === 'Z' ? 'Z' : m[4].length === 5 ? m[4].slice(0, 3) + ':' + m[4].slice(3) : m[4], ms = Date.parse(m[1] + 'T' + m[2] + (m[3] || '') + z);
+  return isNaN(ms) ? null : ms;
+}
+const fitbitStepsCsv = f => FB_STEPS_CSV.test(path.basename(f)) && FB_ACTIVITY_DIR.test(path.dirname(f)); // only in Physical Activity_GoogleData/
 const FITBIT_SLEEP = /^sleep-\d{4}-\d\d-\d\d\.json$/i, FITBIT_STEPS = /^steps-\d{4}-\d\d-\d\d\.json$/i, GARMIN_SLEEP = /(^|_)sleepData\.json$/i;
 const GARMIN_UPLOADS = /^UploadedFiles_[\w.-]*\.zip$/i, GARMIN_FIT = /\.fit$/i;
 const GARMIN_STEPS = /^UDSFile_[\w.-]*\.json$/i, GARMIN_DAY = /^(\d{4})-(\d\d)-(\d\d)(?![\d])/, GARMIN_DAY_US = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\b/;
@@ -1147,10 +1180,13 @@ function healthCiteName(f) {
 // bare sleep.csv or a SLEEP_<id>.csv, whose first line alone is read to tell Withings' (from, to) and Zepp's (date,
 // deepSleepTime, step 27) from Oura's (step 26).
 function accountFiles(dir) {
-  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], withingsSteps: [], withingsSleep: [], zeppSleep: [], zeppMinute: [], zeppDay: [], huaweiSteps: [], huaweiDetail: [], polarActivity: [], polarSleep: [], miFitness: [], whoopSleep: [], googleFitDay: [], googleFitSleep: [], googleFitSeg: [], hc: [], gfUnseen: [], other: 0 };
+  const found = { fitbitSleep: [], fitbitSteps: [], fitbitSleepCsv: [], fitbitStepsCsv: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], withingsSteps: [], withingsSleep: [], zeppSleep: [], zeppMinute: [], zeppDay: [], huaweiSteps: [], huaweiDetail: [], polarActivity: [], polarSleep: [], miFitness: [], whoopSleep: [], googleFitDay: [], googleFitSleep: [], googleFitSeg: [], hc: [], gfUnseen: [], whUnseen: 0, other: 0 };
   const walk = (d, depth) => {
     if (depth > 8) return;
+    const whoopBefore = found.whoopSleep.length;
+    let whoopCycles = false;
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : 1)) {
+      if (e.isFile() && WH_CYCLES.test(e.name)) whoopCycles = true; // step 47: Whoop's cycles file (never opened, counted below)
       const f = path.join(d, e.name);
       if (e.isFile() && gfUnseenLang(f)) found.gfUnseen.push(gfUnseenLang(f)); // step 38: counted and said, still never opened (counted with the rest below)
       if (e.isDirectory()) walk(f, depth + 1);
@@ -1160,6 +1196,8 @@ function accountFiles(dir) {
       else if (GF_SEG.test(e.name)) found.googleFitSeg.push(f); // step 36: Google Fit's raw sleep stages (All Data/…sleep.segment…json: no other reader's)
       else if (FITBIT_SLEEP.test(e.name)) found.fitbitSleep.push(f);
       else if (FITBIT_STEPS.test(e.name)) found.fitbitSteps.push(f);
+      else if (FB_SLEEP_CSV.test(e.name)) found.fitbitSleepCsv.push(f); // step 43: a migrated account's Takeout
+      else if (fitbitStepsCsv(f)) found.fitbitStepsCsv.push(f);
       else if (GARMIN_SLEEP.test(e.name)) found.garminSleep.push(f);
       else if (GARMIN_STEPS.test(e.name)) found.garminSteps.push(f);
       else if (GARMIN_UPLOADS.test(e.name) || GARMIN_FIT.test(e.name)) found.garminFit.push(f);
@@ -1174,6 +1212,7 @@ function accountFiles(dir) {
       else if (ZP_MINUTE.test(e.name)) found.zeppMinute.push(f); // step 27: Zepp's files, before Oura's: SLEEP_<id>.csv is also Oura's name
       else if (ZP_DAY.test(e.name)) found.zeppDay.push(f);
       else if (ZP_SLEEP.test(e.name) && zeppSleepFile(f)) found.zeppSleep.push(f); // its first line says Zepp's or Oura's
+      else if (ZP_SLEEP_MIN.test(e.name)) found.other++; // step 42: Zepp's sleep minutes, never opened, counted
       else if (OURA_SLEEP.test(e.name)) found.ouraSleep.push(f);
       else if (OURA_STEPS.test(e.name)) found.ouraSteps.push(f);
       else if (HC_DB.test(e.name)) found.hc.push(f);
@@ -1182,6 +1221,7 @@ function accountFiles(dir) {
       else if (SH_STAGE.test(e.name)) found.samsungStage.push(f);
       else found.other++;
     }
+    if (whoopCycles && found.whoopSleep.length === whoopBefore) found.whUnseen++; // step 47: a Whoop export whose sleep file is in no language read: said, never silent
   };
   walk(dir, 0);
   return found;
@@ -1196,17 +1236,17 @@ function healthJson(f, what) { // one file, whole: these are an account's 30-day
 }
 function accountRaw(kind, dir, other) {
   return { source: 'health', format: kind, account: true, key: 'health|' + kind + '|' + fs.realpathSync(dir), samples: [], sources: [{ fitbit: 'Fitbit account', garmin: 'Garmin account', oura: 'Oura account', samsung: 'Samsung Health account', withings: 'Withings account', zepp: 'Zepp account', huawei: 'Huawei Health account', polar: 'Polar account', mifitness: 'Mi Fitness account', whoop: 'Whoop account', googlefit: 'Google Fit account' }[kind]],
-    notRead: 0, inBed: 0, unreadable: 0, filesNotRead: other || 0, file: kind, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    notRead: 0, inBed: 0, unreadable: 0, offUnseen: 0, filesNotRead: other || 0, file: kind, fitRead: 0, fitOther: 0, fitRefused: 0 };
 }
 // One CSV row: cells split at the delimiter; a quote opens a quoted cell only at the cell's start ("" is a quote), so a
 // JSON cell Oura writes unquoted (`{"score": 87}`) stays whole.
-function csvCells(line, d) {
+function csvCells(line, d, bs) { // bs: a quote escaped with a backslash inside a quoted cell (Zepp's, step 41) is a quote
   const out = [];
   let i = 0;
   for (;;) {
     let cell = '';
     if (line[i] === '"') {
-      for (i++; i < line.length; i++) { if (line[i] === '"') { if (line[i + 1] === '"') { cell += '"'; i++; } else { i++; break; } } else cell += line[i]; }
+      for (i++; i < line.length; i++) { if (bs && line[i] === '\\' && line[i + 1] === '"') { cell += '"'; i++; } else if (line[i] === '"') { if (line[i + 1] === '"') { cell += '"'; i++; } else { i++; break; } } else cell += line[i]; }
       const j = line.indexOf(d, i); cell += j < 0 ? line.slice(i) : line.slice(i, j); i = j < 0 ? line.length + 1 : j + 1;
     } else { const j = line.indexOf(d, i); cell = j < 0 ? line.slice(i) : line.slice(i, j); i = j < 0 ? line.length + 1 : j + 1; }
     out.push(cell);
@@ -1407,19 +1447,19 @@ function withingsSleepFile(f) { // a bare sleep.csv: Withings' when its first li
 // Streams one comma CSV (never whole), header first; onRow(cells by column name, lineNo). Needs every column in need;
 // what names the export (Withings, Zepp) in the message when a column is missing.
 function withingsRows(f, need, onRow) { return plainCsvRows(f, need, 'Withings', onRow); }
-function plainCsvRows(f, need, what, onRow) {
+function plainCsvRows(f, need, what, onRow, bs, norm) { // norm: a header name's form compared and keyed (Whoop: no case or accents, step 47)
   const size = fs.statSync(f).size;
   if (size > HEALTH_FILE_MAX) throw new Error('--health: ' + path.basename(f) + ' is ' + Math.round(size / 1e6) + ' MB, larger than any ' + what + ' export file. Nothing was written.');
   let cols = null;
   eachLine(f, (line, n) => {
     if (!cols) {
-      cols = csvCells(line.replace(/^\uFEFF/, ''), ',').map(c => c.trim().toLowerCase());
+      cols = csvCells(line.replace(/^\uFEFF/, ''), ',').map(c => norm ? norm(c) : c.trim().toLowerCase());
       const miss = need.filter(c => !cols.includes(c));
       if (miss.length) throw new Error('--health: ' + path.basename(f) + ' is not a ' + what + ' export file this mirror can read (no ' + miss.join(', ') + ' column). Nothing was written.');
       return;
     }
     if (!line.trim()) return;
-    const cells = csvCells(line, ','), row = {};
+    const cells = csvCells(line, ',', bs), row = {};
     if (cells.length !== cols.length) { onRow(null, n); return; }
     cols.forEach((c, i) => { row[c] = cells[i].trim(); });
     onRow(row, n);
@@ -1486,6 +1526,17 @@ function parseWithings(dir, files, tz, other) {
 // two lanes counted takes the higher, never the sum (step 19). One device is exactly one lane. Never opened:
 // ACTIVITY_STAGE (walks and runs: the minutes already hold their steps), naps, HEARTRATE*, SPORT (workouts and routes),
 // BODY (weight) and USER (the profile): counted. A bare SLEEP.csv is told from Oura's and Withings' by its first line.
+// Step 41 looked for a real export again: still none shown raw, but a second reader (jimliddle/Zeitgeber, 2026, which
+// says it was checked against real exports) needs the same columns, reads ACTIVITY_MINUTE as local wall time and SLEEP's
+// start and stop as UTC (+0000), as here, and says a quote inside a quoted cell is escaped with a backslash (\"): Zepp's
+// rows are split with that rule, so a naps cell holding quotes no longer makes its night unreadable. A clock past 23:59
+// (63:54, in a 2022 Zepp Life export posted in zepp-health/rest-api #4) is unreadable, counted, never a later day.
+// Step 42: SLEEP_MINUTE (date,time,stage: a night's stage each minute, wall time) is never opened, counted with the rest.
+// No row of it is printed anywhere seen, only the columns one reader (Zeitgeber) needs; that reader takes every night
+// from SLEEP and says SLEEP_MINUTE's date can be a day ahead, a shift it can measure only against SLEEP's nights. So it
+// holds no night SLEEP lacks (runs SLEEP lacks are naps, it says, never a night here) and places none better (SLEEP's
+// start and stop are instants). Named alone with --health, it stops the run and says so: no other reader's file.
+const ZP_SLEEP_MIN = /^sleep_minute(_\d+)?\.csv$/i;
 const ZP_SLEEP = /^sleep(_\d+)?\.csv$/i, ZP_MINUTE = /^activity_minute(_\d+)?\.csv$/i, ZP_DAY = /^activity_\d+\.csv$/i;
 const ZP_DATE = /^(\d{4})-(\d\d)-(\d\d)$/, ZP_CLOCK = /^(\d\d?):(\d\d)(?::(\d\d))?$/;
 const ZP_WHEN = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$/;
@@ -1515,7 +1566,7 @@ function parseZepp(dir, files, tz, other) {
       if (a === null || b === null || !(b >= a) || !(v >= 0) || !isFinite(v) || v > (b - a) / 6e4 + 1) { raw.unreadable++; return; }
       if (!v) { if (b > a) raw.inBed++; return; } // a day with no sleep writes zeros (no record); a span with none is time in bed
       raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: n, file: cite });
-    });
+    }, true);
   }
   for (const f of files.zeppMinute || []) {
     const cite = healthCiteName(f), quarters = new Map();
@@ -1527,7 +1578,7 @@ function parseZepp(dir, files, tz, other) {
       const s = lane('m|' + x.date + '|' + c[1].padStart(2, '0') + ':' + c[2]); // the same minute twice: a second tracker
       const ms = wallToUtc({ y: +d[1], mo: +d[2], d: +d[3], h: +c[1], mi: +c[2], s: 0 }, tz), qk = s + '|' + (ms - ms % QUARTER), q = quarters.get(qk);
       if (q) { q.v += v; if (ms < q.a) { q.a = ms; q.b = ms; q.line = n; } } else quarters.set(qk, { k: 'steps', src: s, a: ms, b: ms, v, line: n, file: cite });
-    });
+    }, true);
     quarters.forEach(q => raw.samples.push(q));
   }
   for (const f of files.zeppDay || []) {
@@ -1538,7 +1589,7 @@ function parseZepp(dir, files, tz, other) {
       if (!v) return;
       const a = wallToUtc({ y: +d[1], mo: +d[2], d: +d[3], h: 12, mi: 0, s: 0 }, tz); // a date with no clock: that day, at noon in --tz
       raw.samples.push({ k: 'steps', src: lane('d|' + x.date), a, b: a, v, line: n, file: cite, day: true }); // Zepp's day total: checks the minutes (step 24)
-    });
+    }, true);
   }
   return raw;
 }
@@ -1890,7 +1941,11 @@ function parseMiFitness(dir, files, tz, other) {
 // Whoop (the strap: 3.0, 4.0, 5.0 and MG) exports one Whoop account as CSV files: physiological_cycles.csv, sleeps.csv,
 // workouts.csv and journal_entries.csv (a link by email). Whoop documents no header; the columns below are the ones an
 // open reader of sleeps.csv reads in this order (mimoo's gist "whoop_rem.py", 2025), and the developer API's Sleep model
-// (developer.whoop.com: start, end, timezone_offset, nap, stage_summary) names the same facts:
+// (developer.whoop.com: start, end, timezone_offset, nap, stage_summary) names the same facts. Step 46: a real export
+// confirms them, byte for byte (Taylor-C-Powell/whoop-n-of-1 data/whoop/sleeps.csv, an owner's own export of 2026-05/06,
+// commit 36bf171): the same 18 columns in this order, onset and wake "2026-06-02 22:04:00", Cycle timezone "UTC-04:00"
+// on every row, an empty Cycle end time on the cycle still open, an empty Sleep consistency % on a nap. A Spanish account
+// gets sueño.csv with Spanish columns (Stebandido77/whoop-lab's anonymised copy of a real export): read since step 47.
 // - sleeps.csv: Cycle start time, Cycle end time, Cycle timezone, Sleep onset, Wake onset, Sleep performance %,
 //   Respiratory rate (rpm), Asleep duration (min), In bed duration (min), Light sleep duration (min), Deep (SWS)
 //   duration (min), REM duration (min), Awake duration (min), Sleep need (min), Sleep debt (min), Sleep efficiency %,
@@ -1905,17 +1960,51 @@ function parseMiFitness(dir, files, tz, other) {
 // physiological_cycles.csv (recovery, strain, heart rate, HRV, SpO2, skin temperature, energy, and a second copy of
 // each cycle's main sleep: sleeps.csv already holds it, naps too), workouts.csv and journal_entries.csv: counted.
 // Sleep performance, need, debt, efficiency, consistency and respiratory rate are never read.
-const WH_SLEEP = /^sleeps\.csv$/i, WH_WALL = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?(?:\.\d+)?$/;
-function whoopSleepFile(f) { // a bare sleeps.csv: Whoop's when its first line holds Sleep onset and Wake onset
-  const c = csvFirstLine(f);
-  return c.includes('sleep onset') && c.includes('wake onset');
+// Step 47: a Whoop account set to Spanish gets its export translated, the sleep file's name and every header (the
+// cycles and journal files keep their English names). Only names seen in a real export are read, one entry per
+// language, each with its source; a file name and a header are compared without case or accents (gfNorm: NFD, marks
+// dropped), as sueño.csv may come back decomposed (macOS) or composed, then units and % dropped (whoopCol). Spanish:
+// Stebandido77/whoop-lab src/test/fixtures/sueño.csv (commit e050057; an anonymised copy of a real export, names and
+// headers kept, 64 rows: UTC-05:00, wall times "1987-03-01 00:46:56", Siesta true/false in English), and the same
+// repo's reader (src/lib/whoop/languages.ts) maps the same headers to the same facts. Tiempo en la cama (in bed) is
+// never read as asleep. A nap cell is read only as the words seen (true/false, 1/0, yes/no): any other is unreadable,
+// counted. A Whoop sleep file in any other language is not read, never guessed: a folder holding Whoop's
+// physiological_cycles.csv (its name kept in English in the Spanish export) but no sleep file read is counted and said.
+const WH_LANGS = [
+  { lang: 'en', file: 'sleeps.csv', onset: 'sleep onset', wake: 'wake onset', nap: 'nap', tz: 'cycle timezone', asleep: 'asleep duration', light: 'light sleep duration', deep: 'deep duration', rem: 'rem duration', seen: 'mimoo gist whoop_rem.py (2025); Taylor-C-Powell/whoop-n-of-1 data/whoop/sleeps.csv (36bf171, a real export)' },
+  { lang: 'es', file: 'sueno.csv', onset: 'inicio del sueno', wake: 'inicio de la vigilia', nap: 'siesta', tz: 'zona horaria del ciclo', asleep: 'duracion del sueno', light: 'duracion de sueno ligero', deep: 'duracion de sueno profundo', rem: 'duracion de sueno rem', seen: 'Stebandido77/whoop-lab src/test/fixtures/sueño.csv (e050057, an anonymised copy of a real export) and src/lib/whoop/languages.ts' },
+];
+const WH_SLEEP = { test: n => WH_LANGS.some(l => l.file === gfNorm(n)) }, WH_CYCLES = /^physiological_cycles\.csv$/i;
+const WH_WALL = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?(?:\.\d+)?$/;
+function whoopSleepFile(f) { // sleeps.csv or sueño.csv: Whoop's (its language entry) when its first line holds that language's onset and wake
+  const l = WH_LANGS.find(x => x.file === gfNorm(path.basename(f)));
+  if (!l) return null;
+  const c = csvFirstLine(f).map(gfNorm);
+  return c.includes(l.onset) && c.includes(l.wake) ? l : null;
 }
-function whoopOffset(v) { // the cycle's timezone: "UTC+08:00", "+08:00", "UTC-0330", "UTC", "Z" → '+08:00'; null if none
+function whoopUnseenSay(n) { return n + ' Whoop export folder(s) hold physiological_cycles.csv but no sleep file in a language read (sleeps.csv in English, sueño.csv in Spanish): the sleep file was never opened, its column names are not read, never guessed. Set the Whoop app to English or Spanish, export again and pass that folder'; }
+// The wearer's offset beside a UTC instant (Whoop's cycle timezone, Fitbit's new start_utc_offset/end_utc_offset),
+// read only in the forms seen (step 45), each with where it was seen:
+//   ±hh:mm   "+01:00" (digital-wellbeing/universal-data-donor's UserSleeps fixture; armixlabs/FitbitToGarminConverter's
+//            default), "-05:00" (Whoop's developer API, timezone_offset);
+//   ±hhmm    "+0000" (armixlabs' sleep times), "UTC+0900" (Samsung Health's time_offset), "UTC-0400" (universal-data-
+//            donor's parseOffset test);
+//   UTC±…    either form above after "UTC" (Samsung Health; universal-data-donor; Whoop's "UTC+08:00", step 31, and
+//            "UTC-04:00" in a real Whoop export, step 46);
+//   UTC, Z   zero (Whoop's "UTC", step 31; Z is ISO 8601's own UTC, the zone of the same files' times).
+// Any other form ("-300", "+530", "+8", "+5:3", "GMT+8", a zone name) is not an offset this mirror reads: wearerOffset
+// says so (unseen), the night is placed by --tz and counted, and the run says so. Before step 45 "-300" read as -03:00.
+const WEARER_OFF = /^(?:UTC)?([+-])(\d\d):?(\d\d)$/i;
+function whoopOffset(v) { // "UTC+08:00", "+08:00", "+0800", "UTC", "Z" → '+08:00'; null if none or not a form seen
   v = String(v || '').trim();
-  if (/^(utc|gmt|z)$/i.test(v)) return '+00:00';
-  const m = /^(?:utc|gmt)?\s*([+-])(\d\d?)(?::?(\d\d))?$/i.exec(v);
-  if (!m || +m[2] > 14 || +(m[3] || 0) > 59) return null;
-  return m[1] + m[2].padStart(2, '0') + ':' + (m[3] || '00');
+  if (/^(utc|z)$/i.test(v)) return '+00:00';
+  const m = WEARER_OFF.exec(v);
+  if (!m || +m[2] > 14 || +m[3] > 59) return null;
+  return m[1] + m[2] + ':' + m[3];
+}
+function wearerOffset(v) { // { off } read, { off: null } when the cell is empty, { off: null, unseen: true } otherwise
+  const off = whoopOffset(v);
+  return off || String(v === undefined || v === null ? '' : v).trim() === '' ? { off } : { off: null, unseen: true };
 }
 function whoopTime(v, off, tz) { // a wall time at the cycle's offset, else zeppTime's (own zone, epoch, or wall in --tz)
   const m = WH_WALL.exec(String(v || '').trim());
@@ -1927,27 +2016,29 @@ const whoopCol = c => c.replace(/\([^)]*\)|%/g, ' ').replace(/\s+/g, ' ').trim()
 function parseWhoop(dir, files, tz, other) {
   const raw = accountRaw('whoop', dir, other);
   for (const f of files.whoopSleep || []) {
-    const cite = healthCiteName(f);
+    const cite = healthCiteName(f), l = whoopSleepFile(f);
+    if (!l) throw new Error('--health: ' + path.basename(f) + ' is not a Whoop sleep file this mirror can read (no sleep onset and wake onset in a language read). Nothing was written.');
     let col = null;
-    plainCsvRows(f, ['sleep onset', 'wake onset', 'nap'], 'Whoop', (x, n) => {
+    plainCsvRows(f, [l.onset, l.wake, l.nap], 'Whoop', (x, n) => {
       if (!x) { raw.unreadable++; return; }
       if (!col) {
         col = {};
         Object.keys(x).forEach(k => { col[whoopCol(k)] = k; });
-        if (!col['asleep duration'] && !(col['light sleep duration'] && col['deep duration'])) throw new Error('--health: ' + path.basename(f) + ' is not a Whoop export file this mirror can read (no asleep duration column, nor light and deep). Nothing was written.');
+        if (!col[l.asleep] && !(col[l.light] && col[l.deep])) throw new Error('--health: ' + path.basename(f) + ' is not a Whoop export file this mirror can read (no asleep duration column, nor light and deep). Nothing was written.');
       }
-      const nap = x.nap.toLowerCase();
+      const nap = x[l.nap].toLowerCase();
       if (nap === 'true' || nap === '1' || nap === 'yes') { raw.notRead++; return; } // a nap: never a night
       if (!(nap === 'false' || nap === '0' || nap === 'no' || nap === '')) { raw.unreadable++; return; }
-      const off = col['cycle timezone'] ? whoopOffset(x[col['cycle timezone']]) : null;
-      const a = whoopTime(x['sleep onset'], off, tz), b = whoopTime(x['wake onset'], off, tz);
+      const wo = col[l.tz] ? wearerOffset(x[col[l.tz]]) : { off: null }, off = wo.off;
+      const a = whoopTime(x[l.onset], off, tz), b = whoopTime(x[l.wake], off, tz);
       if (a === null || b === null || !(b > a) || b - a > 864e5) { raw.unreadable++; return; }
       const m = k => { const c = col[k]; return !c || x[c] === '' ? 0 : Number(x[c]); };
-      const v = col['asleep duration'] && x[col['asleep duration']] !== '' ? m('asleep duration') : m('light sleep duration') + m('deep duration') + m('rem duration');
+      const v = col[l.asleep] && x[col[l.asleep]] !== '' ? m(l.asleep) : m(l.light) + m(l.deep) + m(l.rem);
       if (!(v >= 0) || !isFinite(v) || v > (b - a) / 6e4 + 1) { raw.unreadable++; return; }
       if (!v) { raw.inBed++; return; }
+      if (wo.unseen) raw.offUnseen++; // step 45: an offset in a form not seen: placed by --tz, counted, said
       raw.samples.push(Object.assign({ k: 'sleep', src: 0, a, b, v, line: n, file: cite }, off ? { off, offEnd: off } : {}));
-    });
+    }, undefined, gfNorm);
   }
   return raw;
 }
@@ -2178,6 +2269,37 @@ function parseFitbit(dir, files, tz, other) {
     });
     hours.forEach(t => raw.samples.push(t));
   }
+  // Step 43: a migrated account's CSVs. A night also in sleep-*.json merges in the gate (overlaps counted once).
+  for (const f of files.fitbitSleepCsv || []) {
+    const cite = healthCiteName(f);
+    plainCsvRows(f, ['sleep_start', 'sleep_end', 'minutes_asleep'], 'Fitbit (Google Takeout) UserSleeps', (x, n) => {
+      if (!x) { raw.unreadable++; return; }
+      const a = fitbitCsvTime(x.sleep_start), b = fitbitCsvTime(x.sleep_end), v = x.minutes_asleep === '' ? NaN : Number(x.minutes_asleep);
+      if (a === null || b === null || !(b > a) || b - a > 864e5 || !(v >= 0) || !isFinite(v) || v > (b - a) / 6e4 + 1) { raw.unreadable++; return; }
+      const so = wearerOffset(x.start_utc_offset), eo = wearerOffset(x.end_utc_offset), off = so.off, offEnd = eo.off || off;
+      if (so.unseen || eo.unseen) raw.offUnseen++; // step 45: an offset in a form not seen: that end placed by --tz, counted, said
+      raw.samples.push(Object.assign({ k: 'sleep', src: 0, a, b, v, line: n, file: cite }, off ? { off, offEnd } : {}));
+    });
+  }
+  const laneOf = new Map(), seen = new Map(); // lane 0 is steps-*.json's; a source, and a timestamp twice in one, opens another
+  const lane = (ds, ms) => {
+    const at = seen.get(ds) || new Map(), n = at.get(ms) || 0; seen.set(ds, at); at.set(ms, n + 1);
+    const k = ds + '#' + n;
+    if (!laneOf.has(k)) { laneOf.set(k, raw.sources.length); raw.sources.push('Fitbit account'); }
+    return laneOf.get(k);
+  };
+  const quarters = new Map();
+  for (const f of files.fitbitStepsCsv || []) {
+    const cite = healthCiteName(f);
+    plainCsvRows(f, ['timestamp', 'steps'], 'Fitbit (Google Takeout) steps', (x, n) => {
+      const ms = x && fitbitCsvTime(x.timestamp), v = x && x.steps !== '' ? Number(x.steps) : NaN;
+      if (!x || ms === null || !(v >= 0) || !isFinite(v)) { raw.unreadable++; return; }
+      if (!v) return;
+      const s = lane(x['data source'] || x.data_source || '', ms), qk = s + '|' + (ms - ms % QUARTER), q = quarters.get(qk); // step 21: per lane per UTC quarter hour
+      if (q) { q.v += v; if (ms < q.a) { q.a = ms; q.b = ms; q.line = n; q.file = cite; } } else quarters.set(qk, { k: 'steps', src: s, a: ms, b: ms, v, line: n, file: cite });
+    });
+  }
+  quarters.forEach(q => raw.samples.push(q));
   return raw;
 }
 // ---- Garmin's hours (step 24): the watch's monitoring FIT files ----------------------------------------------------------
@@ -2487,11 +2609,12 @@ function readHealth(p, opts) {
   if (!fs.existsSync(p)) throw new Error('--health: ' + p + ' does not exist. Nothing was written.');
   if (/\.(zip|tgz|tar|tar\.gz)$/i.test(p) && !GARMIN_UPLOADS.test(path.basename(p))) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the folder it writes (apple_health_export, Takeout, your Garmin, Oura, Zepp, Huawei Health, Polar, Mi Fitness or Whoop export (a Zepp zip asks for the password its email gives), or the folder holding health_connect_export.db) or a file in it. Nothing was written.');
   if (!fs.statSync(p).isDirectory()) { // a single file named by the person
-    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], withingsSteps: [], withingsSleep: [], zeppSleep: [], zeppMinute: [], zeppDay: [], huaweiSteps: [], huaweiDetail: [], polarActivity: [], polarSleep: [], miFitness: [], whoopSleep: [], googleFitDay: [], googleFitSleep: [], googleFitSeg: [] };
+    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], fitbitSleepCsv: [], fitbitStepsCsv: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], withingsSteps: [], withingsSleep: [], zeppSleep: [], zeppMinute: [], zeppDay: [], huaweiSteps: [], huaweiDetail: [], polarActivity: [], polarSleep: [], miFitness: [], whoopSleep: [], googleFitDay: [], googleFitSleep: [], googleFitSeg: [] };
     if (gfUnseenLang(p)) throw new Error('--health: ' + gfUnseenSay(1, gfUnseenLang(p)) + '. Nothing was written.'); // step 38
     if (gfDayFile(p)) files.googleFitDay.push(p); else if (GF_SLEEP.test(b)) files.googleFitSleep.push(p); // step 34
     else if (GF_SEG.test(b)) files.googleFitSeg.push(p); // step 36
     else if (FITBIT_SLEEP.test(b)) files.fitbitSleep.push(p); else if (FITBIT_STEPS.test(b)) files.fitbitSteps.push(p); else if (GARMIN_SLEEP.test(b)) files.garminSleep.push(p);
+    else if (FB_SLEEP_CSV.test(b)) files.fitbitSleepCsv.push(p); else if (fitbitStepsCsv(p)) files.fitbitStepsCsv.push(p); // step 43
     else if (GARMIN_STEPS.test(b)) files.garminSteps.push(p);
     else if (GARMIN_UPLOADS.test(b) || GARMIN_FIT.test(b)) files.garminFit.push(p);
     else if (WI_STEPS.test(b)) files.withingsSteps.push(p); else if (WI_SLEEP.test(b) && withingsSleepFile(p)) files.withingsSleep.push(p); // step 26
@@ -2499,6 +2622,8 @@ function readHealth(p, opts) {
     else if (PL_ACTIVITY.test(b)) files.polarActivity.push(p); else if (PL_SLEEP.test(b)) files.polarSleep.push(p); // step 29
     else if (MI_FITNESS.test(b)) files.miFitness.push(p); // step 30
     else if (WH_SLEEP.test(b) && whoopSleepFile(p)) files.whoopSleep.push(p); // step 31
+    else if (WH_CYCLES.test(b)) throw new Error('--health: ' + b + ' is Whoop\'s cycles file (recovery, strain, heart rate), which is never read. Pass the unzipped Whoop export folder (its sleeps.csv, or sueño.csv in Spanish, holds each sleep). Nothing was written.'); // step 47
+    else if (ZP_SLEEP_MIN.test(b)) throw new Error('--health: ' + b + ' is Zepp\'s sleep minutes (SLEEP_MINUTE), which are not read: they hold no night that Zepp\'s SLEEP file lacks and their date can be a day off. Pass the unzipped Zepp export folder (its SLEEP file holds each night). Nothing was written.'); // step 42
     else if (ZP_MINUTE.test(b)) files.zeppMinute.push(p); else if (ZP_DAY.test(b)) files.zeppDay.push(p); else if (ZP_SLEEP.test(b) && zeppSleepFile(p)) files.zeppSleep.push(p); // step 27
     else if (OURA_SLEEP.test(b)) files.ouraSleep.push(p); else if (OURA_STEPS.test(b)) files.ouraSteps.push(p);
     else if (SH_STEPS.test(b)) files.samsungSteps.push(p); else if (SH_SLEEP.test(b)) files.samsungSleep.push(p); else if (SH_STAGE.test(b)) files.samsungStage.push(p);
@@ -2517,7 +2642,7 @@ function readHealth(p, opts) {
   const out = [];
   const apple = [path.join(p, 'export.xml'), path.join(p, 'apple_health_export', 'export.xml')].find(x => fs.existsSync(x));
   if (apple) out.push(parseHealth(apple));
-  const files = accountFiles(p), fit = files.fitbitSleep.length + files.fitbitSteps.length;
+  const files = accountFiles(p), fit = files.fitbitSleep.length + files.fitbitSteps.length + files.fitbitSleepCsv.length + files.fitbitStepsCsv.length;
   const other = () => out.length ? 0 : files.other; // the files never opened are counted once, on the first export read
   if (fit) out.push(parseFitbit(p, files, tz, other()));
   if (files.garminSleep.length + files.garminSteps.length + files.garminFit.length) out.push(parseGarmin(p, files, tz, other()));
@@ -2535,7 +2660,11 @@ function readHealth(p, opts) {
     if (!out.length) throw new Error('--health: no health export read in ' + p + ': ' + gfUnseenSay(files.gfUnseen.length, files.gfUnseen[0]) + '. Nothing was written.');
     out[0].gfUnseen = { n: files.gfUnseen.length, l: files.gfUnseen[0] };
   }
-  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json (Google Takeout), no Garmin *_sleepData.json or UDSFile_*.json, no Oura sleepmodel.csv or dailyactivity.csv, no Samsung Health com.samsung.shealth.tracker.pedometer_step_count.*.csv or com.samsung.shealth.sleep.*.csv, no Withings raw_tracker_steps.csv or sleep.csv (from, to), no Zepp ACTIVITY_MINUTE_*.csv, ACTIVITY_*.csv or SLEEP_*.csv, no Huawei Health sport per minute merged data.json or health detail data.json, no Polar activity-<date>-<id>.json or sleep_result.json, no Mi Fitness *_MiFitness_hlth_center_fitness_data.csv, no Whoop sleeps.csv, no Google Fit Daily activity metrics/<date>.csv (or Métricas de actividad diaria/) or All Sessions/*_SLEEP.json or All Data/raw_com.google.sleep.segment*.json (Google Takeout; a Takeout in a language other than English or Spanish is not read yet; Japanese is told, not read), no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
+  if (files.whUnseen) { // step 47: a Whoop export in a language not read: said, never silent
+    if (!out.length) throw new Error('--health: no health export read in ' + p + ': ' + whoopUnseenSay(files.whUnseen) + '. Nothing was written.');
+    out[0].whUnseen = (out[0].whUnseen || 0) + files.whUnseen;
+  }
+  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json, or UserSleeps_*.csv or Physical Activity_GoogleData/steps_*.csv (Google Takeout, before and after the move to Google accounts), no Garmin *_sleepData.json or UDSFile_*.json, no Oura sleepmodel.csv or dailyactivity.csv, no Samsung Health com.samsung.shealth.tracker.pedometer_step_count.*.csv or com.samsung.shealth.sleep.*.csv, no Withings raw_tracker_steps.csv or sleep.csv (from, to), no Zepp ACTIVITY_MINUTE_*.csv, ACTIVITY_*.csv or SLEEP_*.csv, no Huawei Health sport per minute merged data.json or health detail data.json, no Polar activity-<date>-<id>.json or sleep_result.json, no Mi Fitness *_MiFitness_hlth_center_fitness_data.csv, no Whoop sleeps.csv (or sueño.csv), no Google Fit Daily activity metrics/<date>.csv (or Métricas de actividad diaria/) or All Sessions/*_SLEEP.json or All Data/raw_com.google.sleep.segment*.json (Google Takeout; a Takeout in a language other than English or Spanish is not read yet; Japanese is told, not read), no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
   return out;
 }
 // Consent gate for a health export. A record passes only when its source (the device or app the export names,
@@ -2583,7 +2712,8 @@ function ownHealth(rs, me, drop, nowMs, tz) {
   let base = 0;
   for (const r of rs) {
     const mine = r.sources.map(s => !!r.account || meNames.has(healthNorm(s)));
-    drop.exports++; drop.notRead += r.notRead; drop.inBed += r.inBed; drop.unreadable += r.unreadable; drop.filesNotRead += r.filesNotRead || 0;
+    drop.exports++; drop.notRead += r.notRead; drop.inBed += r.inBed; drop.unreadable += r.unreadable; drop.filesNotRead += r.filesNotRead || 0; drop.offUnseen = (drop.offUnseen || 0) + (r.offUnseen || 0); // step 45
+    drop.whUnseen = (drop.whUnseen || 0) + (r.whUnseen || 0); // step 47
     if (r.gfUnseen) { drop.gfUnseen = drop.gfUnseen || { n: 0, l: r.gfUnseen.l }; drop.gfUnseen.n += r.gfUnseen.n; } // step 38
     drop.fitRead += r.fitRead || 0; drop.fitOther += r.fitOther || 0; drop.fitRefused += r.fitRefused || 0; // step 24
     let passed = 0;
@@ -3920,7 +4050,8 @@ const GUIDE = [
   '                      them (sourceName), e.g. --me "Your Name\'s Apple Watch". Heart rate, workouts,',
   '                      routes and clinical records are never read; export_cda.xml is never opened.',
   '                      Also a Fitbit export (Google Takeout: the folder with sleep-*.json and',
-  '                      steps-*.json) or a Garmin export (the folder with *_sleepData.json and',
+  '                      steps-*.json, or since the move to Google accounts UserSleeps_*.csv and',
+  '                      steps_*.csv) or a Garmin export (the folder with *_sleepData.json and',
   '                      UDSFile_*.json, and its UploadedFiles_*.zip of FIT files): a whole',
   '                      account is one person\'s, so every sleep and step record in it is read as yours.',
   '                      Also a Samsung Health export (the samsunghealth_* folder from Settings,',
@@ -3988,7 +4119,11 @@ const GUIDE = [
   'by email). Unzip either and pass the folder: --health ~/Downloads/Takeout. Only sleep-*.json and',
   'steps-*.json (Fitbit) and *_sleepData.json and UDSFile_*.json (Garmin) are opened, one file at a time;',
   'heart rate, GPS, profile and every other file are never opened. Fitbit sleep times carry no zone (read',
-  'in --tz, moved by a journey); Fitbit steps and Garmin sleep are UTC instants. Garmin steps come from',
+  'in --tz, moved by a journey); Fitbit steps and Garmin sleep are UTC instants. A Fitbit account moved to',
+  'a Google account (step 43) writes no sleep-*.json or steps-*.json: its Takeout (Fitbit/ or Google Health/)',
+  'holds Health Fitness Data_GoogleData/UserSleeps_*.csv (a night per row, read at your own offset) and',
+  'Physical Activity_GoogleData/steps_*.csv (UTC), and only those two are opened; sleep stages and scores,',
+  'exercises, heart rate and the readmes are never opened. A night or an hour in both layouts counts once. Garmin steps come from',
   'its daily summaries (UDSFile: calendarDate and totalSteps only), a day total each, read in --tz: no',
   'hours by themselves. Its hours come from the watch\'s monitoring FIT files inside UploadedFiles_*.zip',
   '(or *.fit files you unzipped), read with no dependency, one entry at a time: each file\'s type first,',
@@ -4050,7 +4185,10 @@ const GUIDE = [
   '(ACTIVITY_STAGE), naps, heart rate, workouts (SPORT), weight (BODY), your profile (USER) and every other',
   'file are never opened. A minute written twice is two trackers counting the same walk: each hour takes',
   'the higher, never the sum. If Zepp also syncs to Apple Health or Health Connect and you pass both, a',
-  'night or a walk in both counts once.',
+  'night or a walk in both counts once. Checked again (step 41): a second reader of real exports reads the',
+  'same columns and the same clocks; a quote escaped with a backslash inside a cell is read as a quote, and a',
+  'minute past 23:59 (63:54 has been seen) is counted unreadable, never moved to a later day. Sleep minutes',
+  '(SLEEP_MINUTE, step 42) are never opened: they hold no night SLEEP lacks, and their date can be a day off.',
   '',
   'Huawei Health (Huawei watches and bands; 華為運動健康): sign in to your Huawei ID\'s privacy centre, Request',
   'your data, choose Health; unzip what it sends (with the password it gives, if it asks) and pass the folder:',
@@ -4079,7 +4217,13 @@ const GUIDE = [
   '--health ~/Downloads/my_whoop_data. Only sleeps.csv is read, row by row: when each sleep began and ended and',
   'how long you were asleep (a nap is never a night). Whoop\'s export holds no steps. physiological_cycles.csv',
   '(recovery, strain, heart rate, HRV), workouts and your journal are never opened. If Whoop also syncs to Apple',
-  'Health or Health Connect and you pass both, a night in both counts once.',
+  'Health or Health Connect and you pass both, a night in both counts once. A Spanish Whoop export (sueño.csv,',
+  'Spanish columns) is read the same way; a Whoop export in any other language is not read, and the run says so:',
+  'set the app to English or Spanish and export again.',
+  '',
+  'Your offset (Fitbit\'s new CSVs, Whoop\'s cycle timezone) is read only as +08:00, +0800, UTC+08:00 or',
+  'UTC+0800, UTC or Z, the forms seen in an export or a reader. Any other (-300, +530, +8, a zone name) is not',
+  'read as an offset: that night is placed by --tz, and the run says how many.',
   '',
   'Coros: Coros gives its wearers no file of their sleep or steps (the Training Hub exports workouts only, and',
   'their routes are never read here). In the Coros app, Profile, Settings, 3rd Party Apps, Data Sync, turn on',
@@ -4090,6 +4234,9 @@ const GUIDE = [
   'its sleep and wellness files are not read, and a workout .fit is read by its type only. In the Suunto app,',
   'Settings, turn on Save to Apple Health and pass that export as above: it carries your steps from the day',
   'you turn it on. Suunto sends no sleep to Apple Health, so a Suunto wearer\'s nights are not in the mirror.',
+  'Looked for again (step 40): no open reader, post or Suunto page shows a file of that export\'s sleep, its',
+  'names or its fields, so none is guessed: its JSON, NDJSON and GPX files are never opened, only counted.',
+  'If you have one, its nights are not read yet.',
   '',
   'Steps from two of your devices: a phone and a watch count the same walk, so their steps are never added.',
   'Each hour of a day takes the higher device\'s count, and the day adds the hours up: a phone left on the',
@@ -4182,13 +4329,15 @@ function main(argv) {
     if (chatsDropped.ambiguous - chatsDropped.told) console.error((chatsDropped.ambiguous - chatsDropped.told) + ' chat export(s) had only dates like 03/04: read day-first (03 = day); if they are month-first, run again with --date-order mdy');
   }
   if (healths.length) {
+    if (healthDropped.whUnseen) console.error('health export: ' + whoopUnseenSay(healthDropped.whUnseen)); // step 47
     if (healthDropped.gfUnseen) console.error('health export: ' + gfUnseenSay(healthDropped.gfUnseen.n, healthDropped.gfUnseen.l)); // step 38
     // No silent breakage: a health export with no record from a source you named means --me does not name your devices.
     if (!own.some(r => r.source === 'health') && all.some(r => r.source === 'health' && r.account) && !all.some(r => r.source === 'health' && !r.account))
-      throw new Error('the health export holds no sleep (3 h or more asleep) or step record that could be read, up to now: ' + healthDropped.unreadable + ' record(s) could not be read. Pass the unzipped folder that holds sleep-*.json and steps-*.json (Fitbit), *_sleepData.json or UDSFile_*.json (Garmin), sleepmodel.csv and dailyactivity.csv (Oura) or com.samsung.shealth.*.csv (Samsung Health) or raw_tracker_steps.csv and sleep.csv (Withings) or ACTIVITY_MINUTE, ACTIVITY and SLEEP (Zepp) or sport per minute merged data.json and health detail data.json (Huawei Health) or activity-<date>-<id>.json and sleep_result.json (Polar) or *_MiFitness_hlth_center_fitness_data.csv (Mi Fitness) or sleeps.csv (Whoop) or Fit/Daily activity metrics/<date>.csv and Fit/All Sessions/*_SLEEP.json (Google Fit). Nothing was written.');
+      throw new Error('the health export holds no sleep (3 h or more asleep) or step record that could be read, up to now: ' + healthDropped.unreadable + ' record(s) could not be read. Pass the unzipped folder that holds sleep-*.json and steps-*.json, or UserSleeps_*.csv and steps_*.csv (Fitbit), *_sleepData.json or UDSFile_*.json (Garmin), sleepmodel.csv and dailyactivity.csv (Oura) or com.samsung.shealth.*.csv (Samsung Health) or raw_tracker_steps.csv and sleep.csv (Withings) or ACTIVITY_MINUTE, ACTIVITY and SLEEP (Zepp) or sport per minute merged data.json and health detail data.json (Huawei Health) or activity-<date>-<id>.json and sleep_result.json (Polar) or *_MiFitness_hlth_center_fitness_data.csv (Mi Fitness) or sleeps.csv or sueño.csv (Whoop) or Fit/Daily activity metrics/<date>.csv and Fit/All Sessions/*_SLEEP.json (Google Fit). Nothing was written.');
     if (!own.some(r => r.source === 'health')) throw new Error('none of the sleep or step records in the health export comes from a source you named: pass --me with each of your own devices and apps exactly as the export names them (its sourceName), e.g. --me "Your Name\'s Apple Watch" --me "Your Name\'s iPhone". To list the names in your export: grep -o \'sourceName="[^"]*"\' export.xml | sort | uniq -c' +
       (all.some(r => r.format === 'health-connect') ? '. For Health Connect, name each app that wrote your sleep or steps, e.g. --me "Samsung Health"; to list them: sqlite3 health_connect_export.db "select app_name, package_name from application_info_table"' : '') + '. Nothing was written.');
     if (healthDropped.unreadable) console.error('health export: ' + healthDropped.unreadable + ' sleep or step record(s) could not be read (no start, end or count where the export puts them) and were skipped');
+    if (healthDropped.offUnseen) console.error('health export: ' + healthDropped.offUnseen + ' night(s) carried a UTC offset in a form no export or reader shows (only ±hh:mm, ±hhmm, UTC±… and UTC or Z are read; e.g. "-300" is not): placed by --tz instead'); // step 45
     if (healthDropped.records) console.error('health export: ' + healthDropped.records + ' sleep or step record(s) from ' + healthDropped.sources + ' source(s) you did not name with --me were dropped (add --me "<source name>" if one of them is yours)');
   }
   const base = read(own, { tz, care: care.list });
@@ -4212,7 +4361,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { fitCrc, fitDecode, fitType, fitMonitoring, zipEntries, garminFitHours, FIT_EPOCH, kindSource, workingHours, BREAK_MIN, WORK_METHOD, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseSamsung, samsungTime, samsungOffset, parseWithings, withingsTime, withingsList, withingsSleepFile, parseZepp, zeppTime, zeppSleepFile, csvFirstLine, parseHuawei, huaweiOffset, jsonListItems, parsePolar, polarDuration, polarTime, parseMiFitness, miEpoch, miOffset, miCells, parseWhoop, whoopOffset, whoopTime, whoopSleepFile, parseGoogleFit, gfOffset, gfTime, gfDayFile, gfNorm, GF_LANGS, GF_UNSEEN, gfUnseenLang, gfUnseenSay, gfNanos, gfStage, gfDataPoints, GF_SEG, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { fitCrc, fitDecode, fitType, fitMonitoring, zipEntries, garminFitHours, FIT_EPOCH, kindSource, workingHours, BREAK_MIN, WORK_METHOD, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseSamsung, samsungTime, samsungOffset, parseWithings, withingsTime, withingsList, withingsSleepFile, parseZepp, zeppTime, zeppSleepFile, csvFirstLine, parseHuawei, huaweiOffset, jsonListItems, parsePolar, polarDuration, polarTime, parseMiFitness, miEpoch, miOffset, miCells, parseWhoop, whoopOffset, wearerOffset, WEARER_OFF, whoopTime, whoopSleepFile, WH_LANGS, whoopUnseenSay, parseGoogleFit, gfOffset, gfTime, gfDayFile, gfNorm, GF_LANGS, GF_UNSEEN, gfUnseenLang, gfUnseenSay, gfNanos, gfStage, gfDataPoints, GF_SEG, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
