@@ -92,6 +92,11 @@
  * (sessions) and sleep_stage (awake stages taken off their session). A whole account is one person's (it passes), and
  * its devices stay separate sources inside it, so a phone and a watch merge by the hour, never summed. A night or a walk
  * that also came through Health Connect counts once. Only a source added: steps-method stays hour-split.
+ * Withings (step 26): its own export (Health Mate web, Settings → Download my data: a zip of CSVs) is read for two
+ * files only: raw_tracker_steps.csv (start, then lists of segment durations and their steps, at the row's own offset,
+ * spread over each segment's hours) and sleep.csv (from, to; light + deep + REM asleep). The export names no device:
+ * rows that overlap in time are two trackers, kept as two sources inside the account (merged by the hour, never summed).
+ * Its day totals, workouts, stages, heart rate and weight are never opened. Only a source added: steps-method unchanged.
  *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
@@ -123,7 +128,7 @@
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|data.json|folder> ...] [--health <export.xml|Takeout|Garmin, Oura or Samsung Health folder|health_connect_export.db> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|data.json|folder> ...] [--health <export.xml|Takeout|Garmin, Oura, Samsung Health or Withings folder|health_connect_export.db> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`   `node mirror.js care [--care <file>]`
  */
 'use strict';
@@ -1090,9 +1095,10 @@ function healthCiteName(f) {
   const b = path.basename(f), m = b.replace(/[^\s_@\/]+@[^\s_\/]+/g, '@…').replace(/(^|[^\d-])\d{6,}(?![\d-])/g, '$1@…');
   return m + '~' + crypto.createHash('sha256').update('health|' + b + '|' + fs.statSync(f).size).digest('hex').slice(0, 4);
 }
-// Walks a folder by name only (no file is opened here), never following a link; returns the files each reader takes.
+// Walks a folder by name, never following a link; returns the files each reader takes. No file is opened here but a
+// bare sleep.csv, whose first line alone is read to tell Withings' (from, to) from Oura's (step 26).
 function accountFiles(dir) {
-  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], hc: [], other: 0 };
+  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], withingsSteps: [], withingsSleep: [], hc: [], other: 0 };
   const walk = (d, depth) => {
     if (depth > 8) return;
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : 1)) {
@@ -1104,6 +1110,8 @@ function accountFiles(dir) {
       else if (GARMIN_SLEEP.test(e.name)) found.garminSleep.push(f);
       else if (GARMIN_STEPS.test(e.name)) found.garminSteps.push(f);
       else if (GARMIN_UPLOADS.test(e.name) || GARMIN_FIT.test(e.name)) found.garminFit.push(f);
+      else if (WI_STEPS.test(e.name)) found.withingsSteps.push(f);
+      else if (WI_SLEEP.test(e.name) && withingsSleepFile(f)) found.withingsSleep.push(f); // step 26: a bare sleep.csv is Withings' or Oura's: its first line says
       else if (OURA_SLEEP.test(e.name)) found.ouraSleep.push(f);
       else if (OURA_STEPS.test(e.name)) found.ouraSteps.push(f);
       else if (HC_DB.test(e.name)) found.hc.push(f);
@@ -1125,7 +1133,7 @@ function healthJson(f, what) { // one file, whole: these are an account's 30-day
   return a;
 }
 function accountRaw(kind, dir, other) {
-  return { source: 'health', format: kind, account: true, key: 'health|' + kind + '|' + fs.realpathSync(dir), samples: [], sources: [{ fitbit: 'Fitbit account', garmin: 'Garmin account', oura: 'Oura account', samsung: 'Samsung Health account' }[kind]],
+  return { source: 'health', format: kind, account: true, key: 'health|' + kind + '|' + fs.realpathSync(dir), samples: [], sources: [{ fitbit: 'Fitbit account', garmin: 'Garmin account', oura: 'Oura account', samsung: 'Samsung Health account', withings: 'Withings account' }[kind]],
     notRead: 0, inBed: 0, unreadable: 0, filesNotRead: other || 0, file: kind, fitRead: 0, fitOther: 0, fitRefused: 0 };
 }
 // One CSV row: cells split at the delimiter; a quote opens a quoted cell only at the cell's start ("" is a quote), so a
@@ -1288,6 +1296,107 @@ function parseSamsung(dir, files, tz, other) {
       }
     });
     quarters.forEach(t => raw.samples.push(t));
+  }
+  return raw;
+}
+// ---- Withings (step 26): its own export, Health Mate web → Settings → Download my data ---------------------------------
+// Withings writes a zip of CSV files, one per kind, for one user of the account (the export asks which). Withings
+// documents the categories (activity, sleep, weight, blood pressure, temperature) but not the columns: the files and
+// columns below follow a real export's files published with an open-source reader (jorgenlt/withings-data-reader: its
+// sleep.csv and raw_*.csv files) and a second open reader that reads raw_tracker_steps.csv (withings-to-influxdb).
+// - sleep.csv: from, to (ISO times with the device's own offset: "2023-07-27T00:36:00+02:00"), light (s), deep (s),
+//   rem (s), awake (s), and heart rate, snoring and events (never read). One row per night (a watch's, a ring's or a
+//   Sleep Analyzer mat's); asleep is light + deep + rem. Two of the account's devices on one night merge (step 17).
+// - raw_tracker_steps.csv: start (ISO, own offset), duration and value: two lists ("[60,120]", "[34,0]") of the same
+//   length; the segments follow each other from start (a row's durations sum to the next row's start, as in the
+//   published raw_tracker_sleep-state.csv), each value the steps in its segment. Spread over each segment (step 21) and
+//   summed per UTC quarter hour inside the reader, as Samsung's and Health Connect's are.
+// The export names no device. One device's rows follow each other; rows that overlap in time can only be two trackers
+// (a watch and the phone app) counting the same walk, so each row joins the first lane whose last row ended by its
+// start, and each lane is a source inside the account: an hour two lanes counted takes the higher, never the sum (step
+// 19). One device is one lane, exactly. Never opened: aggregates_steps.csv and activities.csv (day totals and workouts:
+// the segments already hold every step, and a day total would compete with them by a rule the export does not state),
+// raw_tracker_sleep-state and raw_bed_* (stages: sleep.csv already says how much was asleep), heart rate, weight,
+// blood pressure, the account and user files: counted.
+const WI_STEPS = /^raw_tracker_steps\.csv$/i, WI_SLEEP = /^sleep\.csv$/i;
+const WI_TIME = /^(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?)(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
+function withingsTime(v) { // "2023-07-27T00:36:00+02:00" → { ms, off: '+02:00' }; null without its own offset
+  const m = WI_TIME.exec(String(v || '').trim());
+  if (!m) return null;
+  const off = m[3] === 'Z' ? '+00:00' : m[3], ms = Date.parse(m[1] + (m[2] || '') + off);
+  return isNaN(ms) ? null : { ms, off };
+}
+function withingsList(v) { // "[60,120]" → [60, 120]; null unless every item is a number
+  const m = /^\[(.*)\]$/.exec(String(v || '').trim());
+  if (!m) return null;
+  const a = m[1].trim() === '' ? [] : m[1].split(',').map(x => x.trim() === '' ? NaN : Number(x));
+  return a.every(x => isFinite(x)) ? a : null;
+}
+function withingsSleepFile(f) { // a bare sleep.csv: Withings' when its first line starts from, to (Oura's has bedtime_start)
+  const fd = fs.openSync(f, 'r'), b = Buffer.alloc(512);
+  let n;
+  try { n = fs.readSync(fd, b, 0, 512, 0); } finally { fs.closeSync(fd); }
+  const c = csvCells(b.toString('utf8', 0, n).replace(/^\uFEFF/, '').split(/\r?\n/)[0], ',').map(x => x.trim().toLowerCase());
+  return c[0] === 'from' && c[1] === 'to';
+}
+// Streams one Withings CSV (never whole), header first; onRow(cells by column name, lineNo). Needs every column in need.
+function withingsRows(f, need, onRow) {
+  const size = fs.statSync(f).size;
+  if (size > HEALTH_FILE_MAX) throw new Error('--health: ' + path.basename(f) + ' is ' + Math.round(size / 1e6) + ' MB, larger than any Withings export file. Nothing was written.');
+  let cols = null;
+  eachLine(f, (line, n) => {
+    if (!cols) {
+      cols = csvCells(line.replace(/^\uFEFF/, ''), ',').map(c => c.trim().toLowerCase());
+      const miss = need.filter(c => !cols.includes(c));
+      if (miss.length) throw new Error('--health: ' + path.basename(f) + ' is not a Withings export file this mirror can read (no ' + miss.join(', ') + ' column). Nothing was written.');
+      return;
+    }
+    if (!line.trim()) return;
+    const cells = csvCells(line, ','), row = {};
+    if (cells.length !== cols.length) { onRow(null, n); return; }
+    cols.forEach((c, i) => { row[c] = cells[i].trim(); });
+    onRow(row, n);
+  });
+}
+function parseWithings(dir, files, tz, other) {
+  const raw = accountRaw('withings', dir, other);
+  const secs = v => v === '' || v === undefined ? 0 : Number(v);
+  for (const f of files.withingsSleep || []) {
+    const cite = healthCiteName(f);
+    withingsRows(f, ['from', 'to', 'light (s)', 'deep (s)'], (x, n) => {
+      if (!x) { raw.unreadable++; return; }
+      const s = withingsTime(x.from), e = withingsTime(x.to), v = (secs(x['light (s)']) + secs(x['deep (s)']) + secs(x['rem (s)'])) / 60;
+      if (!s || !e || !(e.ms >= s.ms) || !(v >= 0) || !isFinite(v) || v > (e.ms - s.ms) / 6e4 + 1) { raw.unreadable++; return; }
+      if (!v) { raw.inBed++; return; } // a night with no light, deep or REM time is time in bed, not sleep
+      raw.samples.push({ k: 'sleep', src: 0, a: s.ms, b: e.ms, off: s.off, offEnd: e.off, v, line: n, file: cite });
+    });
+  }
+  for (const f of files.withingsSteps || []) {
+    const cite = healthCiteName(f), rows = [];
+    withingsRows(f, ['start', 'duration', 'value'], (x, n) => {
+      if (!x) { raw.unreadable++; return; }
+      const s = withingsTime(x.start), d = withingsList(x.duration), v = withingsList(x.value);
+      if (!s || !d || !v || d.length !== v.length || d.some(t => !(t >= 0)) || v.some(t => !(t >= 0))) { raw.unreadable++; return; }
+      const segs = [];
+      let t = s.ms;
+      d.forEach((sec, i) => { segs.push([t, t + sec * 1e3, v[i]]); t += sec * 1e3; }); // the segments follow each other from start
+      if (v.some(c => c > 0)) rows.push({ a: s.ms, b: t, off: s.off, line: n, segs });
+    });
+    rows.sort((p, q) => p.a - q.a || p.line - q.line);
+    const laneEnd = [], quarters = new Map(); // lane → its last row's end; rows that overlap in time are two trackers
+    for (const r of rows) {
+      let lane = laneEnd.findIndex(end => end <= r.a);
+      if (lane < 0) { lane = laneEnd.length; if (lane) raw.sources.push('Withings account'); }
+      laneEnd[lane] = r.b;
+      for (const [a, b, c] of r.segs) {
+        if (!c) continue;
+        for (const p of quarterPieces(a, b, c)) { // step 21: a segment spanning quarters is spread over them pro rata
+          const qk = lane + '|' + r.off + '|' + p.q, q = quarters.get(qk);
+          if (q) { q.v += p.v; if (p.a < q.a) { q.a = p.a; q.b = p.a; q.line = r.line; } } else quarters.set(qk, { k: 'steps', src: lane, a: p.a, b: p.a, v: p.v, off: r.off, offEnd: r.off, line: r.line, file: cite });
+        }
+      }
+    }
+    quarters.forEach(q => raw.samples.push(q));
   }
   return raw;
 }
@@ -1624,15 +1733,17 @@ function readHealth(p, opts) {
   if (!fs.existsSync(p)) throw new Error('--health: ' + p + ' does not exist. Nothing was written.');
   if (/\.(zip|tgz|tar|tar\.gz)$/i.test(p) && !GARMIN_UPLOADS.test(path.basename(p))) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the folder it writes (apple_health_export, Takeout, your Garmin or Oura export, or the folder holding health_connect_export.db) or a file in it. Nothing was written.');
   if (!fs.statSync(p).isDirectory()) { // a single file named by the person
-    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [] };
+    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], withingsSteps: [], withingsSleep: [] };
     if (FITBIT_SLEEP.test(b)) files.fitbitSleep.push(p); else if (FITBIT_STEPS.test(b)) files.fitbitSteps.push(p); else if (GARMIN_SLEEP.test(b)) files.garminSleep.push(p);
     else if (GARMIN_STEPS.test(b)) files.garminSteps.push(p);
     else if (GARMIN_UPLOADS.test(b) || GARMIN_FIT.test(b)) files.garminFit.push(p);
+    else if (WI_STEPS.test(b)) files.withingsSteps.push(p); else if (WI_SLEEP.test(b) && withingsSleepFile(p)) files.withingsSleep.push(p); // step 26
     else if (OURA_SLEEP.test(b)) files.ouraSleep.push(p); else if (OURA_STEPS.test(b)) files.ouraSteps.push(p);
     else if (SH_STEPS.test(b)) files.samsungSteps.push(p); else if (SH_SLEEP.test(b)) files.samsungSleep.push(p); else if (SH_STAGE.test(b)) files.samsungStage.push(p);
     else if (HC_DB.test(b) || /\.db$/i.test(b)) return [parseHealthConnect(p)];
     else return [parseHealth(p)];
     if (files.samsungSteps.length + files.samsungSleep.length + files.samsungStage.length) return [parseSamsung(p, files, tz)];
+    if (files.withingsSteps.length + files.withingsSleep.length) return [parseWithings(p, files, tz)];
     return files.garminSleep.length + files.garminSteps.length + files.garminFit.length ? [parseGarmin(p, files, tz)] : files.ouraSleep.length + files.ouraSteps.length ? [parseOura(p, files, tz)] : [parseFitbit(p, files, tz)];
   }
   const out = [];
@@ -1644,8 +1755,9 @@ function readHealth(p, opts) {
   if (files.garminSleep.length + files.garminSteps.length + files.garminFit.length) out.push(parseGarmin(p, files, tz, other()));
   if (files.ouraSleep.length + files.ouraSteps.length) out.push(parseOura(p, files, tz, other()));
   if (files.samsungSteps.length + files.samsungSleep.length) out.push(parseSamsung(p, files, tz, other())); // step 25
+  if (files.withingsSteps.length + files.withingsSleep.length) out.push(parseWithings(p, files, tz, other())); // step 26
   for (const f of files.hc) out.push(parseHealthConnect(f));
-  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json (Google Takeout), no Garmin *_sleepData.json or UDSFile_*.json, no Oura sleepmodel.csv or dailyactivity.csv, no Samsung Health com.samsung.shealth.tracker.pedometer_step_count.*.csv or com.samsung.shealth.sleep.*.csv, no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
+  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json (Google Takeout), no Garmin *_sleepData.json or UDSFile_*.json, no Oura sleepmodel.csv or dailyactivity.csv, no Samsung Health com.samsung.shealth.tracker.pedometer_step_count.*.csv or com.samsung.shealth.sleep.*.csv, no Withings raw_tracker_steps.csv or sleep.csv (from, to), no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
   return out;
 }
 // Consent gate for a health export. A record passes only when its source (the device or app the export names,
@@ -3034,6 +3146,7 @@ const GUIDE = [
   '                      account is one person\'s, so every sleep and step record in it is read as yours.',
   '                      Also a Samsung Health export (the samsunghealth_* folder from Settings,',
   '                      Download personal data): a whole account, read as yours.',
+  '                      Also a Withings export (the unzipped folder from Download my data): read as yours.',
   '                      Also an Oura export (the folder with sleepmodel.csv and dailyactivity.csv) or',
   '                      Android\'s Health Connect export (the folder with health_connect_export.db; name',
   '                      each app that writes your sleep or steps with --me; needs Node 22.13 or later)',
@@ -3114,6 +3227,15 @@ const GUIDE = [
   'and its GPS, weight, your profile, Samsung\'s own day totals and every other file are never opened.',
   'Your phone and your watch count the same walk: each hour takes the higher device, never the sum. If',
   'Samsung Health also syncs to Health Connect and you pass both, a night or a walk in both counts once.',
+  '',
+  'Withings (ScanWatch, Steel HR, a ring or the Sleep Analyzer mat): on the Health Mate web dashboard, your',
+  'avatar, Settings, choose yourself, Download my data; unzip what it sends and pass the folder:',
+  '--health ~/Downloads/withings_data. Only raw_tracker_steps.csv (your steps, segment by segment, at the',
+  'device\'s own UTC offset) and sleep.csv (your nights: light, deep and REM are asleep) are opened, one file',
+  'at a time; Withings\' own day totals (aggregates_steps.csv), workouts, sleep stages, heart rate, weight,',
+  'blood pressure and every other file are never opened. Rows that overlap in time are two trackers counting',
+  'the same walk: each hour takes the higher, never the sum. If Withings also syncs to Apple Health or Health',
+  'Connect and you pass both, a night or a walk in both counts once.',
   '',
   'Steps from two of your devices: a phone and a watch count the same walk, so their steps are never added.',
   'Each hour of a day takes the higher device\'s count, and the day adds the hours up: a phone left on the',
@@ -3208,7 +3330,7 @@ function main(argv) {
   if (healths.length) {
     // No silent breakage: a health export with no record from a source you named means --me does not name your devices.
     if (!own.some(r => r.source === 'health') && all.some(r => r.source === 'health' && r.account) && !all.some(r => r.source === 'health' && !r.account))
-      throw new Error('the health export holds no sleep (3 h or more asleep) or step record that could be read, up to now: ' + healthDropped.unreadable + ' record(s) could not be read. Pass the unzipped folder that holds sleep-*.json and steps-*.json (Fitbit), *_sleepData.json or UDSFile_*.json (Garmin), sleepmodel.csv and dailyactivity.csv (Oura) or com.samsung.shealth.*.csv (Samsung Health). Nothing was written.');
+      throw new Error('the health export holds no sleep (3 h or more asleep) or step record that could be read, up to now: ' + healthDropped.unreadable + ' record(s) could not be read. Pass the unzipped folder that holds sleep-*.json and steps-*.json (Fitbit), *_sleepData.json or UDSFile_*.json (Garmin), sleepmodel.csv and dailyactivity.csv (Oura) or com.samsung.shealth.*.csv (Samsung Health) or raw_tracker_steps.csv and sleep.csv (Withings). Nothing was written.');
     if (!own.some(r => r.source === 'health')) throw new Error('none of the sleep or step records in the health export comes from a source you named: pass --me with each of your own devices and apps exactly as the export names them (its sourceName), e.g. --me "Your Name\'s Apple Watch" --me "Your Name\'s iPhone". To list the names in your export: grep -o \'sourceName="[^"]*"\' export.xml | sort | uniq -c' +
       (all.some(r => r.format === 'health-connect') ? '. For Health Connect, name each app that wrote your sleep or steps, e.g. --me "Samsung Health"; to list them: sqlite3 health_connect_export.db "select app_name, package_name from application_info_table"' : '') + '. Nothing was written.');
     if (healthDropped.unreadable) console.error('health export: ' + healthDropped.unreadable + ' sleep or step record(s) could not be read (no start, end or count where the export puts them) and were skipped');
@@ -3235,7 +3357,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { fitCrc, fitDecode, fitType, fitMonitoring, zipEntries, garminFitHours, FIT_EPOCH, kindSource, workingHours, BREAK_MIN, WORK_METHOD, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseSamsung, samsungTime, samsungOffset, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { fitCrc, fitDecode, fitType, fitMonitoring, zipEntries, garminFitHours, FIT_EPOCH, kindSource, workingHours, BREAK_MIN, WORK_METHOD, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseSamsung, samsungTime, samsungOffset, parseWithings, withingsTime, withingsList, withingsSleepFile, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }

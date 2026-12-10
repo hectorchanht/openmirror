@@ -869,8 +869,8 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Samsung Health/.test(page) && /<li data-en="Samsung Health[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 25');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Withings/.test(page) && /<li data-en="Withings[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 26');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
   /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
   /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
@@ -934,13 +934,26 @@ ok(/<li data-en="Garmin's hours[^"]*Shipped: the zip read one entry at a time wi
   /第二十四步已上線：Garmin 之逐小時/.test(page) && /活動檔（你的運動及其 GPS 路線）只讀類型，從不解碼/.test(page) && !/下一步：Garmin 之逐小時/.test(page),
   'ROADMAP and STATUS mark step 24 (Garmin\'s hours) shipped, in both languages, and name step 25: ' + status);
 ok(/<li data-en="Samsung Health[^"]*Shipped: only pedometer_step_count, sleep and the awake rows of sleep_stage read; a whole account passes, its devices kept apart[^"]*once beside Health Connect; only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Withings/.test(page) &&
-  /Step 25 shipped: Samsung Health/.test(status) && /Download personal data/.test(status) && /never added/.test(status) && /counts once/.test(status) && /Samsung's own day totals never are/.test(status) && /Next: Withings/.test(status) && !/Next: Samsung Health/.test(page) &&
-  /第二十五步已上線：Samsung Health/.test(page) && /同一晚或同一次步行只計一次/.test(page) && /下一步：Withings/.test(page) && !/下一步：Samsung Health/.test(page),
+  /Step 25 shipped: Samsung Health/.test(status) && /Download personal data/.test(status) && /never added/.test(status) && /counts once/.test(status) && /Samsung's own day totals never are/.test(status) && !/Next: Samsung Health/.test(page) &&
+  /第二十五步已上線：Samsung Health/.test(page) && /同一晚或同一次步行只計一次/.test(page) && !/下一步：Samsung Health/.test(page),
   'ROADMAP and STATUS mark step 25 (Samsung Health) shipped, in both languages, and name step 26: ' + status);
 ok(/## Samsung Health \(step 25\)/.test(brief14) && /Is it worth it, beside Health Connect\./.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) && /What is read, and what never is/.test(brief14) &&
   /the account rule, with devices kept apart/.test(brief14) && /Two exports of one night or one walk count once/.test(brief14) && /`steps-method` stays `hour-split`/.test(brief14) && /are \*\*not\*\* read/.test(brief14) &&
   /25\. Samsung Health[^\n]*Shipped/.test(brief14) && /^26\. Withings/m.test(brief14) && /Samsung Health \(step 25\) keeps no state/.test(brief14),
   'BRIEF.md says whether Samsung\'s export is worth it beside Health Connect, which files hold what, what is read and never, the source rule and why, counting once, marks step 25 shipped and names step 26');
+ok(/<li data-en="Withings[^"]*Shipped: only raw_tracker_steps\.csv and sleep\.csv read \(light \+ deep \+ REM asleep\); a whole export passes, rows that overlap kept apart as two trackers merged by the hour[^"]*once beside Apple Health and Health Connect; only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Zepp/.test(page) &&
+  /Step 26 shipped: Withings/.test(status) && /Download my data/.test(status) && /never added/.test(status) && /two trackers/.test(status) && /Withings' own day totals, workouts, sleep stages, heart rate, weight and blood pressure never are/.test(status) && /Next: Zepp/.test(status) && !/Next: Withings/.test(page) &&
+  /Samsung Health and Withings exports/.test(status) && /第二十六步已上線：Withings/.test(page) && /時間重疊之行即兩部追蹤器/.test(page) && /下一步：Zepp/.test(page) && !/下一步：Withings/.test(page) &&
+  status.indexOf('Step 26 shipped') < status.indexOf('Step 25 shipped'),
+  'ROADMAP and STATUS mark step 26 (Withings) shipped, in both languages, and name step 27: ' + status);
+ok(/## Withings \(step 26\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
+  /What is read, and what never is/.test(brief14) && /the account rule, with trackers kept apart/.test(brief14) && /Two exports of one night or one walk count once/.test(brief14) && /`steps-method` stays `hour-split`/.test(brief14) &&
+  /jorgenlt\/withings-data-reader/.test(brief14) && /01:03 \+ 10,500 s = 03:58/.test(brief14) && /are \*\*not\*\* read/.test(brief14) && /first line alone tells them apart/.test(brief14) &&
+  /26\. Withings[^\n]*Shipped/.test(brief14) && /^27\. Zepp/m.test(brief14) && /Withings \(step 26\) keeps no state/.test(brief14),
+  'BRIEF.md says whether Withings\' export is worth it beside Apple Health and Health Connect, which files hold what and on what evidence, what is read and never, the source rule and why, counting once, marks step 26 shipped and names step 27');
+ok(/Withings \(ScanWatch, Steel HR, a ring or the Sleep Analyzer mat\)/.test(M.GUIDE) && /Download my data/.test(M.GUIDE) && /raw_tracker_steps\.csv/.test(M.GUIDE) && /aggregates_steps\.csv\), workouts, sleep stages/.test(M.GUIDE) &&
+  /Rows that overlap in time are two trackers/.test(M.GUIDE) && /Withings also syncs to Apple Health or Health/.test(M.GUIDE) && /Also a Withings export/.test(M.GUIDE),
+  'the guide (step 26) says how to export Withings, the files read, what is never opened, and that trackers and a synced copy count once');
 ok(/Samsung Health \(Galaxy Watch, Samsung phone\)/.test(M.GUIDE) && /Download personal data/.test(M.GUIDE) && /com\.samsung\.shealth\.tracker\.pedometer_step_count\.\*\.csv/.test(M.GUIDE) && /Samsung's own day totals and every other file are never opened/.test(M.GUIDE) &&
   /each hour takes the higher device, never the sum/.test(M.GUIDE) && /a night or a walk in both counts once/.test(M.GUIDE),
   'the guide (step 25) says how to export Samsung Health, the files read, what is never opened, and that devices and Health Connect count once');
@@ -2979,6 +2992,139 @@ function samsungChecks(Mx, dir) {
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t25, from, to); } catch (e) { return false; } try { return !Mx || !samsungChecks(Mx, sd).length; } catch (e) { return false; } }).map(m => m[0]);
   ok(!survived.length && !missing.length, 'samsung health seam (step 25): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
   fs.rmSync(t25, { recursive: true, force: true });
+}
+
+// --- step 26: Withings (its own export: Health Mate web, Settings → Download my data, a zip of CSVs) ------------------
+// sleep.csv's header is the one a real export writes (published with jorgenlt/withings-data-reader); raw_tracker_steps.csv
+// is start, duration, value (two lists), its segments following each other from start. --tz is Europe/London (UTC+0 in
+// November), so a row read at its own offset (+09:00 Tokyo, −05:00 New York) and one placed by --tz differ.
+// Steps, Nov 2 (+09:00): the watch's row 10:50 [600,600] [300,500] and its next row 11:10 [3000] [1000] follow each
+// other (one lane); the phone's row 11:00 [3600] [1200] overlaps them (a second lane). Hour 10 is 300; hour 11 takes the
+// watch's 1,500, never 2,700: the day is 1,800. Nov 5 23:50 at −05:00 for 20 min crosses New York's midnight: 200 on
+// each day. A row of 0 steps is no record; lists of unequal length, a bad start, a start without its own offset and a
+// row with too many cells are unreadable; a row after now is never counted. Sleep: 23:00–07:00 at +01:00, light 4 h,
+// deep 2 h, REM 1 h, awake 1 h: 420 min asleep; a row with no light, deep or REM is time in bed; a row from "yesterday"
+// is unreadable. aggregates_steps, activities, raw_hr_hr, weight, raw_tracker_sleep-state and account are never opened.
+const TZ26 = 'Europe/London', NOW26 = '2026-12-01T00:00:00Z';
+function withingsExport(root) {
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(path.join(root, 'sleep.csv'), [
+    'from,to,light (s),deep (s),rem (s),awake (s),wake up,Duration to sleep (s),Duration to wake up (s),Snoring (s),Snoring episodes,Average heart rate,Heart rate (min),Heart rate (max),Night events',
+    '2026-11-01T23:00:00+01:00,2026-11-02T07:00:00+01:00,14400,7200,3600,3600,2,120,60,0,0,58,49,77,"SECRET, an event"',
+    '2026-11-03T13:00:00+01:00,2026-11-03T13:20:00+01:00,0,0,0,1200,0,0,0,0,0,61,55,70,',
+    'yesterday,2026-11-04T07:00:00+01:00,14400,7200,3600,0,0,0,0,0,0,58,49,77,',
+    ''].join('\n'));
+  fs.writeFileSync(path.join(root, 'raw_tracker_steps.csv'), [
+    'start,duration,value',
+    '2026-11-02T10:50:00+09:00,"[600,600]","[300,500]"',
+    '2026-11-02T11:00:00+09:00,[3600],[1200]',
+    '2026-11-02T11:10:00+09:00,[3000],[1000]',
+    '2026-11-05T23:50:00-05:00,[1200],[400]',
+    '2026-11-07T12:00:00+00:00,"[60,60]","[0,0]"',
+    '2026-11-08T12:00:00+00:00,"[60,60]","[5]"',
+    '11/08/2026 12:00,[60],[50]',
+    '2026-11-08T12:00:00,[60],[50]',
+    '2026-11-09T12:00:00+00:00,[60],[50],x',
+    '2026-12-25T12:00:00+00:00,[60],[900]',
+    ''].join('\n'));
+  for (const f of ['aggregates_steps.csv', 'activities.csv', 'raw_hr_hr.csv', 'weight.csv', 'raw_tracker_sleep-state.csv', 'account.csv']) fs.writeFileSync(path.join(root, f), 'SECRET\n');
+  return root;
+}
+function withingsHC() { // the same night and walk, also synced to Health Connect (or Apple Health) by the Withings app
+  return { source: 'health', format: 'health-connect', key: 'health|hc26', file: 'health_connect_export.db~0026', sources: ['Withings'], notRead: 0, inBed: 0, unreadable: 0,
+    samples: [{ k: 'sleep', src: 0, a: Date.parse('2026-11-01T22:05:00Z'), b: Date.parse('2026-11-02T05:55:00Z'), off: '+01:00', offEnd: '+01:00', v: 440, line: 3 },
+      { k: 'steps', src: 0, a: Date.parse('2026-11-02T02:00:00Z'), b: Date.parse('2026-11-02T03:00:00Z'), off: '+09:00', offEnd: '+09:00', v: 1500, line: 4 }] };
+}
+// The checks on the step 26 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function withingsChecks(Mx, dir) {
+  const bad = [];
+  let raws;
+  try { raws = Mx.readHealth(dir, { tz: TZ26 }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'withings' && r.account === true && r.sources.length === 2 && r.sources.every(s => s === 'Withings account'))) bad.push('one Withings account export, two lanes (rows that overlap): ' + JSON.stringify(raws.map(x => [x.format, x.sources])));
+  if (!(r.unreadable === 5 && r.inBed === 1 && r.filesNotRead === 6)) bad.push('counts: a bad sleep time, unequal lists, a bad start, a start without offset and a long row unreadable (5); a night with no sleep stage in bed (1); six other files never opened (6): ' + JSON.stringify({ u: r.unreadable, b: r.inBed, f: r.filesNotRead }));
+  let g;
+  try { g = Mx.ownRecords(raws, [ME], { now: NOW26, tz: TZ26 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+  const st = g.own.filter(x => x.kind === 'steps'), on = d => st.find(x => x.date.slice(0, 10) === '2026-11-' + String(d).padStart(2, '0'));
+  const got = {};
+  st.forEach(x => { got[+x.date.slice(8, 10)] = x.steps; });
+  if (JSON.stringify(got) !== JSON.stringify({ 2: 1800, 5: 200, 6: 200 })) bad.push('step days: overlapping rows merged by the hour (never summed), segments in turn, a row across midnight split at its own offset, never a 0, a bad row or a future one: ' + JSON.stringify(got));
+  if (!(on(2) && on(2).hours && on(2).hours[10] === 300 && on(2).hours[11] === 1500 && /\+09:00$/.test(on(2).date))) bad.push('Nov 2 by the hour at the row\'s +09:00 (300 at 10, 1500 at 11): ' + JSON.stringify(on(2)));
+  if (!(on(5) && on(5).hours && on(5).hours[23] === 200 && /-05:00$/.test(on(5).date))) bad.push('a row at −05:00 is read at its own offset: ' + JSON.stringify(on(5)));
+  if (!(on(2) && /^raw_tracker_steps\.csv~[0-9a-f]{4}$/.test(on(2).health) && on(2).line === 2)) bad.push('a Withings step day cites its file and the earliest line of the lane that counted most: ' + JSON.stringify(on(2) && [on(2).health, on(2).line]));
+  const nights = g.own.filter(x => x.kind === 'night');
+  if (!(nights.length === 1 && nights[0].mins === 420 && nights[0].date === '2026-11-01T23:00:00+01:00' && /^sleep\.csv~[0-9a-f]{4}$/.test(nights[0].health) && nights[0].line === 2)) bad.push('one night of 420 min (light + deep + REM; awake not) at +01:00, cited by line: ' + JSON.stringify(nights));
+  if (/SECRET|tester/.test(JSON.stringify(g))) bad.push('no event, other file or folder name leaves the gate');
+  // The Withings app also syncs to Health Connect or Apple Health: the same night and walk, passed twice, count once.
+  let both;
+  try { both = Mx.ownRecords(raws.concat([withingsHC()]), [ME, 'Withings'], { now: NOW26, tz: TZ26 }).own; } catch (e) { return bad.concat(['with Health Connect: ' + e.message]); }
+  const n2 = both.find(x => x.kind === 'steps' && x.date.slice(0, 10) === '2026-11-02'), bn = both.filter(x => x.kind === 'night');
+  if (!(n2 && n2.steps === 1800 && bn.length === 1 && bn[0].mins === 420)) bad.push('a night and a walk in both Withings\' export and Health Connect count once: ' + JSON.stringify([n2 && n2.steps, bn.map(x => x.mins)]));
+  let one;
+  try { one = Mx.readHealth(path.join(dir, 'raw_tracker_steps.csv'), { tz: TZ26 }).concat(Mx.readHealth(path.join(dir, 'sleep.csv'), { tz: TZ26 })); } catch (e) { one = [{ error: e.message }]; }
+  if (!(one.length === 2 && one.every(x => x.format === 'withings') && one[0].samples.some(x => x.k === 'steps') && one[1].samples.some(x => x.k === 'sleep'))) bad.push('raw_tracker_steps.csv and sleep.csv named alone are read as Withings: ' + JSON.stringify(one.map(x => x.error || x.format)));
+  let rd;
+  try { rd = Mx.read(st, { tz: TZ26, now: NOW26 }); } catch (e) { return bad.concat(['read threw: ' + e.message]); }
+  if (Mx.numbersOf(rd)['steps-method'] !== 'hour-split') bad.push('only a source is added: steps-method stays hour-split');
+  return bad;
+}
+{
+  const t26 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step26-'));
+  const wd = withingsExport(path.join(t26, 'data_tester_1764590000'));
+  const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+  fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+  fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+  try { M.readHealth(wd, { tz: TZ26 }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+  ok(opened.sort().join() === 'raw_tracker_steps.csv,sleep.csv,sleep.csv',
+    'withings: only raw_tracker_steps.csv and sleep.csv are opened (sleep.csv twice: its first line, then the file); day totals, workouts, heart rate, weight, stages and the account never: ' + opened.join());
+  const bad26 = withingsChecks(M, wd);
+  ok(!bad26.length, 'withings seam (step 26): segments in turn, overlapping rows merged by the hour at each row\'s offset, light + deep + REM asleep, once beside Health Connect, cites, method unchanged: ' + bad26.join('; '));
+  ok(M.withingsTime('2023-07-27T00:36:00+02:00').ms === Date.parse('2023-07-26T22:36:00Z') && M.withingsTime('2023-07-27T00:36:00+02:00').off === '+02:00' && M.withingsTime('2023-07-27T00:36:00Z').off === '+00:00' &&
+    M.withingsTime('2023-07-27T00:36:00') === null && M.withingsTime('27/07/2023') === null && JSON.stringify(M.withingsList('[60, 120]')) === '[60,120]' && JSON.stringify(M.withingsList('[]')) === '[]' &&
+    M.withingsList('60,120') === null && M.withingsList('[60,x]') === null && M.withingsList('[60,]') === null,
+    'withings time and lists: an ISO time with its own offset only; a list in brackets of numbers only');
+  // A bare sleep.csv is Withings' only when its first line starts from, to: an Oura sleep.csv still reads as Oura's.
+  const os26 = path.join(t26, 'oura-sleep'); fs.mkdirSync(os26);
+  fs.writeFileSync(path.join(os26, 'sleep.csv'), 'id,bedtime_start,bedtime_end,total_sleep_duration,type\n1,2026-11-01T23:00:00+00:00,2026-11-02T07:00:00+00:00,25200,long_sleep\n');
+  let oura26;
+  try { oura26 = M.readHealth(os26, { tz: 'UTC' }); } catch (e) { oura26 = [{ format: e.message }]; }
+  ok(oura26.length === 1 && oura26[0].format === 'oura' && !M.withingsSleepFile(path.join(os26, 'sleep.csv')) && M.withingsSleepFile(path.join(wd, 'sleep.csv')), 'a sleep.csv with Oura\'s header is still Oura\'s, one with from, to is Withings\': ' + JSON.stringify(oura26.map(x => x.format)));
+  // A file named like Withings' without its columns stops the run, naming the column; nothing is guessed.
+  const odd = path.join(t26, 'odd'); fs.mkdirSync(odd);
+  fs.writeFileSync(path.join(odd, 'raw_tracker_steps.csv'), 'when,steps\n1,2\n');
+  let msg = '';
+  try { M.readHealth(odd, { tz: TZ26 }); } catch (e) { msg = e.message; }
+  ok(/not a Withings export file this mirror can read \(no start, duration, value column\)/.test(msg) && /Nothing was written/.test(msg), 'a Withings-named file without its columns stops the run and names them: ' + msg);
+  // The whole run, both languages: it reads, and no event, other file or export folder leaks into a reading.
+  const said = lang => {
+    const o = path.join(t26, 'out-' + lang);
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', TZ26, '--lang', lang, '--health', wd, '--out', o, '--answers', path.join(t26, 'ans')], { encoding: 'utf8' });
+    return r.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + r.status + ' ' + r.stderr;
+  };
+  const en26 = said('en'), zh26 = said('zh');
+  ok(/raw_tracker_steps\.csv~[0-9a-f]{4}/.test(en26) && /raw_tracker_steps\.csv~[0-9a-f]{4}/.test(zh26) && !/SECRET|tester/.test(en26 + zh26),
+    'a Withings export reads end to end in both languages, cites its files, and leaks no event, other file or folder name: ' + en26.slice(0, 200));
+  const muts = [
+    ['overlapping rows summed (one lane)', 'let lane = laneEnd.findIndex(end => end <= r.a);', 'let lane = laneEnd.length ? 0 : -1;'],
+    ['segments all placed at the row\'s start', "d.forEach((sec, i) => { segs.push([t, t + sec * 1e3, v[i]]); t += sec * 1e3; });", "d.forEach((sec, i) => { segs.push([t, t + sec * 1e3, v[i]]); });"],
+    ['a step row\'s offset ignored', 'rows.push({ a: s.ms, b: t, off: s.off, line: n, segs });', 'rows.push({ a: s.ms, b: t, off: null, line: n, segs });'],
+    ['a sleep row\'s offset ignored', "raw.samples.push({ k: 'sleep', src: 0, a: s.ms, b: e.ms, off: s.off, offEnd: e.off, v, line: n, file: cite });\n    });\n  }\n  for (const f of files.withingsSteps", "raw.samples.push({ k: 'sleep', src: 0, a: s.ms, b: e.ms, v, line: n, file: cite });\n    });\n  }\n  for (const f of files.withingsSteps"],
+    ['REM not counted as sleep', " + secs(x['rem (s)'])) / 60;", ') / 60;'],
+    ['awake counted as sleep', " + secs(x['rem (s)'])) / 60;", " + secs(x['rem (s)']) + secs(x['awake (s)'])) / 60;"],
+    ['a night with no sleep kept', "if (!v) { raw.inBed++; return; } // a night with no light", "if (false) { raw.inBed++; return; } // a night with no light"],
+    ['unequal lists read', 'd.length !== v.length || ', ''],
+    ['a segment placed whole in its first quarter', 'for (const p of quarterPieces(a, b, c)) { // step 21: a segment', 'for (const p of quarterPieces(a, a, c)) { // step 21: a segment'],
+    ['sleep.csv never told apart', "return c[0] === 'from' && c[1] === 'to';", 'return false;'],
+    ['step files never found', 'else if (WI_STEPS.test(e.name)) found.withingsSteps.push(f);', ''],
+    ['the account not passed as the owner\'s', "const raw = accountRaw('withings', dir, other);", "const raw = Object.assign(accountRaw('withings', dir, other), { account: false });"],
+    ['a lone file not routed', 'if (files.withingsSteps.length + files.withingsSleep.length) return [parseWithings(p, files, tz)];', ''],
+    ['a Withings folder skipped', 'if (files.withingsSteps.length + files.withingsSleep.length) out.push(parseWithings(p, files, tz, other())); // step 26', ''],
+  ];
+  const src26 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src26.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t26, from, to); } catch (e) { return false; } try { return !Mx || !withingsChecks(Mx, wd).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'withings seam (step 26): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  fs.rmSync(t26, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
