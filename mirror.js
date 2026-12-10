@@ -1229,7 +1229,7 @@ function healthJson(f, what) { // one file, whole: these are an account's 30-day
 }
 function accountRaw(kind, dir, other) {
   return { source: 'health', format: kind, account: true, key: 'health|' + kind + '|' + fs.realpathSync(dir), samples: [], sources: [{ fitbit: 'Fitbit account', garmin: 'Garmin account', oura: 'Oura account', samsung: 'Samsung Health account', withings: 'Withings account', zepp: 'Zepp account', huawei: 'Huawei Health account', polar: 'Polar account', mifitness: 'Mi Fitness account', whoop: 'Whoop account', googlefit: 'Google Fit account' }[kind]],
-    notRead: 0, inBed: 0, unreadable: 0, filesNotRead: other || 0, file: kind, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    notRead: 0, inBed: 0, unreadable: 0, offUnseen: 0, filesNotRead: other || 0, file: kind, fitRead: 0, fitOther: 0, fitRefused: 0 };
 }
 // One CSV row: cells split at the delimiter; a quote opens a quoted cell only at the cell's start ("" is a quote), so a
 // JSON cell Oura writes unquoted (`{"score": 87}`) stays whole.
@@ -1954,12 +1954,27 @@ function whoopSleepFile(f) { // a bare sleeps.csv: Whoop's when its first line h
   const c = csvFirstLine(f);
   return c.includes('sleep onset') && c.includes('wake onset');
 }
-function whoopOffset(v) { // the cycle's timezone: "UTC+08:00", "+08:00", "UTC-0330", "UTC", "Z" → '+08:00'; null if none
+// The wearer's offset beside a UTC instant (Whoop's cycle timezone, Fitbit's new start_utc_offset/end_utc_offset),
+// read only in the forms seen (step 45), each with where it was seen:
+//   ±hh:mm   "+01:00" (digital-wellbeing/universal-data-donor's UserSleeps fixture; armixlabs/FitbitToGarminConverter's
+//            default), "-05:00" (Whoop's developer API, timezone_offset);
+//   ±hhmm    "+0000" (armixlabs' sleep times), "UTC+0900" (Samsung Health's time_offset), "UTC-0400" (universal-data-
+//            donor's parseOffset test);
+//   UTC±…    either form above after "UTC" (Samsung Health; universal-data-donor; Whoop's "UTC+08:00", step 31);
+//   UTC, Z   zero (Whoop's "UTC", step 31; Z is ISO 8601's own UTC, the zone of the same files' times).
+// Any other form ("-300", "+530", "+8", "+5:3", "GMT+8", a zone name) is not an offset this mirror reads: wearerOffset
+// says so (unseen), the night is placed by --tz and counted, and the run says so. Before step 45 "-300" read as -03:00.
+const WEARER_OFF = /^(?:UTC)?([+-])(\d\d):?(\d\d)$/i;
+function whoopOffset(v) { // "UTC+08:00", "+08:00", "+0800", "UTC", "Z" → '+08:00'; null if none or not a form seen
   v = String(v || '').trim();
-  if (/^(utc|gmt|z)$/i.test(v)) return '+00:00';
-  const m = /^(?:utc|gmt)?\s*([+-])(\d\d?)(?::?(\d\d))?$/i.exec(v);
-  if (!m || +m[2] > 14 || +(m[3] || 0) > 59) return null;
-  return m[1] + m[2].padStart(2, '0') + ':' + (m[3] || '00');
+  if (/^(utc|z)$/i.test(v)) return '+00:00';
+  const m = WEARER_OFF.exec(v);
+  if (!m || +m[2] > 14 || +m[3] > 59) return null;
+  return m[1] + m[2] + ':' + m[3];
+}
+function wearerOffset(v) { // { off } read, { off: null } when the cell is empty, { off: null, unseen: true } otherwise
+  const off = whoopOffset(v);
+  return off || String(v === undefined || v === null ? '' : v).trim() === '' ? { off } : { off: null, unseen: true };
 }
 function whoopTime(v, off, tz) { // a wall time at the cycle's offset, else zeppTime's (own zone, epoch, or wall in --tz)
   const m = WH_WALL.exec(String(v || '').trim());
@@ -1983,13 +1998,14 @@ function parseWhoop(dir, files, tz, other) {
       const nap = x.nap.toLowerCase();
       if (nap === 'true' || nap === '1' || nap === 'yes') { raw.notRead++; return; } // a nap: never a night
       if (!(nap === 'false' || nap === '0' || nap === 'no' || nap === '')) { raw.unreadable++; return; }
-      const off = col['cycle timezone'] ? whoopOffset(x[col['cycle timezone']]) : null;
+      const wo = col['cycle timezone'] ? wearerOffset(x[col['cycle timezone']]) : { off: null }, off = wo.off;
       const a = whoopTime(x['sleep onset'], off, tz), b = whoopTime(x['wake onset'], off, tz);
       if (a === null || b === null || !(b > a) || b - a > 864e5) { raw.unreadable++; return; }
       const m = k => { const c = col[k]; return !c || x[c] === '' ? 0 : Number(x[c]); };
       const v = col['asleep duration'] && x[col['asleep duration']] !== '' ? m('asleep duration') : m('light sleep duration') + m('deep duration') + m('rem duration');
       if (!(v >= 0) || !isFinite(v) || v > (b - a) / 6e4 + 1) { raw.unreadable++; return; }
       if (!v) { raw.inBed++; return; }
+      if (wo.unseen) raw.offUnseen++; // step 45: an offset in a form not seen: placed by --tz, counted, said
       raw.samples.push(Object.assign({ k: 'sleep', src: 0, a, b, v, line: n, file: cite }, off ? { off, offEnd: off } : {}));
     });
   }
@@ -2229,7 +2245,8 @@ function parseFitbit(dir, files, tz, other) {
       if (!x) { raw.unreadable++; return; }
       const a = fitbitCsvTime(x.sleep_start), b = fitbitCsvTime(x.sleep_end), v = x.minutes_asleep === '' ? NaN : Number(x.minutes_asleep);
       if (a === null || b === null || !(b > a) || b - a > 864e5 || !(v >= 0) || !isFinite(v) || v > (b - a) / 6e4 + 1) { raw.unreadable++; return; }
-      const off = whoopOffset(x.start_utc_offset), offEnd = whoopOffset(x.end_utc_offset) || off;
+      const so = wearerOffset(x.start_utc_offset), eo = wearerOffset(x.end_utc_offset), off = so.off, offEnd = eo.off || off;
+      if (so.unseen || eo.unseen) raw.offUnseen++; // step 45: an offset in a form not seen: that end placed by --tz, counted, said
       raw.samples.push(Object.assign({ k: 'sleep', src: 0, a, b, v, line: n, file: cite }, off ? { off, offEnd } : {}));
     });
   }
@@ -2659,7 +2676,7 @@ function ownHealth(rs, me, drop, nowMs, tz) {
   let base = 0;
   for (const r of rs) {
     const mine = r.sources.map(s => !!r.account || meNames.has(healthNorm(s)));
-    drop.exports++; drop.notRead += r.notRead; drop.inBed += r.inBed; drop.unreadable += r.unreadable; drop.filesNotRead += r.filesNotRead || 0;
+    drop.exports++; drop.notRead += r.notRead; drop.inBed += r.inBed; drop.unreadable += r.unreadable; drop.filesNotRead += r.filesNotRead || 0; drop.offUnseen = (drop.offUnseen || 0) + (r.offUnseen || 0); // step 45
     if (r.gfUnseen) { drop.gfUnseen = drop.gfUnseen || { n: 0, l: r.gfUnseen.l }; drop.gfUnseen.n += r.gfUnseen.n; } // step 38
     drop.fitRead += r.fitRead || 0; drop.fitOther += r.fitOther || 0; drop.fitRefused += r.fitRefused || 0; // step 24
     let passed = 0;
@@ -4165,6 +4182,10 @@ const GUIDE = [
   '(recovery, strain, heart rate, HRV), workouts and your journal are never opened. If Whoop also syncs to Apple',
   'Health or Health Connect and you pass both, a night in both counts once.',
   '',
+  'Your offset (Fitbit\'s new CSVs, Whoop\'s cycle timezone) is read only as +08:00, +0800, UTC+08:00 or',
+  'UTC+0800, UTC or Z, the forms seen in an export or a reader. Any other (-300, +530, +8, a zone name) is not',
+  'read as an offset: that night is placed by --tz, and the run says how many.',
+  '',
   'Coros: Coros gives its wearers no file of their sleep or steps (the Training Hub exports workouts only, and',
   'their routes are never read here). In the Coros app, Profile, Settings, 3rd Party Apps, Data Sync, turn on',
   'Apple Health (or Health Connect) with Sleep and Steps, then pass that export as above; it carries records',
@@ -4276,6 +4297,7 @@ function main(argv) {
     if (!own.some(r => r.source === 'health')) throw new Error('none of the sleep or step records in the health export comes from a source you named: pass --me with each of your own devices and apps exactly as the export names them (its sourceName), e.g. --me "Your Name\'s Apple Watch" --me "Your Name\'s iPhone". To list the names in your export: grep -o \'sourceName="[^"]*"\' export.xml | sort | uniq -c' +
       (all.some(r => r.format === 'health-connect') ? '. For Health Connect, name each app that wrote your sleep or steps, e.g. --me "Samsung Health"; to list them: sqlite3 health_connect_export.db "select app_name, package_name from application_info_table"' : '') + '. Nothing was written.');
     if (healthDropped.unreadable) console.error('health export: ' + healthDropped.unreadable + ' sleep or step record(s) could not be read (no start, end or count where the export puts them) and were skipped');
+    if (healthDropped.offUnseen) console.error('health export: ' + healthDropped.offUnseen + ' night(s) carried a UTC offset in a form no export or reader shows (only ±hh:mm, ±hhmm, UTC±… and UTC or Z are read; e.g. "-300" is not): placed by --tz instead'); // step 45
     if (healthDropped.records) console.error('health export: ' + healthDropped.records + ' sleep or step record(s) from ' + healthDropped.sources + ' source(s) you did not name with --me were dropped (add --me "<source name>" if one of them is yours)');
   }
   const base = read(own, { tz, care: care.list });
@@ -4299,7 +4321,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { fitCrc, fitDecode, fitType, fitMonitoring, zipEntries, garminFitHours, FIT_EPOCH, kindSource, workingHours, BREAK_MIN, WORK_METHOD, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseSamsung, samsungTime, samsungOffset, parseWithings, withingsTime, withingsList, withingsSleepFile, parseZepp, zeppTime, zeppSleepFile, csvFirstLine, parseHuawei, huaweiOffset, jsonListItems, parsePolar, polarDuration, polarTime, parseMiFitness, miEpoch, miOffset, miCells, parseWhoop, whoopOffset, whoopTime, whoopSleepFile, parseGoogleFit, gfOffset, gfTime, gfDayFile, gfNorm, GF_LANGS, GF_UNSEEN, gfUnseenLang, gfUnseenSay, gfNanos, gfStage, gfDataPoints, GF_SEG, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { fitCrc, fitDecode, fitType, fitMonitoring, zipEntries, garminFitHours, FIT_EPOCH, kindSource, workingHours, BREAK_MIN, WORK_METHOD, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseSamsung, samsungTime, samsungOffset, parseWithings, withingsTime, withingsList, withingsSleepFile, parseZepp, zeppTime, zeppSleepFile, csvFirstLine, parseHuawei, huaweiOffset, jsonListItems, parsePolar, polarDuration, polarTime, parseMiFitness, miEpoch, miOffset, miCells, parseWhoop, whoopOffset, wearerOffset, WEARER_OFF, whoopTime, whoopSleepFile, parseGoogleFit, gfOffset, gfTime, gfDayFile, gfNorm, GF_LANGS, GF_UNSEEN, gfUnseenLang, gfUnseenSay, gfNanos, gfStage, gfDataPoints, GF_SEG, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
