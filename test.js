@@ -5536,15 +5536,112 @@ function googleFitRawChecks(Mx, dir) {
   ok(/## Google Fit's Japanese columns, looked for \(step 51\)/.test(brief51) && /What was searched\./.test(brief51) && /What has been seen\./.test(brief51) && /Seen, not a Takeout\./.test(brief51) && /Not seen\./.test(brief51) &&
     /What changes\./.test(brief51) && /Rejected:/.test(brief51) && /Reopen when/.test(brief51) && /qiita\.com\/miler0528\/items\/af41cda537a538734073/.test(brief51) && /a3646a2c60ae0cdaa3efdfc56016de4a/.test(brief51) &&
     brief51.indexOf(SEEN51.join(',')) > 0 && /Google Fit's Japanese columns, looked for \(step 51\) keeps no state and forks none/.test(brief51) &&
-    /^51\. Google Fit's Japanese columns, looked for[^\n]*\*\*Shipped 2026-12-10: seen in part/m.test(brief51) && /^52\. /m.test(brief51) && !/^53\. /m.test(brief51),
+    /^51\. Google Fit's Japanese columns, looked for[^\n]*\*\*Shipped 2026-12-10: seen in part/m.test(brief51) && /^52\. /m.test(brief51),
     'BRIEF.md says what was searched, seen (the header verbatim, its source and the picture\'s MD5) and not seen, what changes, what was rejected, when to reopen, marks step 51 shipped and names step 52');
   const page51 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status51 = (page51.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 51 shipped: Google Fit's Japanese columns, looked for; seen in part, not read\./.test(status51) && /開始時間/.test(status51) && /5 mutants/.test(status51) && /steps-method: hour-split unchanged/.test(status51) &&
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 51 shipped: Google Fit's Japanese columns, looked for; seen in part, not read\./.test(status51) && /開始時間/.test(status51) && /5 mutants/.test(status51) && /steps-method: hour-split unchanged/.test(status51) &&
     /Next: /.test(status51.slice(0, status51.indexOf('Step 50 shipped'))) && !/Next: Google Fit's Japanese columns/.test(status51.slice(0, status51.indexOf('Step 50 shipped'))) && !/Next: a Takeout in Japanese/.test(page51) &&
     /第五十一步已成：再尋日文 Takeout 之欄名，見其一部，不讀/.test(page51) && status51.indexOf('Step 51 shipped') < status51.indexOf('Step 50 shipped') && (page51.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status51 &&
-    /<li data-en="Google Fit's Japanese columns, looked for[^"]*Shipped: seen in part[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page51),
+    /<li data-en="Google Fit's Japanese columns, looked for[^"]*Shipped: seen in part[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Whoop's real rows in French, Portuguese or German, looked for[^"]*"[^>]*>[^<]*<\/li>/.test(page51),
     'ROADMAP and STATUS mark step 51 shipped, in both languages, and name step 52: ' + status51.slice(0, 160));
   fs.rmSync(t51, { recursive: true, force: true });
+}
+// Step 52: Whoop's real rows in French, Portuguese or German, looked for; not seen (searched 2026-12-10: the web for each
+// language's sleep names with Whoop, the files' names and Whoop's export guides; GitHub's unauthenticated repository
+// search; ryanbr/noop at 2a1de76 and 33 forks pushed since 2026-11-15, the three importer files fetched raw: 31 byte for
+// byte ryanbr's (MD5 c2536b7d04fe53ef0fa4eb71b0502a9c), fjfuen/foop one Kotlin `private` made `internal`, haitodo/noop
+// without the Swift files; DanielgFXch/DG-OS at 3c71b25, whoop-sleep-analytics.js still MD5
+// 46c1d4ced5ce9e82be9f1fe082025c13; Stebandido77/whoop-lab at e050057; 8 more readers and 3 gists cloned: no real French,
+// Portuguese or German row, no German full header, no fr/pt sleep file's own header). So the nap cell is read only as
+// the words seen (true/false, 1/0, yes/no), in every language read: a French, Portuguese or German word for true or
+// false (vrai, faux, sim, não, wahr, falsch: each a GUESS, written for the test, said so) is unreadable, counted, never
+// read as a night or a nap. The rows below are written for the test, under the headers steps 48-49 read.
+// Side look, Google Fit's Japanese step column: a 2020 post about the author's own Takeout (ageingwordsmith.giren.net,
+// "googlefitの数値をCSVで書き出す方法。", 2020-04-23) shows the SUMMARY file 日別のアクティビティ指標.csv (no date in the
+// name: the days summed, never opened, step 34) open in Excel after the author re-saved it Shift-JIS and tab-separated
+// (lh3.googleusercontent.com/m2g1ZnCT…, 1116×503, MD5 8471dfa551874ba1e972692f055c4ea0): columns A-N
+// 日付,カロリー,距離（m）,最低緯度,最低経度,最高緯度,最高経度,平均速度,最高速度,最低速度,歩数,平均体重,最高体重,最低体重, O cut off
+// (通常の…). So Step count is 歩数 in that file, in 2020, but the day file's step column is still not seen: the same post's
+// カロリー is カロリー（kcal） in the 2025 day file (step 51), so names moved between 2020 and 2025; and a day file read by
+// a step name it lacks has "no Step count column" (a day with no steps): every Japanese day would be read as zero steps,
+// silently. Japanese stays told: the summary file (row 10 of the picture, as Excel shows it) is never a step day, and the
+// 2025 day file (its seen header, step 51) is never opened, counted and said.
+{
+  const t52 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step52-'));
+  const NAP52 = {
+    fr: { file: 'sommeil.csv', head: 'Heure de début du cycle,Heure de fin du cycle,Fuseau horaire du cycle,Premiers signes de sommeil,Premiers signes de réveil,Durée du sommeil (min),Temps passé au lit (min),Sieste', yes: 'vrai', no: 'faux' },
+    pt: { file: 'sonos.csv', head: 'Hora de início do ciclo,Hora de fim do ciclo,Fuso horário do ciclo,Início do sono,Início da vigília,Duração do sono (min),Duração na cama (min),Sesta', yes: 'sim', no: 'não' },
+    de: { file: 'Schlaf.csv', head: 'Startzeit des Zyklus,Endzeit des Zyklus,Zeitzone des Zyklus,Beginn des Schlafs,Beginn des Aufwachens,Schlafdauer (Min.),Dauer im Bett (Min.),Nickerchen', yes: 'wahr', no: 'falsch' },
+  };
+  // per language, by hand: 3 Nov false → a night of 400; 4 Nov true → a nap (never a night); 5 Nov <no> and 6 Nov <yes>
+  // (unseen words) → unreadable, never a night, never a nap
+  const row52 = (d, nap) => '2026-11-0' + d + ' 23:00:00,,UTC+01:00,2026-11-0' + d + ' 23:00:00,2026-11-0' + (d + 1) + ' 06:30:00,400,450,' + nap;
+  for (const [k, v] of Object.entries(NAP52)) {
+    fs.mkdirSync(path.join(t52, k), { recursive: true });
+    fs.writeFileSync(path.join(t52, k, v.file), [v.head, row52(3, 'false'), row52(4, 'true'), row52(5, v.no), row52(6, v.yes)].join('\n') + '\n');
+  }
+  const JA = '日別のアクティビティ指標', fit52 = path.join(t52, 'gf', 'Takeout', 'Fit');
+  const SUM52 = ['日付', 'カロリー', '距離（m）', '最低緯度', '最低経度', '最高緯度', '最高経度', '平均速度', '最高速度', '最低速度', '歩数', '平均体重', '最高体重', '最低体重'];
+  fs.mkdirSync(fit52, { recursive: true });
+  fs.writeFileSync(path.join(fit52, JA + '.csv'), SUM52.join(',') + '\n2019/2/14,1691.68,2040.099,34.78372,135.554,34.78899,135.5607,0.891453,3.72,0.038386,3910,68.97755,70.1,67.85\n');
+  gfDay(path.join(fit52, JA), '2025-01-22', ['12:45:00.000+09:00,13:00:00.000+09:00,2,15.471354370315868,55.90075450689532'], ['開始時間', '終了時間', '通常の運動（分）のカウント', 'カロリー（kcal）', '距離（m）', 'ハートポイント（強めの運動）', '強めの運動（分）', '平均心拍数（拍 / 分）', '最大心拍数（拍 / 分）']);
+  gfDay(path.join(fit52, 'Daily activity metrics'), '2025-01-24', [gfRow('12:45:00.000+09:00', '13:00:00.000+09:00', 600)]);
+  const TZ52 = 'Asia/Hong_Kong', NOW52 = Date.parse('2026-12-10T00:00:00Z');
+  const drop52 = () => ({ exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 });
+  function realRowsChecks(Mx) {
+    const bad = [];
+    for (const [k, v] of Object.entries(NAP52)) {
+      let raws;
+      try { raws = Mx.readHealth(path.join(t52, k), { tz: TZ52 }); } catch (e) { bad.push(k + ' read: ' + e.message); continue; }
+      const drop = drop52(), out = Mx.ownHealth(raws, [ME], drop, NOW52, TZ52);
+      const nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.mins]);
+      if (JSON.stringify(nights) !== JSON.stringify([['2026-11-03T23:00:00+01:00', 400]])) bad.push(k + ': only the false row is a night; true a nap; ' + v.no + ' and ' + v.yes + ' (unseen) never: ' + JSON.stringify(nights));
+      if (drop.notRead !== 1 || drop.unreadable !== 2) bad.push(k + ': one nap (true), two unreadable (' + v.no + ', ' + v.yes + '): ' + [drop.notRead, drop.unreadable]);
+    }
+    const ja = (Mx.GF_UNSEEN || []).find(l => l.lang === 'ja');
+    if (!ja || ja.steps !== null || Mx.GF_LANGS.some(l => l.lang === 'ja' || l.dir === Mx.gfNorm(JA))) bad.push('Japanese stays told (the day file\'s step column unseen): ' + JSON.stringify(ja));
+    const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    let raws;
+    fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(String(f)); return realRFS.apply(fs, arguments); };
+    try { raws = Mx.readHealth(path.join(t52, 'gf'), { tz: 'Asia/Tokyo' }); } catch (e) { raws = e.message; } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    const jaOpened = [...new Set(opened)].filter(f => f.indexOf(JA) >= 0 || f.indexOf(JA.normalize('NFD')) >= 0);
+    if (jaOpened.length) bad.push('a Japanese file was opened (the summary or the day): ' + jaOpened.map(f => path.basename(f)).join());
+    if (!Array.isArray(raws)) return bad.concat(['gf read: ' + String(raws).slice(0, 200)]);
+    const r = raws.find(x => x.format === 'googlefit') || {};
+    if (!(r.gfUnseen && r.gfUnseen.n === 1)) bad.push('the Japanese day file counted as told, never read as zero steps: ' + JSON.stringify(r.gfUnseen));
+    let g;
+    try { g = Mx.ownRecords(raws, [ME], { now: '2025-02-01T00:00:00Z', tz: 'Asia/Tokyo' }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+    const days = g.own.filter(x => x.kind === 'steps').map(x => String(x.date).slice(0, 10) + ':' + x.steps);
+    if (JSON.stringify(days) !== JSON.stringify(['2025-01-24:600'])) bad.push('only the English day is a step day (never the 2020 summary\'s 3910): ' + JSON.stringify(days));
+    return bad;
+  }
+  const bad52 = realRowsChecks(M);
+  ok(!bad52.length, 'whoop (step 52): no real French, Portuguese or German row seen, so a nap cell is read only as true/false: vrai, faux, sim, não, wahr, falsch (unseen) are unreadable, counted; google fit: 歩数 seen only in a 2020 summary file, so a Japanese day file is still told, never read as zero steps: ' + bad52.join('; '));
+  const muts52 = [
+    ['an unseen French true read as a nap', "      if (nap === 'true' || nap === '1' || nap === 'yes') { raw.notRead++; return; }", "      if (nap === 'true' || nap === '1' || nap === 'yes' || nap === 'vrai') { raw.notRead++; return; }"],
+    ['an unseen Portuguese false read as a night', "      if (!(nap === 'false' || nap === '0' || nap === 'no' || nap === '')) { raw.unreadable++; return; }", "      if (!(nap === 'false' || nap === '0' || nap === 'no' || nap === '' || nap === 'não')) { raw.unreadable++; return; }"],
+    ['an unseen German false read as a night', "      if (!(nap === 'false' || nap === '0' || nap === 'no' || nap === '')) { raw.unreadable++; return; }", "      if (!(nap === 'false' || nap === '0' || nap === 'no' || nap === '' || nap === 'falsch')) { raw.unreadable++; return; }"],
+    ['any unseen nap word read as not a nap', "      if (!(nap === 'false' || nap === '0' || nap === 'no' || nap === '')) { raw.unreadable++; return; }", "      if (false) { raw.unreadable++; return; }"],
+    ['Japanese read by the 2020 summary\'s 歩数', "  { lang: 'es', dir: 'metricas de actividad diaria',", "  { lang: 'ja', dir: gfNorm('日別のアクティビティ指標'), start: gfNorm('開始時間'), steps: gfNorm('歩数'), seen: 'the 2020 summary file' },\n  { lang: 'es', dir: 'metricas de actividad diaria',"],
+  ];
+  const src52 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing52 = muts52.filter(([, from]) => !src52.includes(from)).map(m => m[0]);
+  const survived52 = muts52.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t52, from, to); } catch (e) { return false; } try { return !Mx || !realRowsChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived52.length && !missing52.length, 'whoop and google fit seam (step 52): every mutant is caught (none survives): ' + survived52.join(', ') + (missing52.length ? ' | not found in mirror.js: ' + missing52.join(', ') : ''));
+  const brief52 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Whoop's real rows in French, Portuguese or German, looked for \(step 52\)/.test(brief52) && /What was searched\./.test(brief52) && /What has been seen\./.test(brief52) && /Not seen\./.test(brief52) && /What stays\./.test(brief52) &&
+    /Rejected:/.test(brief52) && /Reopen when/.test(brief52) && /c2536b7d04fe53ef0fa4eb71b0502a9c/.test(brief52) && /8471dfa551874ba1e972692f055c4ea0/.test(brief52) && /ageingwordsmith\.giren\.net/.test(brief52) &&
+    brief52.indexOf(SUM52.join(',')) > 0 && /Whoop's real rows in French, Portuguese or German, looked for \(step 52\) keeps no state and forks none/.test(brief52) &&
+    /^52\. Whoop's real rows in French, Portuguese or German, looked for[^\n]*\*\*Shipped 2026-12-10: looked for, not seen/m.test(brief52) && /^53\. /m.test(brief52),
+    'BRIEF.md says what was searched, seen (the 2020 summary header, its source and the picture\'s MD5) and not seen, what stays, what was rejected, when to reopen, marks step 52 shipped and names step 53');
+  const page52 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status52 = (page52.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 52 shipped: Whoop's real rows in French, Portuguese or German, looked for; not seen\./.test(status52) && /a real Japanese Takeout's summary file, its Step count column named in Japanese; it is not a day file/.test(status52) && /5 mutants/.test(status52) && /steps-method: hour-split unchanged/.test(status52) &&
+    /Next: /.test(status52.slice(0, status52.indexOf('Step 51 shipped'))) && !/Next: real rows of Whoop/.test(status52.slice(0, status52.indexOf('Step 51 shipped'))) && !/Next: Whoop/.test(status52) &&
+    /第五十二步已成：尋 Whoop 法文、葡萄牙文或德文之真實資料列，未見/.test(page52) && status52.indexOf('Step 52 shipped') < status52.indexOf('Step 51 shipped') && (page52.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status52 &&
+    /<li data-en="Whoop's real rows in French, Portuguese or German, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page52),
+    'ROADMAP and STATUS mark step 52 shipped, in both languages, and name step 53: ' + status52.slice(0, 160));
+  fs.rmSync(t52, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
