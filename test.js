@@ -4447,7 +4447,7 @@ function googleFitRawChecks(Mx, dir) {
     if (!g.own.some(x => x.kind === 'night')) bad.push('the raw sleep beside it is still read');
     if (!(g.healthDropped && g.healthDropped.gfUnseen && g.healthDropped.gfUnseen.n === 2)) bad.push('the gate carries the count to the run: ' + JSON.stringify(g.healthDropped && g.healthDropped.gfUnseen));
     if (/SECRETJA/.test(JSON.stringify(g))) bad.push('nothing of a Japanese day file leaves the gate');
-    const said = m => typeof m === 'string' && m.indexOf(JA) >= 0 && /a Takeout in Japanese/.test(m) && /never opened/.test(m) && /have not been seen in a real export/.test(m) && /Set your Google account's language to English/.test(m) && /Nothing was written\./.test(m) && !/SECRETJA/.test(m);
+    const said = m => typeof m === 'string' && m.indexOf(JA) >= 0 && /a Takeout in Japanese/.test(m) && /never opened/.test(m) && /step column has not been seen in a real export/.test(m) && /Set your Google account's language to English/.test(m) && /Nothing was written\./.test(m) && !/SECRETJA/.test(m);
     if (!(said(only) && /^--health: no health export read in /.test(only) && /2 Google Fit day file\(s\)/.test(only))) bad.push('a Japanese Takeout of day files alone is no health export, said with the folder and the way out: ' + JSON.stringify(only).slice(0, 240));
     if (!(said(one) && /1 Google Fit day file\(s\)/.test(one))) bad.push('a Japanese <date>.csv named alone is said, never read: ' + JSON.stringify(one).slice(0, 240));
     return bad;
@@ -4477,8 +4477,8 @@ function googleFitRawChecks(Mx, dir) {
   const outJa = run.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + run.status + ' ' + run.stderr;
   ok(run.status === 0 && run.stderr.indexOf('health export: 2 Google Fit day file(s) in ' + JA + '/ (a Takeout in Japanese) were never opened') >= 0 && !/SECRET/.test(run.stderr + outJa) && /\.json~[0-9a-f]{4}/.test(outJa) && !/"steps-method":"(?!hour-split")/.test(outJa) && /om:numbers/.test(outJa),
     'a Japanese Takeout runs end to end: its raw sleep read, its day files said on stderr, nothing of them in the reading, steps-method hour-split: ' + run.stderr.slice(0, 240));
-  ok(/Japanese \(日別のアクティビティ指標\) is told, not read: its folder has been seen in a real export, its columns not/.test(M.GUIDE),
-    'the guide (step 38) says a Japanese Takeout is told, not read, and why');
+  ok(/Japanese \(日別のアクティビティ指標\) is told, not read: its folder and Start time \(開始時間\) have been seen in a real export, its step column not/.test(M.GUIDE),
+    'the guide (step 38, as step 51 words it) says a Japanese Takeout is told, not read, and why');
   const brief38 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
   ok(/## A Takeout in Japanese \(step 38\)/.test(brief38) && /What has been seen\./.test(brief38) && /pankobo\.me/.test(brief38) && /hymd3a\.hatenablog\.com/.test(brief38) && /What has not been seen\./.test(brief38) &&
     /Rejected:/.test(brief38) && /Reopen when/.test(brief38) && /A Takeout in Japanese \(step 38\) keeps no state/.test(brief38) &&
@@ -5465,15 +5465,86 @@ function googleFitRawChecks(Mx, dir) {
   ok(/## Whoop's Italian export, looked for \(step 50\)/.test(brief50) && /What was searched\./.test(brief50) && /What has been seen\./.test(brief50) && /Not seen\./.test(brief50) && /What stays\./.test(brief50) &&
     /Rejected:/.test(brief50) && /Reopen when/.test(brief50) && /ryanbr\/noop/.test(brief50) && /2a1de76/.test(brief50) && /c2536b7d04fe53ef0fa4eb71b0502a9c/.test(brief50) &&
     /Whoop's Italian export, looked for \(step 50\) keeps no state and forks none/.test(brief50) &&
-    /^50\. Whoop's Italian export, looked for[^\n]*\*\*Shipped 2026-12-10: looked for, not seen/m.test(brief50) && /^51\. /m.test(brief50) && !/^52\. /m.test(brief50),
+    /^50\. Whoop's Italian export, looked for[^\n]*\*\*Shipped 2026-12-10: looked for, not seen/m.test(brief50) && /^51\. /m.test(brief50),
     'BRIEF.md says what was searched, seen and not seen, what stays, what was rejected, when to reopen, marks step 50 shipped and names step 51');
   const page50 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status50 = (page50.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 50 shipped: Whoop's Italian export, looked for; not seen, not read\./.test(status50) && /7 mutants/.test(status50) && /steps-method: hour-split unchanged/.test(status50) &&
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 50 shipped: Whoop's Italian export, looked for; not seen, not read\./.test(status50) && /7 mutants/.test(status50) && /steps-method: hour-split unchanged/.test(status50) &&
     /Next: /.test(status50.slice(0, status50.indexOf('Step 49 shipped'))) && !/Next: the Italian Whoop export/.test(status50) && /第五十步已成：尋 Whoop 義大利文匯出，未見/.test(page50) && !/下一步：尋 Whoop 義大利文匯出/.test(page50) &&
     status50.indexOf('Step 50 shipped') < status50.indexOf('Step 49 shipped') && (page50.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status50 &&
-    /<li data-en="Whoop's Italian export, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page50),
+    /<li data-en="Whoop's Italian export, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Google Fit's Japanese columns, looked for[^"]*"[^>]*>[^<]*<\/li>/.test(page50),
     'ROADMAP and STATUS mark step 50 shipped, in both languages, and name step 51: ' + status50.slice(0, 160));
   fs.rmSync(t50, { recursive: true, force: true });
+}
+// Step 51: Google Fit's Japanese columns, looked for (step 38 reopened; searched 2026-12-10: the web, Qiita (its API),
+// Zenn, Hatena, note, GitHub's unauthenticated search and 9 cloned open readers). Seen in part: a screenshot of a real
+// Japanese day file, the author's own Takeout (qiita.com/miler0528/items/af41cda537a538734073, 2025-01-25; the picture
+// 18771963-c2a2-eac0-bec8-cf01037a2333.png, MD5 a3646a2c60ae0cdaa3efdfc56016de4a): Takeout > Fit > 日別のアクティビティ指標 >
+// 2025-01-22.csv, its header as below up to 最大心拍数（拍 / 分）, then cut off at the picture's edge, and its rows (the
+// first five fields of lines 53 and 54 copied as shown). So Start time is 開始時間 and the clock is English's; the step
+// column is not seen. Japanese stays told, not read: the real file below is never opened, nor one with 歩数 added (a
+// GUESS, written for the test, said so); both are counted and said, beside an English Takeout that is read.
+{
+  const t51 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step51-'));
+  const JA = '日別のアクティビティ指標';
+  const SEEN51 = ['開始時間', '終了時間', '通常の運動（分）のカウント', 'カロリー（kcal）', '距離（m）', 'ハートポイント（強めの運動）', '強めの運動（分）', '平均心拍数（拍 / 分）', '最大心拍数（拍 / 分）'];
+  const ROWS51 = ['12:45:00.000+09:00,13:00:00.000+09:00,2,15.471354370315868,55.90075450689532', '13:00:00.000+09:00,13:15:00.000+09:00,1,15.471354370315868,21.84627187625794'];
+  const fit = path.join(t51, 'Takeout', 'Fit');
+  gfDay(path.join(fit, JA), '2025-01-22', ROWS51, SEEN51);
+  gfDay(path.join(fit, JA), '2025-01-23', ROWS51.map(r => r + ',,,,,4321'), SEEN51.concat(['歩数'])); // 歩数: a guess, written for the test
+  gfDay(path.join(fit, 'Daily activity metrics'), '2025-01-24', [gfRow('12:45:00.000+09:00', '13:00:00.000+09:00', 600)]);
+  const TZ51 = 'Asia/Tokyo', NOW51 = '2025-02-01T00:00:00Z';
+  function japaneseColumnChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    const ja = (Mx.GF_UNSEEN || []).find(l => l.lang === 'ja');
+    if (!(ja && ja.start === Mx.gfNorm('開始時間') && ja.steps === null && /qiita\.com\/miler0528/.test(ja.seen) && /pankobo\.me/.test(ja.seen))) bad.push('the Japanese entry holds Start time 開始時間 (seen, with its source) and no step column: ' + JSON.stringify(ja));
+    if (Mx.GF_LANGS.some(l => l.lang === 'ja' || l.dir === Mx.gfNorm(JA))) bad.push('no Japanese entry in GF_LANGS: its step column unseen');
+    if (/歩数/.test(JSON.stringify(Mx.GF_LANGS) + JSON.stringify(Mx.GF_UNSEEN)) || /"steps":"[^"]*歩/.test(JSON.stringify(Mx.GF_UNSEEN))) bad.push('the guessed 歩数 is in neither table');
+    let raws;
+    fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(String(f)); return realRFS.apply(fs, arguments); };
+    try { raws = Mx.readHealth(t51, { tz: TZ51 }); } catch (e) { raws = e.message; } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    const jaOpened = [...new Set(opened)].filter(f => f.indexOf(JA) >= 0 || f.indexOf(JA.normalize('NFD')) >= 0);
+    if (jaOpened.length) bad.push('a Japanese day file was opened: ' + jaOpened.map(f => path.basename(f)).join());
+    if (!Array.isArray(raws)) return bad.concat(['read: ' + String(raws).slice(0, 200)]);
+    const r = raws.find(x => x.format === 'googlefit') || {};
+    if (!(r.gfUnseen && r.gfUnseen.n === 2 && r.gfUnseen.l && r.gfUnseen.l.lang === 'ja')) bad.push('both Japanese day files counted as told: ' + JSON.stringify(r.gfUnseen));
+    let g;
+    try { g = Mx.ownRecords(raws, [ME], { now: NOW51, tz: TZ51 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+    const days = g.own.filter(x => x.kind === 'steps').map(x => String(x.date).slice(0, 10) + ':' + x.steps);
+    if (JSON.stringify(days) !== JSON.stringify(['2025-01-24:600'])) bad.push('only the English day is a step day, never a Japanese one: ' + JSON.stringify(days));
+    if (/4321|55\.9007|21\.8462/.test(JSON.stringify(g.own))) bad.push('nothing of a Japanese day file leaves the gate');
+    if (!(g.healthDropped && g.healthDropped.gfUnseen && g.healthDropped.gfUnseen.n === 2)) bad.push('the gate carries the count to the run');
+    const said = Mx.gfUnseenSay(2, ja || {});
+    if (!/step column has not been seen in a real export/.test(said) || /column names have not been seen/.test(said)) bad.push('the run says the step column is unseen, not that no column is: ' + said.slice(0, 200));
+    return bad;
+  }
+  const bad51 = japaneseColumnChecks(M);
+  ok(!bad51.length, 'google fit (step 51): Japanese Start time 開始時間 seen (a real header, in part), its step column not: a real Japanese day file and one with a guessed 歩数 are never opened, counted and said; only the English day is read: ' + bad51.join('; '));
+  const muts51 = [
+    ['Japanese read with the guessed 歩数', "  { lang: 'es', dir: 'metricas de actividad diaria',", "  { lang: 'ja', dir: gfNorm('日別のアクティビティ指標'), start: gfNorm('開始時間'), steps: gfNorm('歩数'), seen: 'a guess' },\n  { lang: 'es', dir: 'metricas de actividad diaria',"],
+    ['a column mismapped (Move Minutes as steps)', "  { lang: 'es', dir: 'metricas de actividad diaria',", "  { lang: 'ja', dir: gfNorm('日別のアクティビティ指標'), start: gfNorm('開始時間'), steps: gfNorm('通常の運動（分）のカウント'), seen: 'mismapped' },\n  { lang: 'es', dir: 'metricas de actividad diaria',"],
+    ['the folder rule loosened', "GF_LANGS.find(l => l.dir === dn) || null : null; }", "GF_LANGS.find(l => l.dir === dn) || GF_LANGS[0] : null; }"],
+    ['the steps column marked seen by a guess', "start: gfNorm('開始時間'), steps: null,", "start: gfNorm('開始時間'), steps: gfNorm('歩数'),"],
+    ['the old wording kept', "that language\\'s step column has not been seen in a real export", "that language\\'s column names have not been seen in a real export"],
+  ];
+  const src51 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing51 = muts51.filter(([, from]) => !src51.includes(from)).map(m => m[0]);
+  const survived51 = muts51.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t51, from, to); } catch (e) { return false; } try { return !Mx || !japaneseColumnChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived51.length && !missing51.length, 'google fit seam (step 51): every mutant is caught (none survives): ' + survived51.join(', ') + (missing51.length ? ' | not found in mirror.js: ' + missing51.join(', ') : ''));
+  ok(/its folder and Start time \(開始時間\) have been seen in a real export, its step column not/.test(M.GUIDE), 'the guide (step 51) says Start time is seen, the step column not');
+  const brief51 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Google Fit's Japanese columns, looked for \(step 51\)/.test(brief51) && /What was searched\./.test(brief51) && /What has been seen\./.test(brief51) && /Seen, not a Takeout\./.test(brief51) && /Not seen\./.test(brief51) &&
+    /What changes\./.test(brief51) && /Rejected:/.test(brief51) && /Reopen when/.test(brief51) && /qiita\.com\/miler0528\/items\/af41cda537a538734073/.test(brief51) && /a3646a2c60ae0cdaa3efdfc56016de4a/.test(brief51) &&
+    brief51.indexOf(SEEN51.join(',')) > 0 && /Google Fit's Japanese columns, looked for \(step 51\) keeps no state and forks none/.test(brief51) &&
+    /^51\. Google Fit's Japanese columns, looked for[^\n]*\*\*Shipped 2026-12-10: seen in part/m.test(brief51) && /^52\. /m.test(brief51) && !/^53\. /m.test(brief51),
+    'BRIEF.md says what was searched, seen (the header verbatim, its source and the picture\'s MD5) and not seen, what changes, what was rejected, when to reopen, marks step 51 shipped and names step 52');
+  const page51 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status51 = (page51.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 51 shipped: Google Fit's Japanese columns, looked for; seen in part, not read\./.test(status51) && /開始時間/.test(status51) && /5 mutants/.test(status51) && /steps-method: hour-split unchanged/.test(status51) &&
+    /Next: /.test(status51.slice(0, status51.indexOf('Step 50 shipped'))) && !/Next: Google Fit's Japanese columns/.test(status51.slice(0, status51.indexOf('Step 50 shipped'))) && !/Next: a Takeout in Japanese/.test(page51) &&
+    /第五十一步已成：再尋日文 Takeout 之欄名，見其一部，不讀/.test(page51) && status51.indexOf('Step 51 shipped') < status51.indexOf('Step 50 shipped') && (page51.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status51 &&
+    /<li data-en="Google Fit's Japanese columns, looked for[^"]*Shipped: seen in part[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page51),
+    'ROADMAP and STATUS mark step 51 shipped, in both languages, and name step 52: ' + status51.slice(0, 160));
+  fs.rmSync(t51, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

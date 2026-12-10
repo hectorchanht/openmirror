@@ -152,6 +152,9 @@
  * No other language has been seen: such a Takeout is not read, said. Only names widened: steps-method unchanged.
  * A Takeout in Japanese (step 38): its folder 日別のアクティビティ指標 is seen, its columns are not, so its <date>.csv is
  * told, not read (GF_UNSEEN): never opened, counted and said, with the way to a Takeout that is read. steps-method unchanged.
+ * Google Fit's Japanese columns, looked for (step 51): a real Japanese day file's header is seen in part (開始時間 is Start
+ * time, in a screenshot of the author's own 2025-01-22.csv, qiita.com/miler0528, 2025), its step column is not (the
+ * header is cut off before it), so Japanese stays told, not read (GF_UNSEEN), now saying its step column is unseen.
  * Google Fit's sleep in activity segments (step 39): decided, not read. All Data's activity segments
  * (com.google.activity.segment, activity 72 sleep) are seen only by a file name in a real export (merge_activity_segments),
  * never a point of them nor a night held only there; Google writes a sleep as a session or as sleep stages, both read.
@@ -2131,11 +2134,17 @@ function gfNorm(v) { return String(v || '').normalize('NFD').replace(/[\u0300-\u
 // すべてのセッション, アクティビティ) typed in two posts about the authors' own Takeouts (pankobo.me, 2022; hymd3a.hatenablog.com,
 // 2024); neither shows a header row, and no Japanese open reader, Qiita/Zenn post or Google page shows 開始時間/歩数 or any
 // other column of it. Move an entry to GF_LANGS once its Start time and Step count columns are seen.
+// Step 51: a real Japanese day file's header is seen in part, in a screenshot of the author's own Takeout
+// (qiita.com/miler0528/items/af41cda537a538734073, 2025-01-25: Takeout > Fit > 日別のアクティビティ指標 > 2025-01-22.csv):
+// 開始時間,終了時間,通常の運動（分）のカウント,カロリー（kcal）,距離（m）,ハートポイント（強めの運動）,強めの運動（分）,
+// 平均心拍数（拍 / 分）,最大心拍数（拍 / 分）, then cut off at the picture's edge (最小心拍数（拍 /…). So Start time is 開始時間
+// (start, seen) and the clock is English's (12:45:00.000+09:00); the step column is not seen (steps: null), so the files
+// are still never opened: 歩数 looks likely but is a guess, and the Move Minutes column beside it would be the wrong one.
 const GF_UNSEEN = [
-  { lang: 'ja', name: '日別のアクティビティ指標', dir: gfNorm('日別のアクティビティ指標'), seen: 'pankobo.me (2022), hymd3a.hatenablog.com (2024): the folder only, no column' },
+  { lang: 'ja', name: '日別のアクティビティ指標', dir: gfNorm('日別のアクティビティ指標'), start: gfNorm('開始時間'), steps: null, seen: 'pankobo.me (2022), hymd3a.hatenablog.com (2024): the folder; qiita.com/miler0528 (2025, a screenshot of its own 2025-01-22.csv): the header up to Max heart rate, cut off there: Start time 開始時間, no step column' },
 ];
 function gfUnseenLang(f) { const dn = gfNorm(path.basename(path.dirname(f))); return GF_DAY.test(path.basename(f)) ? GF_UNSEEN.find(l => l.dir === dn) || null : null; }
-function gfUnseenSay(n, l) { return n + ' Google Fit day file(s) in ' + l.name + '/ (a Takeout in ' + ({ ja: 'Japanese' })[l.lang] + ') were never opened: that language\'s column names have not been seen in a real export, so they are not read, never guessed. Set your Google account\'s language to English, ask Takeout for Fit again and pass that folder'; }
+function gfUnseenSay(n, l) { return n + ' Google Fit day file(s) in ' + l.name + '/ (a Takeout in ' + ({ ja: 'Japanese' })[l.lang] + ') were never opened: that language\'s step column has not been seen in a real export, so they are not read, never guessed. Set your Google account\'s language to English, ask Takeout for Fit again and pass that folder'; }
 function gfDayLang(f) { const dn = gfNorm(path.basename(path.dirname(f))); return GF_DAY.test(path.basename(f)) ? GF_LANGS.find(l => l.dir === dn) || null : null; }
 const GF_SLEEP = /^(\d{4})-(\d\d)-(\d\d)T(\d\d)_(\d\d)_(\d\d)(?:\.\d+)?(Z|[+-]\d\d_?\d\d)_SLEEP\.json$/i;
 const GF_CLOCK = /^(\d\d):(\d\d):(\d\d)(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$/, GF_TIME = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
@@ -4183,7 +4192,7 @@ const GUIDE = [
   'Apple Health, a night or a walk in both counts once. A Takeout names its folders in your account\'s language:',
   'English and Spanish (Métricas de actividad diaria, Hora de inicio, Recuento de pasos) are read; any other',
   'language is not read yet: set your Google account to English before you ask for it.',
-  'Japanese (日別のアクティビティ指標) is told, not read: its folder has been seen in a real export, its columns not,',
+  'Japanese (日別のアクティビティ指標) is told, not read: its folder and Start time (開始時間) have been seen in a real export, its step column not,',
   'so its day files are never opened, and the run says how many it passed over.',
   'All Data\'s step streams (merge_step_deltas and each app\'s raw steps) are never read: they hold the same merge',
   'as Daily activity metrics, and no real Takeout has been seen with a step day there that Daily activity metrics',
