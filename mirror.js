@@ -79,6 +79,10 @@
  * Your working day, with its breaks (step 22): working hours are first meeting or commit to last, less every hour wholly
  * inside a gap of 90+ minutes with neither (a lunch, an errand). om:numbers says `work-hours: breaks-90`; a reading
  * counted first-last (steps 20–21) is named "method changed: not compared" for move-meet. Ids and keys are unchanged.
+ * Garmin's steps (step 23): a Garmin export's daily summaries (UDSFile_*.json: calendarDate, totalSteps) are read as
+ * day totals, as Oura's are: a day total competes with the whole hour-merged day and has no hours (left out of
+ * move-meet, said). Garmin's finer steps live only in binary FIT files inside a second zip: never opened. Only a
+ * source is added: steps-method stays hour-split and no earlier reading is named "method changed".
  *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
@@ -1036,9 +1040,27 @@ function parseHealth(file) {
 // - Garmin `…_sleepData.json` (DI_CONNECT/DI-Connect-Wellness): [{ sleepStartTimestampGMT, sleepEndTimestampGMT,
 //   deepSleepSeconds, lightSleepSeconds, remSleepSeconds, awakeSleepSeconds, ... }]. GMT: an instant with no zone of
 //   its own, placed by --tz and journeys. Minutes asleep = deep + light + REM (awake and unmeasured are not sleep).
+// - Garmin `UDSFile_<from>_<to>[_<account no.>].json` (DI_CONNECT/DI-Connect-Aggregator; step 23): the daily summaries,
+//   [{ calendarDate, totalSteps, ... }], one record per day, about three months per file. Read: calendarDate (a date,
+//   "YYYY-MM-DD", or in older exports { date: "YYYY-MM-DD…" | "Mon D, YYYY …" }) and totalSteps (that day's count):
+//   a day total only, read as that day in --tz, as Oura's is. Its other fields (heart rate, stress, Body Battery,
+//   calories, SpO2) stay unread in the parsed record. A day with no totalSteps (null; a `{ "retro": false }` stub) is no
+//   step day. Garmin's only finer steps are its monitoring FIT files, binary and inside a second zip
+//   (DI-Connect-Uploaded-Files/UploadedFiles_*.zip): never opened, so a Garmin day has no hours (left out of move-meet).
+//   Fields per community readers of real exports (no Garmin document); a file without them reads as unreadable, counted.
 // Never opened: every other file (heart rate, HRV, SpO2, calories, weight, exercise and its GPS, profile, menstrual
-// health, Garmin's UDSFile daily summaries, whose step fields are not documented anywhere, and the rest): counted.
+// health, the uploaded FIT files and their zip, and the rest): counted.
 const FITBIT_SLEEP = /^sleep-\d{4}-\d\d-\d\d\.json$/i, FITBIT_STEPS = /^steps-\d{4}-\d\d-\d\d\.json$/i, GARMIN_SLEEP = /(^|_)sleepData\.json$/i;
+const GARMIN_STEPS = /^UDSFile_[\w.-]*\.json$/i, GARMIN_DAY = /^(\d{4})-(\d\d)-(\d\d)(?![\d])/, GARMIN_DAY_US = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\b/;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// A Garmin calendarDate → { y, mo, d } or null: "2024-01-31", { date: "2024-01-31" }, { date: "Jan 31, 2024 12:00:00 AM" }.
+function garminDay(v) {
+  const t = String(v && typeof v === 'object' ? v.date || '' : v || '').trim();
+  let m = GARMIN_DAY.exec(t), y, mo, d;
+  if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; } else if ((m = GARMIN_DAY_US.exec(t)) && MONTHS.includes(m[1])) { y = +m[3]; mo = MONTHS.indexOf(m[1]) + 1; d = +m[2]; } else return null;
+  const ms = Date.UTC(y, mo - 1, d), c = new Date(ms);
+  return c.getUTCFullYear() === y && c.getUTCMonth() === mo - 1 && c.getUTCDate() === d ? { y, mo, d } : null;
+}
 const FITBIT_TIME = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(\.\d+)?$/, FITBIT_MINUTE = /^(\d\d)\/(\d\d)\/(\d\d) (\d\d):(\d\d):(\d\d)$/;
 const GARMIN_GMT = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?$/;
 // - Oura `sleepmodel.csv` (or `sleep.csv`; a date range may follow the name) from the web export (Membership Hub → Export
@@ -1059,7 +1081,7 @@ function healthCiteName(f) {
 }
 // Walks a folder by name only (no file is opened here), never following a link; returns the files each reader takes.
 function accountFiles(dir) {
-  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], ouraSleep: [], ouraSteps: [], hc: [], other: 0 };
+  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], ouraSleep: [], ouraSteps: [], hc: [], other: 0 };
   const walk = (d, depth) => {
     if (depth > 8) return;
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : 1)) {
@@ -1069,6 +1091,7 @@ function accountFiles(dir) {
       else if (FITBIT_SLEEP.test(e.name)) found.fitbitSleep.push(f);
       else if (FITBIT_STEPS.test(e.name)) found.fitbitSteps.push(f);
       else if (GARMIN_SLEEP.test(e.name)) found.garminSleep.push(f);
+      else if (GARMIN_STEPS.test(e.name)) found.garminSteps.push(f);
       else if (OURA_SLEEP.test(e.name)) found.ouraSleep.push(f);
       else if (OURA_STEPS.test(e.name)) found.ouraSteps.push(f);
       else if (HC_DB.test(e.name)) found.hc.push(f);
@@ -1177,7 +1200,7 @@ function parseFitbit(dir, files, tz, other) {
   }
   return raw;
 }
-function parseGarmin(dir, files, other) {
+function parseGarmin(dir, files, tz, other) {
   const raw = accountRaw('garmin', dir, other);
   for (const f of files.garminSleep) {
     const cite = healthCiteName(f);
@@ -1188,6 +1211,17 @@ function parseGarmin(dir, files, other) {
       const a = Date.parse(s[1] + 'Z'), b = Date.parse(e[1] + 'Z'), v = parts.reduce((p, q) => p + q, 0) / 60;
       if (!(b >= a) || v > (b - a) / 6e4 + 1) { raw.unreadable++; return; }
       raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: i + 1, file: cite });
+    });
+  }
+  for (const f of files.garminSteps || []) { // step 23: daily summaries, a day total each
+    const cite = healthCiteName(f);
+    healthJson(f, 'a Garmin UDSFile').forEach((x, i) => {
+      if (!x || typeof x !== 'object' || x.totalSteps === null || x.totalSteps === undefined) return; // no step day (a stub)
+      const day = garminDay(x.calendarDate), v = typeof x.totalSteps === 'number' ? x.totalSteps : NaN;
+      if (!day || !(v >= 0) || !isFinite(v)) { raw.unreadable++; return; }
+      if (!v) return;
+      const a = wallToUtc({ y: day.y, mo: day.mo, d: day.d, h: 12, mi: 0, s: 0 }, tz); // a date with no clock: that day, at noon in --tz
+      raw.samples.push({ k: 'steps', src: 0, a, b: a, v, line: i + 1, file: cite, day: true }); // a day total: no hour to merge by (step 19)
     });
   }
   return raw;
@@ -1279,12 +1313,13 @@ function readHealth(p, opts) {
   if (!fs.existsSync(p)) throw new Error('--health: ' + p + ' does not exist. Nothing was written.');
   if (/\.(zip|tgz|tar|tar\.gz)$/i.test(p)) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the folder it writes (apple_health_export, Takeout, your Garmin or Oura export, or the folder holding health_connect_export.db) or a file in it. Nothing was written.');
   if (!fs.statSync(p).isDirectory()) { // a single file named by the person
-    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], ouraSleep: [], ouraSteps: [] };
+    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], ouraSleep: [], ouraSteps: [] };
     if (FITBIT_SLEEP.test(b)) files.fitbitSleep.push(p); else if (FITBIT_STEPS.test(b)) files.fitbitSteps.push(p); else if (GARMIN_SLEEP.test(b)) files.garminSleep.push(p);
+    else if (GARMIN_STEPS.test(b)) files.garminSteps.push(p);
     else if (OURA_SLEEP.test(b)) files.ouraSleep.push(p); else if (OURA_STEPS.test(b)) files.ouraSteps.push(p);
     else if (HC_DB.test(b) || /\.db$/i.test(b)) return [parseHealthConnect(p)];
     else return [parseHealth(p)];
-    return files.garminSleep.length ? [parseGarmin(p, files)] : files.ouraSleep.length + files.ouraSteps.length ? [parseOura(p, files, tz)] : [parseFitbit(p, files, tz)];
+    return files.garminSleep.length + files.garminSteps.length ? [parseGarmin(p, files, tz)] : files.ouraSleep.length + files.ouraSteps.length ? [parseOura(p, files, tz)] : [parseFitbit(p, files, tz)];
   }
   const out = [];
   const apple = [path.join(p, 'export.xml'), path.join(p, 'apple_health_export', 'export.xml')].find(x => fs.existsSync(x));
@@ -1292,10 +1327,10 @@ function readHealth(p, opts) {
   const files = accountFiles(p), fit = files.fitbitSleep.length + files.fitbitSteps.length;
   const other = () => out.length ? 0 : files.other; // the files never opened are counted once, on the first export read
   if (fit) out.push(parseFitbit(p, files, tz, other()));
-  if (files.garminSleep.length) out.push(parseGarmin(p, files, other()));
+  if (files.garminSleep.length + files.garminSteps.length) out.push(parseGarmin(p, files, tz, other()));
   if (files.ouraSleep.length + files.ouraSteps.length) out.push(parseOura(p, files, tz, other()));
   for (const f of files.hc) out.push(parseHealthConnect(f));
-  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json (Google Takeout), no Garmin *_sleepData.json, no Oura sleepmodel.csv or dailyactivity.csv, no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
+  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json (Google Takeout), no Garmin *_sleepData.json or UDSFile_*.json, no Oura sleepmodel.csv or dailyactivity.csv, no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
   return out;
 }
 // Consent gate for a health export. A record passes only when its source (the device or app the export names,
@@ -1308,7 +1343,7 @@ function readHealth(p, opts) {
 // covers, pro rata by time; Fitbit's minutes are summed per UTC quarter hour by its reader), and a day is the sum,
 // hour by hour, of the higher source's count in that hour: a phone counting the morning and a watch the afternoon add
 // up, while an hour both counted counts once. That is never below the old day maximum (steps 16–18: the higher day
-// total) and never above the sum. A source that only gives day totals (Oura dailyactivity.csv: x.day) has no hours:
+// total) and never above the sum. A source that only gives day totals (Oura dailyactivity.csv, Garmin UDSFile: x.day) has no hours:
 // the day is the higher of the hour-merged count and each day-only total. The day still cites the source that counted
 // most that day (its earliest record), so a day one source counted cites exactly the record it cited before.
 // Memory: one number per source per local hour that holds steps: ten years of a phone and a watch is under 200,000
@@ -1392,7 +1427,7 @@ function ownHealth(rs, me, drop, nowMs, tz) {
     const hourMerged = steps;
     for (const [, v] of d.daily) steps = Math.max(steps, v);       // a day-only total competes with the whole day
     // Step 20: the day's hour profile (the same hour-merged counts, one per local hour) leaves the gate only when those
-    // hours are the day's count. A day whose count is a day-only total (Oura) has no hours: none, never guessed.
+    // hours are the day's count. A day whose count is a day-only total (Oura, Garmin) has no hours: none, never guessed.
     let hours = null;
     if (d.hours.size && steps === hourMerged) { hours = new Array(24).fill(0); for (const [hr, h] of d.hours) hours[hr] = Math.round(Math.max(...h.values())); }
     out.push(Object.assign({ source: 'health', kind: 'steps', health: best.file, line: best.line, date: at(best.a, best.off), steps: Math.round(steps) }, best.off ? { off: best.off } : {}, hours ? { hours } : {}));
@@ -1955,7 +1990,7 @@ function restClaims(src, tz, claims) {
 // When you move (step 20): on days with 4+ of your meetings, against your other working days, the share of your
 // working hours in which you walked 250+ steps, from the same hour-merged steps (step 19). Only the two shares leave
 // this function: the hour profile a step day carries is read here, inside the run, and never written to a reading. A
-// day counted only by a day total (Oura) has no hours and is left out, said in the line; a day with no meeting or
+// day counted only by a day total (Oura, Garmin) has no hours and is left out, said in the line; a day with no meeting or
 // commit has no working hours and is left out.
 // Your working day, with its breaks (step 22): working hours run from your first meeting or commit of a day to your
 // last, less its breaks: a gap of 90+ minutes with neither a meeting nor a commit (a lunch, an errand, a school run).
@@ -2001,9 +2036,9 @@ function moveClaims(stepDays, commits, events, tz, claims) {
   const sC = share(crowded), sO = share(other), lc = crowded[crowded.length - 1], lo = other[other.length - 1];
   claims.push({ id: 'move-meet', facet: 'rest', kind: 'observation',
     text: 'On ' + crowded.length + ' days with four or more meetings you walked (250+ steps in the hour) in ' + sC + '% of your working hours (from your first meeting or commit that day to your last, less breaks of 90+ minutes with neither); on ' + other.length + ' other working days, ' + sO + '%.' +
-      (dayOnly ? ' ' + dayOnly + ' day' + (dayOnly === 1 ? '' : 's') + ' counted only as a day total (no hours, such as Oura\'s) ' + (dayOnly === 1 ? 'is' : 'are') + ' left out, never guessed.' : ''),
+      (dayOnly ? ' ' + dayOnly + ' day' + (dayOnly === 1 ? '' : 's') + ' counted only as a day total (no hours, such as Oura\'s or Garmin\'s) ' + (dayOnly === 1 ? 'is' : 'are') + ' left out, never guessed.' : ''),
     zh: '於 ' + crowded.length + ' 個有四個或以上會議之日，你工作時段（由當日首個會議或 commit 至最後一個，扣除 90 分鐘以上兩者皆無之休息）中 ' + sC + '% 之小時有走動（該小時 250+ 步）；其餘 ' + other.length + ' 個工作日則為 ' + sO + '%。' +
-      (dayOnly ? dayOnly + ' 日只有全日總數（無逐小時，如 Oura），不計入，從不推測。' : ''),
+      (dayOnly ? dayOnly + ' 日只有全日總數（無逐小時，如 Oura 或 Garmin），不計入，從不推測。' : ''),
     evidence: [cite(lc.r), cite(lc.w.meets[0]), cite(lo.r)], n: { crowded: sC, other: sO } });
   if (crowded.length >= 5 && other.length >= 5 && sC <= sO - 15) claims.push({ id: 'i-move-meet', facet: 'rest', kind: 'interpretation',
     text: 'On crowded meeting days you walk in fewer of your working hours than on other days. Worth asking whether those days leave room to stand up between meetings, and whether one of them could be held on foot.',
@@ -2674,7 +2709,8 @@ const GUIDE = [
   '                      them (sourceName), e.g. --me "Your Name\'s Apple Watch". Heart rate, workouts,',
   '                      routes and clinical records are never read; export_cda.xml is never opened.',
   '                      Also a Fitbit export (Google Takeout: the folder with sleep-*.json and',
-  '                      steps-*.json) or a Garmin export (the folder with *_sleepData.json): a whole',
+  '                      steps-*.json) or a Garmin export (the folder with *_sleepData.json and',
+  '                      UDSFile_*.json): a whole',
   '                      account is one person\'s, so every sleep and step record in it is read as yours.',
   '                      Also an Oura export (the folder with sleepmodel.csv and dailyactivity.csv) or',
   '                      Android\'s Health Connect export (the folder with health_connect_export.db; name',
@@ -2729,9 +2765,11 @@ const GUIDE = [
   'Fitbit and Garmin: Fitbit (now Google) exports through Google Takeout (takeout.google.com, choose Fitbit;',
   'it can take hours to days); Garmin through your account (Data Management, Export Your Data; a link comes',
   'by email). Unzip either and pass the folder: --health ~/Downloads/Takeout. Only sleep-*.json and',
-  'steps-*.json (Fitbit) and *_sleepData.json (Garmin) are opened, one file at a time; heart rate, GPS,',
-  'profile and every other file are never opened. Fitbit sleep times carry no zone (read in --tz, moved by',
-  'a journey); Fitbit steps and Garmin sleep are UTC instants.',
+  'steps-*.json (Fitbit) and *_sleepData.json and UDSFile_*.json (Garmin) are opened, one file at a time;',
+  'heart rate, GPS, profile and every other file are never opened. Fitbit sleep times carry no zone (read',
+  'in --tz, moved by a journey); Fitbit steps and Garmin sleep are UTC instants. Garmin steps come from',
+  'its daily summaries (UDSFile: calendarDate and totalSteps only), a day total each, read in --tz: no',
+  'hours. Its per-interval steps sit only in binary FIT files inside UploadedFiles_*.zip: never opened.',
   '',
   'Oura and Android: Oura exports from its Membership Hub (Export data); unzip it and pass the folder. Only',
   'sleepmodel.csv (each sleep at the ring\'s own UTC offset) and dailyactivity.csv (steps per day) are opened.',
@@ -2743,7 +2781,7 @@ const GUIDE = [
   '',
   'Steps from two of your devices: a phone and a watch count the same walk, so their steps are never added.',
   'Each hour of a day takes the higher device\'s count, and the day adds the hours up: a phone left on the',
-  'desk while the watch walks still counts the walk. A source that only gives a day total (Oura) counts',
+  'desk while the watch walks still counts the walk. A source that only gives a day total (Oura, Garmin) counts',
   'when it is higher than the whole hour-merged day. A record that runs across an hour (or midnight) is',
   'spread over the hours it covers by time, and Fitbit\'s minutes each land in their own local hour, also',
   'in a half-hour zone such as India\'s. A reading says this method (steps-method: hour-split, step 21;',
@@ -2753,7 +2791,7 @@ const GUIDE = [
   'When you move: with --health and your calendar (and commits), the rest facet reads in which of your',
   'working hours (your first meeting or commit of a day to your last) you walked 250+ steps, on days with',
   'four or more meetings against your other working days (move-meet). The hours stay inside the run: only',
-  'the two shares reach a reading. A day Oura counted only as a total has no hours: left out, and said.',
+  'the two shares reach a reading. A day Oura or Garmin counted only as a total has no hours: left out, and said.',
   'A break is not a working hour: a gap of 90+ minutes with no meeting and no commit (a lunch, an errand)',
   'cuts every hour wholly inside it. A reading says this method (work-hours: breaks-90, step 22); one that',
   'counted first to last is named "method changed: not compared" for move-meet.',
@@ -2834,7 +2872,7 @@ function main(argv) {
   if (healths.length) {
     // No silent breakage: a health export with no record from a source you named means --me does not name your devices.
     if (!own.some(r => r.source === 'health') && all.some(r => r.source === 'health' && r.account) && !all.some(r => r.source === 'health' && !r.account))
-      throw new Error('the health export holds no sleep (3 h or more asleep) or step record that could be read, up to now: ' + healthDropped.unreadable + ' record(s) could not be read. Pass the unzipped folder that holds sleep-*.json and steps-*.json (Fitbit), *_sleepData.json (Garmin) or sleepmodel.csv and dailyactivity.csv (Oura). Nothing was written.');
+      throw new Error('the health export holds no sleep (3 h or more asleep) or step record that could be read, up to now: ' + healthDropped.unreadable + ' record(s) could not be read. Pass the unzipped folder that holds sleep-*.json and steps-*.json (Fitbit), *_sleepData.json or UDSFile_*.json (Garmin) or sleepmodel.csv and dailyactivity.csv (Oura). Nothing was written.');
     if (!own.some(r => r.source === 'health')) throw new Error('none of the sleep or step records in the health export comes from a source you named: pass --me with each of your own devices and apps exactly as the export names them (its sourceName), e.g. --me "Your Name\'s Apple Watch" --me "Your Name\'s iPhone". To list the names in your export: grep -o \'sourceName="[^"]*"\' export.xml | sort | uniq -c' +
       (all.some(r => r.format === 'health-connect') ? '. For Health Connect, name each app that wrote your sleep or steps, e.g. --me "Samsung Health"; to list them: sqlite3 health_connect_export.db "select app_name, package_name from application_info_table"' : '') + '. Nothing was written.');
     if (healthDropped.unreadable) console.error('health export: ' + healthDropped.unreadable + ' sleep or step record(s) could not be read (no start, end or count where the export puts them) and were skipped');

@@ -869,8 +869,8 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Your working day, with its breaks/.test(page) && /<li data-en="Your working day, with its breaks[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 22');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Garmin's steps/.test(page) && /<li data-en="Garmin's steps[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 23');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
   /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
   /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
@@ -922,9 +922,19 @@ ok(/<li data-en="When you move[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en=
   /第二十一步已上線：小時歸位/.test(page) && /steps-method: hour-split，以 hour-max 計之解讀於步數及 move-meet 列為「方法已改，不作比較」/.test(page),
   'ROADMAP and STATUS mark step 21 (hours placed where they fell) shipped, in both languages: ' + status);
 ok(/<li data-en="Your working day, with its breaks[^"]*Shipped: working hours, first meeting or commit to last, less every hour wholly inside a break of 90\+ minutes with neither; only move-meet rests on working hours; work-hours: breaks-90[^"]*not compared for move-meet\."[^>]*>[^<]*<\/li>\s*<li data-en="Garmin's steps/.test(page) &&
-  /Step 22 shipped: your working day, with its breaks/.test(status) && /90 minutes or more with neither a meeting nor a commit/.test(status) && /work-hours: breaks-90/.test(status) && /Next: Garmin's steps/.test(status) &&
-  /第二十二步已上線：你的工作日及其間之休息/.test(page) && /work-hours: breaks-90，以首尾計之解讀於 move-meet 列為「方法已改，不作比較」/.test(page) && /下一步：Garmin 之步數/.test(page),
+  /Step 22 shipped: your working day, with its breaks/.test(status) && /90 minutes or more with neither a meeting nor a commit/.test(status) && /work-hours: breaks-90/.test(status) &&
+  /第二十二步已上線：你的工作日及其間之休息/.test(page) && /work-hours: breaks-90，以首尾計之解讀於 move-meet 列為「方法已改，不作比較」/.test(page),
   'ROADMAP and STATUS mark step 22 (your working day, with its breaks) shipped, in both languages, and name step 23: ' + status);
+ok(/<li data-en="Garmin's steps[^"]*Shipped: calendarDate and totalSteps only[^"]*no hours, so left out of move-meet and said; Garmin's FIT files never opened; only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Garmin's hours/.test(page) &&
+  /Step 23 shipped: Garmin's steps/.test(status) && /UDSFile_\*\.json/.test(status) && /left out of walked hours \(move-meet\), said/.test(status) && /never opened/.test(status) && /steps-method: hour-split\) and no earlier reading loses its comparison/.test(status) && /Next: Garmin's hours/.test(status) &&
+  /第二十三步已上線：Garmin 之步數/.test(page) && /此步只增來源：步數計法不變/.test(page) && /下一步：Garmin 之逐小時/.test(page) && !/Next: Garmin's steps/.test(page),
+  'ROADMAP and STATUS mark step 23 (Garmin\'s steps) shipped, in both languages, and name step 24: ' + status);
+ok(/## Garmin's steps \(step 23\)/.test(brief14) && /Where a Garmin export keeps steps/.test(brief14) && /DI-Connect-Aggregator\/UDSFile_/.test(brief14) && /UploadedFiles_\*\.zip/.test(brief14) && /What is not read, and why/.test(brief14) &&
+  /Only a source is added/.test(brief14) && /`steps-method` stays `hour-split`/.test(brief14) && /community readers/.test(brief14) &&
+  /23\. Garmin's steps[^\n]*Shipped/.test(brief14) && /^24\. Garmin's hours/m.test(brief14) && /Garmin's steps \(step 23\) keeps no state/.test(brief14),
+  'BRIEF.md says where a Garmin export keeps steps, which file is read and why, what is not read, that only a source is added, marks step 23 shipped and names step 24');
+ok(/UDSFile_\*\.json/.test(M.GUIDE) && /calendarDate and totalSteps only/.test(M.GUIDE) && /binary FIT files inside UploadedFiles_\*\.zip: never opened/.test(M.GUIDE) && /A day Oura or Garmin counted only as a total has no hours/.test(M.GUIDE),
+  'the guide names the Garmin file read for steps, the two fields, that its FIT files are never opened, and that a Garmin day has no hours');
 ok(/## Your working day, with its breaks \(step 22\)/.test(brief14) && /What the mirror sees of a working day/.test(brief14) && /The cut: 90 minutes, fixed/.test(brief14) && /owner's own median gap/.test(brief14) &&
   /What rests on working hours/.test(brief14) && /`focus-blocks` counts solo calendar blocks/.test(brief14) && /"work-hours":"breaks-90"/.test(brief14) && /separate word from `steps-method`/.test(brief14) &&
   /22\. Your working day, with its breaks[^\n]*Shipped/.test(brief14) && /^23\. Garmin's steps/m.test(brief14) && /Your working day, with its breaks \(step 22\) keeps no state/.test(brief14),
@@ -939,7 +949,7 @@ ok(/steps-method: hour-split, step 21/.test(M.GUIDE) && /spread over the hours i
   'the guide says step 21 spreads a record over its hours, places Fitbit minutes in half-hour zones and names the hour-split method');
 ok(/When you move: with --health and your calendar/.test(M.GUIDE) && /the two shares reach a reading/.test(M.GUIDE) && /move-meet/.test(M.GUIDE),
   'the guide says what step 20 reads and that only two shares reach a reading');
-ok(/Steps from two of your devices/.test(M.GUIDE) && /steps-method: hour-split/.test(M.GUIDE) && /method changed: not compared/.test(M.GUIDE) && /Oura\) counts/.test(M.GUIDE),
+ok(/Steps from two of your devices/.test(M.GUIDE) && /steps-method: hour-split/.test(M.GUIDE) && /method changed: not compared/.test(M.GUIDE) && /Oura, Garmin\) counts/.test(M.GUIDE),
   'guide: says how steps from two devices merge by the hour, how a day-only total mixes in, and that an older reading is not compared');
 ok(/## How you rest, from more devices \(step 17\)/.test(brief14) && /Fitbit/.test(brief14) && /Garmin/.test(brief14) && /What is not read yet, and why \(step 17\)/.test(brief14) && /Oura/.test(brief14) && /Google Fit/.test(brief14) &&
   /one person's account/.test(brief14) && /wall clock in `--tz`/.test(brief14) && /UTC/.test(brief14) && /count once/.test(brief14) && /17\. How you rest, from more devices[^\n]*Shipped/.test(brief14) && /^18\. /m.test(brief14) &&
@@ -1827,12 +1837,13 @@ fs.rmSync(h14, { recursive: true, force: true });
   gsl.push({ calendarDate: '2026-11-08', sleepStartTimestampGMT: '2026-11-07T15:00:00.0', sleepEndTimestampGMT: '2026-11-07T22:00:00.0', sleepWindowConfirmationType: 'UNCONFIRMED', retro: false });
   const gName = '2026-10-30_2026-11-20_123456789_sleepData.json';
   fs.writeFileSync(path.join(gw, gName), JSON.stringify(gsl));
-  fs.writeFileSync(path.join(ga, 'UDSFile_2026-10-30_2026-11-20.json'), JSON.stringify([{ totalSteps: 99999, SECRET: 'SECRET-UDS' }]));
+  fs.writeFileSync(path.join(ga, 'UDSFile_2026-10-30_2026-11-20.json'), JSON.stringify([{ totalSteps: 99999, SECRET: 'SECRET-UDS' }])); // step 23: read now; no date, so unreadable
+  fs.writeFileSync(path.join(gw, '2026-10-30_2026-11-20_123456789_heartRateZones.json'), JSON.stringify([{ SECRET: 'SECRET-HR' }]));
   let gar;
   try { gar = M.readHealth(path.join(t17, 'garmin'), { tz: TZ17 }); } catch (e) { gar = [{ error: e.message }]; }
   const gg = M.ownRecords(gar, [ME], { now: NOW17, tz: TZ17 }), gn = gg.own.filter(r => r.kind === 'night');
-  ok(gar.length === 1 && gar[0].format === 'garmin' && gar[0].unreadable === 1 && gar[0].filesNotRead === 1 && gn.length === 6 && gn.every(r => r.mins === 390) && !gg.own.some(r => r.kind === 'steps'),
-    'garmin: sleepData read (deep + light + REM = 390 min of 450), an unconfirmed window not read, UDSFile never opened: ' + JSON.stringify({ n: gn.map(r => r.mins), u: gar[0].unreadable, err: gar[0].error }));
+  ok(gar.length === 1 && gar[0].format === 'garmin' && gar[0].unreadable === 2 && gar[0].filesNotRead === 1 && gn.length === 6 && gn.every(r => r.mins === 390) && !gg.own.some(r => r.kind === 'steps'),
+    'garmin: sleepData read (deep + light + REM = 390 min of 450), an unconfirmed window not read, a UDSFile record with no date unreadable (step 23), heart rate never opened: ' + JSON.stringify({ n: gn.map(r => r.mins), u: gar[0].unreadable, err: gar[0].error }));
   ok(gn[0].date === '2026-11-01T15:30:00.000Z' && M.localParts(gn[0].date, TZ17).hour === 23, 'garmin: a GMT timestamp is that instant (23:30 in Hong Kong)');
   ok(gn.every(r => r.health.startsWith('2026-10-30_2026-11-20_@…_sleepData.json~')) && !gn.some(r => /123456789/.test(r.health)), 'garmin: the account number in the file name is masked in every citation: ' + gn[0].health);
 
@@ -2264,8 +2275,8 @@ function moveChecks(Mx) {
   const c = x.r.claims.find(k => k.id === 'move-meet'), i = x.r.claims.find(k => k.id === 'i-move-meet');
   if (!c || c.n.crowded !== 17 || c.n.other !== 50) bad.push('move-meet: 6 of 36 working hours walked on crowded days (17%), 24 of 48 on others (50%): ' + JSON.stringify(c && c.n));
   else {
-    if (!/On 6 days with four or more meetings you walked \(250\+ steps in the hour\) in 17% of your working hours[^\n]*on 6 other working days, 50%\. 1 day counted only as a day total \(no hours, such as Oura's\) is left out, never guessed\./.test(c.text)) bad.push('the English line: ' + c.text);
-    if (!/於 6 個有四個或以上會議之日[^\n]*17%[^\n]*其餘 6 個工作日則為 50%。1 日只有全日總數（無逐小時，如 Oura），不計入，從不推測。/.test(c.zh)) bad.push('the 繁中 line: ' + c.zh);
+    if (!/On 6 days with four or more meetings you walked \(250\+ steps in the hour\) in 17% of your working hours[^\n]*on 6 other working days, 50%\. 1 day counted only as a day total \(no hours, such as Oura's or Garmin's\) is left out, never guessed\./.test(c.text)) bad.push('the English line: ' + c.text);
+    if (!/於 6 個有四個或以上會議之日[^\n]*17%[^\n]*其餘 6 個工作日則為 50%。1 日只有全日總數（無逐小時，如 Oura 或 Garmin），不計入，從不推測。/.test(c.zh)) bad.push('the 繁中 line: ' + c.zh);
     if (!(c.evidence.length === 3 && c.evidence[0].health === 'export.xml~a020' && /^2026-11-06/.test(c.evidence[0].date) && c.evidence[1].cal === 'w.ics' && /^2026-11-12/.test(c.evidence[2].date))) bad.push('evidence: the last crowded day, one of its meetings, the last other day: ' + JSON.stringify(c.evidence));
   }
   if (!i || i.restsOn.join() !== 'move-meet' || !/Worth asking/.test(i.text) || !/值得一問/.test(i.zh)) bad.push('i-move-meet asks a question past the threshold (17% vs 50%, 5+ days each side)');
@@ -2515,6 +2526,113 @@ function breakChecks(Mx) {
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t22, from, to); } catch (e) { return false; } try { return !Mx || !breakChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
   ok(!survived.length, 'break seam (step 22): every mutant is caught (none survives): ' + survived.join(', '));
   fs.rmSync(t22, { recursive: true, force: true });
+}
+
+// --- step 23: Garmin's steps (UDSFile daily summaries, a day total each) -------------------------------------------
+// A Garmin export: sleepData (step 17) beside UDSFile daily summaries. Nov 1–6: a plain date, 6,000–6,500 steps;
+// Nov 7: the older object form { date: "2026-11-07" }; Nov 8: { date: "Nov 8, 2026 12:00:00 AM" }; Nov 9: 0 steps
+// (no step day); Nov 10: a { retro: false } stub; Nov 11: totalSteps null; then a bad date and a string count (both
+// unreadable, counted). Nov 12 is a day an Apple phone also counted by the hour (1,000): Garmin's 9,000 total wins
+// and carries no hours. Nov 13: the phone's 3,000 by the hour beats Garmin's 2,000: hours kept. Every other file
+// (heart rate, a profile, the uploaded FIT zip) is never opened.
+const TZ23 = 'Pacific/Auckland', NOW23 = '2026-12-01T00:00:00Z';
+function garminExport(root) {
+  const ag = path.join(root, 'DI_CONNECT', 'DI-Connect-Aggregator'), we = path.join(root, 'DI_CONNECT', 'DI-Connect-Wellness');
+  const up = path.join(root, 'DI_CONNECT', 'DI-Connect-Uploaded-Files'), us = path.join(root, 'DI_CONNECT', 'DI-Connect-User');
+  [ag, we, up, us].forEach(d => fs.mkdirSync(d, { recursive: true }));
+  const days = [];
+  for (let d = 1; d <= 6; d++) days.push({ userProfilePK: 123456789, calendarDate: '2026-11-0' + d, totalSteps: 6000 + d * 100, restingHeartRate: 55, SECRET: 'SECRET-UDS' });
+  days.push({ calendarDate: { date: '2026-11-07' }, totalSteps: 7000 });
+  days.push({ calendarDate: { date: 'Nov 8, 2026 12:00:00 AM' }, totalSteps: 8000 });
+  days.push({ calendarDate: '2026-11-09', totalSteps: 0 });
+  days.push({ retro: false });
+  days.push({ calendarDate: '2026-11-11', totalSteps: null });
+  days.push({ calendarDate: '2026-13-40', totalSteps: 5000 });
+  days.push({ calendarDate: '2026-11-14', totalSteps: '5000' });
+  days.push({ calendarDate: '2026-11-12', totalSteps: 9000 });
+  days.push({ calendarDate: '2026-11-13', totalSteps: 2000 });
+  days.push({ calendarDate: '2026-12-25', totalSteps: 4000 }); // after now: never counted
+  fs.writeFileSync(path.join(ag, 'UDSFile_2026-11-01_2026-11-30_123456789.json'), JSON.stringify(days));
+  fs.writeFileSync(path.join(we, '2026-11-01_2026-11-30_123456789_sleepData.json'), JSON.stringify([{ calendarDate: '2026-11-02', sleepStartTimestampGMT: '2026-11-01T15:30:00.0', sleepEndTimestampGMT: '2026-11-01T22:30:00.0', deepSleepSeconds: 3600, lightSleepSeconds: 14400, remSleepSeconds: 5400 }]));
+  fs.writeFileSync(path.join(we, '2026-11-01_2026-11-30_123456789_heartRateZones.json'), JSON.stringify([{ SECRET: 'SECRET-HR' }]));
+  fs.writeFileSync(path.join(us, 'user_profile.json'), JSON.stringify({ SECRET: 'SECRET-PROFILE' }));
+  fs.writeFileSync(path.join(up, 'UploadedFiles_0-_Part1.zip'), 'PK SECRET-FIT');
+  return root;
+}
+function garminPhone() { // an Apple phone that counted Nov 12 and Nov 13 by the hour, at +08:00
+  const t = (d, hm) => Date.parse('2026-11-' + d + 'T' + hm + ':00+08:00');
+  return { source: 'health', key: 'health|23a', file: 'export.xml~a023', sources: ['Phone'], notRead: 0, inBed: 0, unreadable: 0,
+    samples: [{ k: 'steps', src: 0, a: t(12, '10:05'), b: t(12, '10:15'), off: '+08:00', offEnd: '+08:00', v: 1000, line: 7 },
+      { k: 'steps', src: 0, a: t(13, '10:05'), b: t(13, '10:15'), off: '+08:00', offEnd: '+08:00', v: 3000, line: 8 }] };
+}
+// The checks on the step 23 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function garminChecks(Mx, dir) {
+  const bad = [];
+  let raws;
+  try { raws = Mx.readHealth(dir, { tz: TZ23 }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'garmin' && r.account === true && r.sources.join() === 'Garmin account')) bad.push('one Garmin account export: ' + JSON.stringify(raws.map(x => x.format)));
+  if (!(r.unreadable === 2 && r.filesNotRead === 3)) bad.push('counts: a bad date and a string count unreadable (2); heart rate, profile and the FIT zip never opened (3): ' + JSON.stringify({ u: r.unreadable, f: r.filesNotRead }));
+  let g;
+  try { g = Mx.ownRecords(raws.concat([garminPhone()]), [ME, 'Phone'], { now: NOW23, tz: TZ23 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+  const st = g.own.filter(x => x.kind === 'steps'), on = d => st.find(x => Mx.localParts(x.date, TZ23).day === '2026-11-' + String(d).padStart(2, '0'));
+  const want = { 1: 6100, 2: 6200, 3: 6300, 4: 6400, 5: 6500, 6: 6600, 7: 7000, 8: 8000, 12: 9000, 13: 3000 };
+  const got = {};
+  st.forEach(x => { got[+Mx.localParts(x.date, TZ23).day.slice(8)] = x.steps; });
+  if (JSON.stringify(got) !== JSON.stringify(want)) bad.push('step days: a plain date, both older object forms, never a 0, a stub, a null, a bad record or a future day: ' + JSON.stringify(got));
+  if (!(on(1) && Mx.localParts(on(1).date, TZ23).hour === 12)) bad.push('a date with no clock is that day at noon in --tz: ' + (on(1) || {}).date);
+  if (!(on(1) && !('hours' in on(1)) && on(7) && !('hours' in on(7)))) bad.push('a Garmin day total carries no hours, never guessed');
+  if (!(on(12) && on(12).steps === 9000 && !('hours' in on(12)))) bad.push('Garmin\'s day total beats the phone\'s hours (9000 > 1000), never summed, and has no hours: ' + JSON.stringify(on(12)));
+  if (!(on(13) && on(13).steps === 3000 && Array.isArray(on(13).hours) && on(13).hours[10] === 3000)) bad.push('the phone\'s hour-merged day beats Garmin\'s lower total (3000 > 2000) and keeps its hours: ' + JSON.stringify(on(13)));
+  const gd = st.filter(x => x.health && /UDSFile/.test(x.health));
+  if (!(gd.length === 9 && gd.every(x => /^UDSFile_2026-11-01_2026-11-30_@…\.json~[0-9a-f]{4}$/.test(x.health)) && on(1).line === 1 && on(7).line === 7)) bad.push('a Garmin day cites UDSFile (account number masked) and its entry number: ' + JSON.stringify(gd.slice(0, 2).map(x => [x.health, x.line])));
+  if (JSON.stringify(g).includes('SECRET') || JSON.stringify(g).includes('123456789')) bad.push('no other field of a summary, and no account number, leaves the gate');
+  if (!g.own.some(x => x.kind === 'night')) bad.push('sleepData is still read beside UDSFile');
+  let one;
+  try { one = Mx.readHealth(path.join(dir, 'DI_CONNECT', 'DI-Connect-Aggregator', 'UDSFile_2026-11-01_2026-11-30_123456789.json'), { tz: TZ23 }); } catch (e) { one = [{ error: e.message }]; }
+  if (!(one.length === 1 && one[0].format === 'garmin' && one[0].samples.filter(x => x.k === 'steps').length === 11)) bad.push('one UDSFile named alone is read as Garmin steps: ' + JSON.stringify(one.map(x => x.error || x.samples.length)));
+  let only;
+  try { only = Mx.readHealth(path.join(dir, 'DI_CONNECT', 'DI-Connect-Aggregator'), { tz: TZ23 }); } catch (e) { only = [{ error: e.message }]; }
+  if (!(only.length === 1 && only[0].format === 'garmin' && only[0].samples.length === 11)) bad.push('a folder with Garmin steps and no sleep is read: ' + JSON.stringify(only.map(x => x.error || x.samples.length)));
+  let rd;
+  try { rd = Mx.read(st, { tz: TZ23, now: NOW23 }); } catch (e) { return bad.concat(['read threw: ' + e.message]); }
+  const n = Mx.numbersOf(rd);
+  if (!(n['steps-method'] === 'hour-split' && n.numbers.steps)) bad.push('only a source is added: steps-method stays hour-split: ' + JSON.stringify(n['steps-method']));
+  return bad;
+}
+{
+  const t23 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step23-'));
+  const gd = garminExport(path.join(t23, 'garmin'));
+  const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+  fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+  fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+  try { M.readHealth(gd, { tz: TZ23 }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+  ok(opened.sort().join() === '2026-11-01_2026-11-30_123456789_sleepData.json,UDSFile_2026-11-01_2026-11-30_123456789.json',
+    'garmin: only sleepData and UDSFile are opened; heart rate, profile and the uploaded FIT zip never: ' + opened.join());
+  const bad23 = garminChecks(M, gd);
+  ok(!bad23.length, 'garmin steps seam (step 23): UDSFile day totals, older date forms, no hours, competing with the hour-merged day, masked cites, method unchanged: ' + bad23.join('; '));
+  // Unchanged: an export with no Garmin steps reads exactly as before (an Apple day by the hour, its line and key).
+  const ph = M.ownRecords([garminPhone()], ['Phone'], { now: NOW23, tz: TZ23 }).own;
+  ok(ph.length === 2 && ph.every(x => Array.isArray(x.hours)) && ph.map(x => x.steps).join() === '1000,3000', 'without a Garmin export, step days are counted as before (hours kept)');
+  const muts = [
+    ['UDSFile never found', "else if (GARMIN_STEPS.test(e.name)) found.garminSteps.push(f);", ''],
+    ['UDSFile never read', "for (const f of files.garminSteps || [])", 'for (const f of [])'],
+    ['a day total given hours', "file: cite, day: true }); // a day total: no hour to merge by (step 19)\n    });\n  }\n  return raw;\n}\n// ---- how you rest, from Android", "file: cite }); // a day total: no hour to merge by (step 19)\n    });\n  }\n  return raw;\n}\n// ---- how you rest, from Android"],
+    ['a date read at UTC midnight', "const a = wallToUtc({ y: day.y, mo: day.mo, d: day.d, h: 12, mi: 0, s: 0 }, tz);", 'const a = Date.UTC(day.y, day.mo - 1, day.d);'],
+    ['the object form not read', "typeof v === 'object' ? v.date || '' : v || ''", "typeof v === 'object' ? '' : v || ''"],
+    ['the older US date not read', "} else if ((m = GARMIN_DAY_US.exec(t)) && MONTHS.includes(m[1])) {", '} else if (false) {'],
+    ['an impossible date kept', "return c.getUTCFullYear() === y && c.getUTCMonth() === mo - 1 && c.getUTCDate() === d ? { y, mo, d } : null;", 'return { y, mo, d };'],
+    ['a string count read', "typeof x.totalSteps === 'number' ? x.totalSteps : NaN", 'Number(x.totalSteps)'],
+    ['a stub counted unreadable', "x.totalSteps === null || x.totalSteps === undefined) return;", "x.totalSteps === null) return;"],
+    ['a 0 kept as a step day', "      if (!v) return;\n      const a = wallToUtc({ y: day.y", "      const a = wallToUtc({ y: day.y"],
+    ['tz not passed in a folder', "out.push(parseGarmin(p, files, tz, other()))", "out.push(parseGarmin(p, files, undefined, other()))"],
+    ['a lone UDSFile not routed', "else if (GARMIN_STEPS.test(b)) files.garminSteps.push(p);", ''],
+    ['a steps-only export skipped', "if (files.garminSleep.length + files.garminSteps.length) out.push", "if (files.garminSleep.length) out.push"],
+  ];
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t23, from, to); } catch (e) { return false; } try { return !Mx || !garminChecks(Mx, gd).length; } catch (e) { return false; } }).map(m => m[0]);
+  const missing = muts.filter(([, from]) => !fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8').includes(from)).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'garmin steps seam (step 23): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  fs.rmSync(t23, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
