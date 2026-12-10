@@ -4195,7 +4195,7 @@ function googleFitEsChecks(Mx, dir) {
     ['the folder rule dropped for a localised name', 'return GF_DAY.test(path.basename(f)) ? GF_LANGS.find(l => l.dir === dn) || null : null;', "return GF_DAY.test(path.basename(f)) ? GF_LANGS.find(l => l.dir === dn) || GF_LANGS[1] : null;"],
     ['English columns in a Spanish file', 'plainCsvRows(f, [L.start], \'Google Fit\', (x, n) => {', "plainCsvRows(f, ['start time'], 'Google Fit', (x, n) => {"],
     ['the step column not localised', 'if (steps === null) steps = L.steps in x;', "if (steps === null) steps = 'step count' in x;"],
-    ['an unseen language not said', "; a Takeout in a language other than English or Spanish is not read yet)", ')'],
+    ['an unseen language not said', "; a Takeout in a language other than English or Spanish is not read yet; Japanese is told, not read)", ')'],
   ];
   const src35 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
   const missing = muts.filter(([, from]) => !src35.includes(from)).map(m => m[0]);
@@ -4399,15 +4399,98 @@ function googleFitRawChecks(Mx, dir) {
   ok(/## Google Fit's older steps \(step 37\)/.test(brief37) && /Does the stream hold days the quarter-hour files lack\.\*\* Not seen, in either direction\./.test(brief37) &&
     /jgomezsa\/googlefitstatistics/.test(brief37) && /essentially no missing days/.test(brief37) && /What it would cost\./.test(brief37) && /Reopen when/.test(brief37) &&
     /Google Fit's older steps \(step 37\) keeps no state and forks none/.test(brief37) &&
-    /^37\. Google Fit's older steps[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief37) && /^38\. A Takeout in Japanese/m.test(brief37) && !/^39\. /m.test(brief37),
+    /^37\. Google Fit's older steps[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief37) && /^38\. A Takeout in Japanese/m.test(brief37),
     'BRIEF.md says whether the stream holds days the quarter-hour files lack, what was seen, what reading it would cost, when to reopen, marks step 37 decided and names step 38');
   const page37 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status37 = (page37.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 37 decided: Google Fit's older steps are not read\./.test(status37) && /merge_step_deltas/.test(status37) && /steps-method: hour-split unchanged/.test(status37) &&
-    /Next: a Takeout in Japanese/.test(status37) && !/Next: Google Fit's older steps/.test(page37) && /第三十七步已定：不讀 Google Fit 之舊步數/.test(page37) && /下一步：日文之 Takeout/.test(page37) && !/下一步：Google Fit 之舊步數/.test(page37) &&
-    /<li data-en="Google Fit's older steps[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="A Takeout in Japanese[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page37) &&
+  ok(status37.indexOf('Step 37 decided: Google Fit\'s older steps are not read.') > 0 && /merge_step_deltas/.test(status37) && /steps-method: hour-split unchanged/.test(status37) &&
+    !/Next: Google Fit's older steps/.test(page37) && /第三十七步已定：不讀 Google Fit 之舊步數/.test(page37) && !/下一步：Google Fit 之舊步數/.test(page37) &&
+    /<li data-en="Google Fit's older steps[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="A Takeout in Japanese[^"]*"[^>]*>[^<]*<\/li>/.test(page37) &&
     status37.indexOf('Step 37 decided') < status37.indexOf('Step 36 shipped'),
     'ROADMAP and STATUS mark step 37 decided, not read, in both languages, and name step 38: ' + status37.slice(0, 160));
   fs.rmSync(t37, { recursive: true, force: true });
+}
+// --- step 38: a Takeout in Japanese (decided: the folder is told, not read) ---------------------------------------------
+// Seen: the Japanese folder names 日別のアクティビティ指標 (Daily activity metrics), すべてのデータ, すべてのセッション, アクティビティ,
+// typed in two posts about the authors' own Takeouts (pankobo.me, 2022; hymd3a.hatenablog.com, 2024). Not seen: any column
+// name of it (Start time, Step count). So its <date>.csv is never opened, but counted and said. The Takeout below: a
+// Japanese account with its quarter-hour files (NFC, and a second account folder NFD, as macOS may give it), its day
+// summary, and step 36's raw sleep in すべてのデータ (read); a stranger's <date>.csv in メモ/ (neither read nor counted as
+// Japanese). A Japanese Takeout of day files alone is no health export, said; a Japanese <date>.csv named alone, said.
+{
+  const t38 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step38-'));
+  const JA = '日別のアクティビティ指標', head = ['SECRETJA_START', 'SECRETJA_END', 'SECRETJA_STEPS'];
+  const jaDays = root => {
+    gfDay(path.join(root, 'Takeout', 'Fit', JA.normalize('NFC')), '2026-11-02', ['08:00:00.000+09:00,08:15:00.000+09:00,SECRETJA500'], head);
+    fs.writeFileSync(path.join(root, 'Takeout', 'Fit', JA, JA + '.csv'), 'SECRETJA_DATE,SECRETJA_STEPS\n2026-11-02,SECRETJASUM\n');
+    gfDay(path.join(root, 'ほか', 'Takeout', 'Fit', JA.normalize('NFD')), '2026-11-03', ['09:00:00.000+09:00,09:15:00.000+09:00,SECRETJA700'], head);
+    gfDay(path.join(root, 'メモ'), '2026-11-04', ['10:00:00.000+09:00,10:15:00.000+09:00,SECRETJA999'], head);
+    return root;
+  };
+  const both = googleFitRawSleep(jaDays(path.join(t38, 'takeout_SECRETUSER'))), alone = jaDays(path.join(t38, 'days_SECRETUSER'));
+  function googleFitJaChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    let raws, only, one;
+    fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(String(f)); return realRFS.apply(fs, arguments); };
+    try {
+      try { raws = Mx.readHealth(both, { tz: TZ36 }); } catch (e) { return ['read: ' + e.message]; }
+      try { only = Mx.readHealth(alone, { tz: TZ36 }); } catch (e) { only = e.message; }
+      try { one = Mx.readHealth(path.join(alone, 'Takeout', 'Fit', JA, '2026-11-02.csv'), { tz: TZ36 }); } catch (e) { one = e.message; }
+    } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    const csvOpened = [...new Set(opened)].filter(f => /\.csv$/.test(f));
+    if (csvOpened.length) bad.push('a Japanese day file, its summary or a stranger\'s <date>.csv was opened: ' + csvOpened.map(f => path.basename(f)).join());
+    const r = raws.find(x => x.format === 'googlefit') || {};
+    if (!(r.gfUnseen && r.gfUnseen.n === 2 && r.gfUnseen.l && r.gfUnseen.l.lang === 'ja')) bad.push('two Japanese day files (NFC and NFD) counted as told, the stranger\'s not: ' + JSON.stringify(r.gfUnseen));
+    let g;
+    try { g = Mx.ownRecords(raws, [ME], { now: NOW36, tz: TZ36 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+    if (g.own.some(x => x.kind === 'steps')) bad.push('no step day from a Japanese day file: ' + JSON.stringify(g.own.filter(x => x.kind === 'steps').map(x => [x.date, x.steps])));
+    if (!g.own.some(x => x.kind === 'night')) bad.push('the raw sleep beside it is still read');
+    if (!(g.healthDropped && g.healthDropped.gfUnseen && g.healthDropped.gfUnseen.n === 2)) bad.push('the gate carries the count to the run: ' + JSON.stringify(g.healthDropped && g.healthDropped.gfUnseen));
+    if (/SECRETJA/.test(JSON.stringify(g))) bad.push('nothing of a Japanese day file leaves the gate');
+    const said = m => typeof m === 'string' && m.indexOf(JA) >= 0 && /a Takeout in Japanese/.test(m) && /never opened/.test(m) && /have not been seen in a real export/.test(m) && /Set your Google account's language to English/.test(m) && /Nothing was written\./.test(m) && !/SECRETJA/.test(m);
+    if (!(said(only) && /^--health: no health export read in /.test(only) && /2 Google Fit day file\(s\)/.test(only))) bad.push('a Japanese Takeout of day files alone is no health export, said with the folder and the way out: ' + JSON.stringify(only).slice(0, 240));
+    if (!(said(one) && /1 Google Fit day file\(s\)/.test(one))) bad.push('a Japanese <date>.csv named alone is said, never read: ' + JSON.stringify(one).slice(0, 240));
+    return bad;
+  }
+  const bad38 = googleFitJaChecks(M);
+  ok(!bad38.length, 'google fit (step 38): a Japanese Takeout\'s day files (NFC and NFD) are never opened, counted and said; its raw sleep still read; a stranger\'s <date>.csv not counted; alone, said: ' + bad38.join('; '));
+  ok(M.GF_UNSEEN.length === 1 && M.GF_UNSEEN[0].lang === 'ja' && M.GF_UNSEEN[0].name === JA && /pankobo\.me/.test(M.GF_UNSEEN[0].seen) && /hymd3a/.test(M.GF_UNSEEN[0].seen) &&
+    !M.GF_LANGS.some(l => l.lang === 'ja') && !M.gfDayFile(path.join(JA, '2026-11-02.csv')) && !!M.gfUnseenLang(path.join(JA.normalize('NFD'), '2026-11-02.csv')) &&
+    !M.gfUnseenLang(path.join(JA, JA + '.csv')) && !M.gfUnseenLang(path.join('メモ', '2026-11-02.csv')),
+    'google fit names (step 38): Japanese is told (its folder seen, with its sources), never read (no GF_LANGS entry: its columns unseen); the folder rule holds');
+  const muts = [
+    ['the Japanese entry dropped', "  { lang: 'ja', name: '日別のアクティビティ指標', dir: gfNorm('日別のアクティビティ指標'),", "  { lang: 'ja', name: '日別のアクティビティ指標', dir: 'xx',"],
+    ['a decomposed folder name not composed', "function gfUnseenLang(f) { const dn = gfNorm(path.basename(path.dirname(f)));", "function gfUnseenLang(f) { const dn = path.basename(path.dirname(f));"],
+    ['the folder rule dropped', "return GF_DAY.test(path.basename(f)) ? GF_UNSEEN.find(l => l.dir === dn) || null : null; }", "return GF_DAY.test(path.basename(f)) ? GF_UNSEEN.find(l => l.dir === dn) || GF_UNSEEN[0] : null; }"],
+    ['Japanese guessed into the read table', "  { lang: 'es', dir: 'metricas de actividad diaria',", "  { lang: 'ja', dir: gfNorm('日別のアクティビティ指標'), start: 'SECRETJA_START', steps: 'SECRETJA_STEPS', seen: 'guessed' },\n  { lang: 'es', dir: 'metricas de actividad diaria',"],
+    ['not said when alone', "    if (!out.length) throw new Error('--health: no health export read in ' + p + ': ' + gfUnseenSay(", "    if (!out.length && 0) throw new Error('--health: no health export read in ' + p + ': ' + gfUnseenSay("],
+    ['not carried beside a read export', "    out[0].gfUnseen = { n: files.gfUnseen.length, l: files.gfUnseen[0] };", ""],
+    ['not carried by the gate', "    if (r.gfUnseen) { drop.gfUnseen = drop.gfUnseen || { n: 0, l: r.gfUnseen.l }; drop.gfUnseen.n += r.gfUnseen.n; } // step 38", ""],
+    ['a file named alone not said', "    if (gfUnseenLang(p)) throw new Error('--health: ' + gfUnseenSay(1, gfUnseenLang(p)) + '. Nothing was written.'); // step 38", ""],
+  ];
+  const src38 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src38.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t38, from, to); } catch (e) { return false; } try { return !Mx || !googleFitJaChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'google fit seam (step 38): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  const o = path.join(t38, 'out');
+  const run = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', TZ36, '--health', both, '--out', o, '--answers', path.join(t38, 'ans')], { encoding: 'utf8' });
+  const outJa = run.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + run.status + ' ' + run.stderr;
+  ok(run.status === 0 && run.stderr.indexOf('health export: 2 Google Fit day file(s) in ' + JA + '/ (a Takeout in Japanese) were never opened') >= 0 && !/SECRET/.test(run.stderr + outJa) && /\.json~[0-9a-f]{4}/.test(outJa) && !/"steps-method":"(?!hour-split")/.test(outJa) && /om:numbers/.test(outJa),
+    'a Japanese Takeout runs end to end: its raw sleep read, its day files said on stderr, nothing of them in the reading, steps-method hour-split: ' + run.stderr.slice(0, 240));
+  ok(/Japanese \(日別のアクティビティ指標\) is told, not read: its folder has been seen in a real export, its columns not/.test(M.GUIDE),
+    'the guide (step 38) says a Japanese Takeout is told, not read, and why');
+  const brief38 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## A Takeout in Japanese \(step 38\)/.test(brief38) && /What has been seen\./.test(brief38) && /pankobo\.me/.test(brief38) && /hymd3a\.hatenablog\.com/.test(brief38) && /What has not been seen\./.test(brief38) &&
+    /Rejected:/.test(brief38) && /Reopen when/.test(brief38) && /A Takeout in Japanese \(step 38\) keeps no state/.test(brief38) &&
+    /^38\. A Takeout in Japanese[^\n]*\*\*Decided and shipped 2026-12-10: told, not read\*\*/m.test(brief38) && /^39\. /m.test(brief38) && !/^40\. /m.test(brief38),
+    'BRIEF.md says what was seen and not, what was rejected, when to reopen, marks step 38 decided and names step 39');
+  const page38 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status38 = (page38.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 38 decided: a Takeout in Japanese is told, not read\./.test(status38) && /日別のアクティビティ指標/.test(status38) && /steps-method: hour-split unchanged/.test(status38) &&
+    !/Next: a Takeout in Japanese/.test(page38) && /第三十八步已定/.test(page38) && !/下一步：日文之 Takeout/.test(page38) &&
+    /<li data-en="A Takeout in Japanese[^"]*Decided: told, not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page38) &&
+    status38.indexOf('Step 38 decided') < status38.indexOf('Step 37 decided'),
+    'ROADMAP and STATUS mark step 38 decided (told, not read), in both languages, and name step 39: ' + status38.slice(0, 160));
+  fs.rmSync(t38, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
