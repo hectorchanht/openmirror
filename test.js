@@ -5386,15 +5386,94 @@ function googleFitRawChecks(Mx, dir) {
   ok(/## The German Whoop export \(step 49\)/.test(brief49) && /What was searched\./.test(brief49) && /What has been seen\./.test(brief49) && /What is read\./.test(brief49) && /Not seen\./.test(brief49) &&
     /Rejected:/.test(brief49) && /Reopen when/.test(brief49) && /DanielgFXch\/DG-OS/.test(brief49) && /87880aa/.test(brief49) && /46c1d4ced5ce9e82be9f1fe082025c13/.test(brief49) && /Dauer des REM-Schlafs \(Min\.\)/.test(brief49) &&
     /The German Whoop export \(step 49\) keeps no state and forks none/.test(brief49) &&
-    /^49\. The German Whoop export[^\n]*\*\*Shipped 2026-12-10: /m.test(brief49) && /^50\. /m.test(brief49) && !/^51\. /m.test(brief49),
+    /^49\. The German Whoop export[^\n]*\*\*Shipped 2026-12-10: /m.test(brief49) && /^50\. /m.test(brief49),
     'BRIEF.md says what was searched, seen and read, what is not seen, what was rejected, when to reopen, marks step 49 shipped and names step 50');
   const page49 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status49 = (page49.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 49 shipped: the German Whoop export, read\./.test(status49) && /Schlaf\.csv/.test(status49) && /12 mutants/.test(status49) &&
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 49 shipped: the German Whoop export, read\./.test(status49) && /Schlaf\.csv/.test(status49) && /12 mutants/.test(status49) &&
     /steps-method: hour-split unchanged/.test(status49) && /Next: /.test(status49.slice(0, status49.indexOf('Step 48 shipped'))) && /第四十九步已成：讀 Whoop 德文匯出/.test(page49) &&
     status49.indexOf('Step 49 shipped') < status49.indexOf('Step 48 shipped') && (page49.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status49 &&
-    /<li data-en="The German Whoop export[^"]*Shipped: Schlaf\.csv read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page49),
+    /<li data-en="The German Whoop export[^"]*Shipped: Schlaf\.csv read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Whoop's Italian export, looked for[^"]*"[^>]*>[^<]*<\/li>/.test(page49),
     'ROADMAP and STATUS mark step 49 shipped, in both languages, and name step 50: ' + status49.slice(0, 160));
   fs.rmSync(t49, { recursive: true, force: true });
+}
+// Step 50: Whoop's Italian export, looked for; not seen (searched 2026-12-10: the web, GitHub, ryanbr/noop at 2a1de76
+// and its forks pushed since, Stebandido77/whoop-lab, DanielgFXch/DG-OS, 17 recent open readers of the export: no Italian
+// file name, header or row). So nothing Italian is read, and nothing is guessed. Every Italian name below is a GUESS,
+// written for the test, said so (sonno.csv, Inizio del sonno, Pisolino, cicli_fisiologici.csv): the checks hold that a
+// guess is never read. An Italian export that keeps Whoop's cycles file in English (as the Spanish and French exports
+// do) is counted and said, alone and beside another export, its files never opened; one that translates it under a
+// name not seen (as the German and Portuguese exports do) is never named Whoop's: beside another export its files are
+// counted among the files never opened, alone the run says no health export was found.
+{
+  const t50 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step50-'));
+  const IT50 = ['Ora di inizio del ciclo,Ora di fine del ciclo,Fuso orario del ciclo,Inizio del sonno,Inizio del risveglio,Durata del sonno (min),Tempo a letto (min),Pisolino',
+    '2026-11-01 23:00:00,2026-11-02 23:00:00,UTC+01:00,2026-11-01 23:00:00,2026-11-02 07:00:00,420,470,false'];
+  const EN50 = ['Cycle start time,Cycle end time,Cycle timezone,Sleep onset,Wake onset,Asleep duration (min),In bed duration (min),Nap',
+    '2026-11-03 23:00:00,2026-11-04 23:00:00,UTC+01:00,2026-11-03 23:00:00,2026-11-04 06:30:00,400,450,false'];
+  const it = path.join(t50, 'it'), itT = path.join(t50, 'it-translated'), mix = path.join(t50, 'mix'), mixT = path.join(t50, 'mix-translated');
+  for (const d of [it, itT, path.join(mix, 'whoop_en'), path.join(mix, 'whoop_it'), path.join(mixT, 'whoop_en'), path.join(mixT, 'whoop_it')]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [it, path.join(mix, 'whoop_it')]) { fs.writeFileSync(path.join(d, 'sonno.csv'), IT50.join('\n') + '\n'); fs.writeFileSync(path.join(d, 'physiological_cycles.csv'), 'SECRETIT\n'); }
+  for (const d of [itT, path.join(mixT, 'whoop_it')]) { fs.writeFileSync(path.join(d, 'sonno.csv'), IT50.join('\n') + '\n'); fs.writeFileSync(path.join(d, 'cicli_fisiologici.csv'), 'SECRETIT\n'); }
+  for (const d of [path.join(mix, 'whoop_en'), path.join(mixT, 'whoop_en')]) { fs.writeFileSync(path.join(d, 'sleeps.csv'), EN50.join('\n') + '\n'); fs.writeFileSync(path.join(d, 'physiological_cycles.csv'), 'SECRETEN\n'); }
+  const TZ50 = 'Asia/Hong_Kong', NOW50 = Date.parse('2026-12-10T00:00:00Z');
+  const italian = f => f.split(path.sep).some(s => s === 'it' || s === 'it-translated' || s === 'whoop_it');
+  function italianChecks(Mx) {
+    const bad = [], realOpen = fs.openSync, realRFS = fs.readFileSync, opened = [];
+    if (Mx.WH_LANGS.some(l => l.lang === 'it' || l.file === 'sonno.csv')) bad.push('no Italian entry in WH_LANGS (nothing seen): ' + Mx.WH_LANGS.map(l => l.lang + ':' + l.file).join());
+    const res = {};
+    fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(String(f)); return realRFS.apply(fs, arguments); };
+    try {
+      for (const [k, d] of [['it', it], ['itT', itT], ['mix', mix], ['mixT', mixT]]) { try { res[k] = Mx.readHealth(d, { tz: TZ50 }); } catch (e) { res[k] = e.message; } }
+    } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    const itOpened = opened.filter(f => italian(f) && /\.csv$/.test(f));
+    if (itOpened.length) bad.push('an Italian folder\'s file was opened: ' + [...new Set(itOpened.map(f => path.basename(f)))].join());
+    const said = m => typeof m === 'string' && /^--health: no health export read in /.test(m) && /1 Whoop export folder\(s\) hold Whoop's cycles file/.test(m) && /Schlaf\.csv in German/.test(m) && /Nothing was written\./.test(m) && !/SECRET|Pisolino|sonno\.csv/.test(m);
+    if (!said(res.it)) bad.push('an Italian export (English cycles name) alone is said as a Whoop export in a language not read: ' + JSON.stringify(res.it).slice(0, 240));
+    if (!(typeof res.itT === 'string' && /^--health: no health export in /.test(res.itT) && !/Whoop export folder/.test(res.itT))) bad.push('an Italian export under an unseen cycles name alone: no health export, never named Whoop\'s: ' + JSON.stringify(res.itT).slice(0, 240));
+    for (const [k, wh, fnr] of [['mix', 1, 3], ['mixT', 0, 3]]) {
+      const raws = res[k];
+      if (!Array.isArray(raws)) { bad.push(k + ' read: ' + String(raws).slice(0, 200)); continue; }
+      let g;
+      try { g = Mx.ownRecords(raws, [ME], { now: NOW50, tz: TZ50 }); } catch (e) { bad.push(k + ' ownRecords: ' + e.message); continue; }
+      const nights = g.own.filter(x => x.kind === 'night').map(x => [x.date, x.mins]);
+      if (JSON.stringify(nights) !== JSON.stringify([['2026-11-03T23:00:00+01:00', 400]])) bad.push(k + ': only the English night is read, never the guessed Italian one: ' + JSON.stringify(nights));
+      const hd = g.healthDropped || {};
+      if ((hd.whUnseen || 0) !== wh) bad.push(k + ': Whoop exports in a language not read, through the gate: ' + hd.whUnseen + ' (want ' + wh + ')');
+      if (hd.filesNotRead !== fnr) bad.push(k + ': files never opened, counted: ' + hd.filesNotRead + ' (want ' + fnr + ')');
+      if (/SECRET|Pisolino/.test(JSON.stringify(g.own))) bad.push(k + ': a file not read leaks');
+    }
+    return bad;
+  }
+  const bad50 = italianChecks(M);
+  ok(!bad50.length, 'whoop (step 50): Italian not seen, so not read: a guessed sonno.csv is never opened; an Italian export is counted and said (English cycles name) or counted among files never opened (an unseen cycles name), alone and beside an English export: ' + bad50.join('; '));
+  const src50 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  ok(!/cicli_fisiologici/.test(src50) && !/lang: 'it'/.test(src50), 'mirror.js (step 50): no guessed Italian name, in WH_LANGS or WH_CYCLE_NAMES');
+  const muts50 = [
+    ['an Italian guess read', "];\n// Whoop's cycles file, by the names seen", "  { lang: 'it', file: 'sonno.csv', onset: 'inizio del sonno', wake: 'inizio del risveglio', nap: 'pisolino', tz: 'fuso orario del ciclo', asleep: 'durata del sonno', light: 'x', deep: 'y', rem: 'z', seen: 'a guess' },\n];\n// Whoop's cycles file, by the names seen"],
+    ['an Italian cycles name guessed', "'physiological_cycles.csv', 'physiologische_zyklen.csv', 'ciclos_fisiologicos.csv'];", "'physiological_cycles.csv', 'physiologische_zyklen.csv', 'ciclos_fisiologicos.csv', 'cicli_fisiologici.csv'];"],
+    ['an Italian export not counted', "if (whoopCycles && found.whoopSleep.length === whoopBefore) found.whUnseen++;", "if (false) found.whUnseen++;"],
+    ['an Italian export alone not said', "if (!out.length) throw new Error('--health: no health export read in ' + p + ': ' + whoopUnseenSay(files.whUnseen)", "if (false) throw new Error('--health: no health export read in ' + p + ': ' + whoopUnseenSay(files.whUnseen)"],
+    ['an Italian export beside another not carried', "out[0].whUnseen = (out[0].whUnseen || 0) + files.whUnseen;", "out[0].whUnseen = 0;"],
+    ['not carried by the gate', "drop.whUnseen = (drop.whUnseen || 0) + (r.whUnseen || 0);", "drop.whUnseen = 0;"],
+    ['files under an unseen name not counted', "      else found.other++;\n    }", "      else {}\n    }"],
+  ];
+  const missing50 = muts50.filter(([, from]) => !src50.includes(from)).map(m => m[0]);
+  const survived50 = muts50.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t50, from, to); } catch (e) { return false; } try { return !Mx || !italianChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived50.length && !missing50.length, 'whoop seam (step 50): every mutant is caught (none survives): ' + survived50.join(', ') + (missing50.length ? ' | not found in mirror.js: ' + missing50.join(', ') : ''));
+  const brief50 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Whoop's Italian export, looked for \(step 50\)/.test(brief50) && /What was searched\./.test(brief50) && /What has been seen\./.test(brief50) && /Not seen\./.test(brief50) && /What stays\./.test(brief50) &&
+    /Rejected:/.test(brief50) && /Reopen when/.test(brief50) && /ryanbr\/noop/.test(brief50) && /2a1de76/.test(brief50) && /c2536b7d04fe53ef0fa4eb71b0502a9c/.test(brief50) &&
+    /Whoop's Italian export, looked for \(step 50\) keeps no state and forks none/.test(brief50) &&
+    /^50\. Whoop's Italian export, looked for[^\n]*\*\*Shipped 2026-12-10: looked for, not seen/m.test(brief50) && /^51\. /m.test(brief50) && !/^52\. /m.test(brief50),
+    'BRIEF.md says what was searched, seen and not seen, what stays, what was rejected, when to reopen, marks step 50 shipped and names step 51');
+  const page50 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status50 = (page50.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 50 shipped: Whoop's Italian export, looked for; not seen, not read\./.test(status50) && /7 mutants/.test(status50) && /steps-method: hour-split unchanged/.test(status50) &&
+    /Next: /.test(status50.slice(0, status50.indexOf('Step 49 shipped'))) && !/Next: the Italian Whoop export/.test(status50) && /第五十步已成：尋 Whoop 義大利文匯出，未見/.test(page50) && !/下一步：尋 Whoop 義大利文匯出/.test(page50) &&
+    status50.indexOf('Step 50 shipped') < status50.indexOf('Step 49 shipped') && (page50.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status50 &&
+    /<li data-en="Whoop's Italian export, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page50),
+    'ROADMAP and STATUS mark step 50 shipped, in both languages, and name step 51: ' + status50.slice(0, 160));
+  fs.rmSync(t50, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
