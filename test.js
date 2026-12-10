@@ -869,8 +869,8 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Zepp/.test(page) && /<li data-en="Zepp[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 27');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Huawei Health/.test(page) && /<li data-en="Huawei Health[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 28');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
   /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
   /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
@@ -956,8 +956,8 @@ ok(/Withings \(ScanWatch, Steel HR, a ring or the Sleep Analyzer mat\)/.test(M.G
   'the guide (step 26) says how to export Withings, the files read, what is never opened, and that trackers and a synced copy count once');
 ok(/<li data-en="Zepp[^"]*Shipped: only ACTIVITY_MINUTE, ACTIVITY and SLEEP read \(deep \+ light \+ REM asleep\); minutes are wall time placed by --tz, Zepp's day total checking them; a whole export passes, a minute written twice kept apart as two trackers merged by the hour[^"]*once beside Apple Health and Health Connect; only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Huawei Health/.test(page) &&
   /Step 27 shipped: Zepp/.test(status) && /Export data/.test(status) && /never added/.test(status) && /two trackers/.test(status) && /placed by your --tz \(and your journeys\)/.test(status) && /walks, naps, heart rate, workouts, weight and your profile never are/.test(status) &&
-  /Next: Huawei Health/.test(status) && !/Next: Zepp/.test(page) && /Samsung Health, Withings and Zepp exports/.test(status) &&
-  /第二十七步已上線：Zepp/.test(page) && /同一分鐘記兩次即兩部追蹤器/.test(page) && /下一步：Huawei Health/.test(page) && !/下一步：Zepp/.test(page) &&
+  !/Next: Zepp/.test(page) && /Samsung Health, Withings, Zepp/.test(status) &&
+  /第二十七步已上線：Zepp/.test(page) && /同一分鐘記兩次即兩部追蹤器/.test(page) && !/下一步：Zepp/.test(page) &&
   status.indexOf('Step 27 shipped') < status.indexOf('Step 26 shipped'),
   'ROADMAP and STATUS mark step 27 (Zepp) shipped, in both languages, and name step 28: ' + status);
 ok(/## Zepp \(step 27\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
@@ -966,6 +966,21 @@ ok(/## Zepp \(step 27\)/.test(brief14) && /Is it worth it, beside Apple Health a
   /first line alone tells them apart \(`date,…,deepSleepTime` is Zepp's\)/.test(brief14) && /No real Zepp export has been seen here/.test(brief14) &&
   /27\. Zepp[^\n]*Shipped/.test(brief14) && /^28\. Huawei Health/m.test(brief14) && /Zepp \(step 27\) keeps no state/.test(brief14),
   'BRIEF.md says whether Zepp\'s export is worth it beside Apple Health and Health Connect, which files hold what and on what evidence, which clock, what is read and never, the source rule and why, counting once, rough edges, marks step 27 shipped and names step 28');
+ok(/<li data-en="Huawei Health[^"]*Shipped: only sport per minute merged data\.json and the sleep minutes in health detail data\.json read, streamed \(light \+ deep \+ REM asleep; naps never a night\)[^"]*a whole Huawei ID passes, a sub-user never[^"]*kept apart as two trackers merged by the hour[^"]*once beside Apple Health; only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Polar Flow/.test(page) &&
+  /Step 28 shipped: Huawei Health/.test(status) && /Request your data/.test(status) && /never added/.test(status) && /a sub-user's \(a family member on a Huawei scale\) never do/.test(status) && /heart rate, SpO2, stress, weight, workouts and their routes are never parsed/.test(status) &&
+  /Next: Polar Flow/.test(status) && !/Next: Huawei/.test(page) && /Samsung Health, Withings, Zepp and Huawei Health exports/.test(status) &&
+  /第二十八步已上線：Huawei Health/.test(page) && /子用戶/.test(page) && /下一步：Polar Flow/.test(page) && !/下一步：Huawei/.test(page) &&
+  status.indexOf('Step 28 shipped') < status.indexOf('Step 27 shipped'),
+  'ROADMAP and STATUS mark step 28 (Huawei Health) shipped, in both languages, and name step 29: ' + status);
+ok(/## Huawei Health \(step 28\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
+  /What is read, and what never is/.test(brief14) && /the account rule, with devices kept apart/.test(brief14) && /Two exports of one night or one walk count once/.test(brief14) && /`steps-method` stays `hour-split`/.test(brief14) &&
+  /Mori-17\/huami-health-bridge/.test(brief14) && /leytpapas\/huawei-health-viewer/.test(brief14) && /\*\*placed by `--tz`\*\*/.test(brief14) && /\*\*streamed record by record\*\*/.test(brief14) &&
+  /`NOON` is a nap/.test(brief14) && /`subUser`/.test(brief14) && /`mergedFlag: 1`/.test(brief14) && /clash with no other reader's/.test(brief14) && /No real Huawei export has been seen here/.test(brief14) &&
+  /28\. Huawei Health[^\n]*Shipped/.test(brief14) && /^29\. Polar Flow/m.test(brief14) && /Huawei Health \(step 28\) keeps no state/.test(brief14),
+  'BRIEF.md says whether Huawei\'s export is worth it beside Apple Health and Health Connect, which files hold what and on what evidence, which clock, what is read and never, the source rule and why, counting once, rough edges, marks step 28 shipped and names step 29');
+ok(/Huawei Health \(Huawei watches and bands; 華為運動健康\)/.test(M.GUIDE) && /Request\n?your data, choose Health/.test(M.GUIDE.replace(/',\n  '/g, ' ')) && /sport per minute merged data\.json \(your steps minute by/.test(M.GUIDE) && /PROFESSIONAL_SLEEP_\*/.test(M.GUIDE) &&
+  /a nap is never a night/.test(M.GUIDE) && /heart rate, SpO2, stress, weight, workouts and/.test(M.GUIDE) && /If Huawei Health also/.test(M.GUIDE) && /Also a Huawei Health export/.test(M.GUIDE),
+  'the guide (step 28) says how to export Huawei Health, the files read, what is never parsed, and that the phone, the watch and a synced copy count once');
 ok(/Zepp \(Amazfit watches; Zepp Life or Mi Fit for a Xiaomi Mi Band\)/.test(M.GUIDE) && /Export data; the zip it emails is locked with a password/.test(M.GUIDE) && /ACTIVITY_MINUTE \(your steps minute by minute/.test(M.GUIDE) && /placed by --tz/.test(M.GUIDE) &&
   /\(ACTIVITY_STAGE\), naps, heart rate, workouts \(SPORT\), weight \(BODY\), your profile \(USER\)/.test(M.GUIDE) && /A minute written twice is two trackers/.test(M.GUIDE) && /If Zepp also syncs to Apple Health or Health Connect/.test(M.GUIDE) && /Also a Zepp export/.test(M.GUIDE),
   'the guide (step 27) says how to export Zepp and unlock its zip, the files read, the clock, what is never opened, and that trackers and a synced copy count once');
@@ -3267,6 +3282,145 @@ function zeppChecks(Mx, dir, ouraDir) {
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t27, from, to); } catch (e) { return false; } try { return !Mx || !zeppChecks(Mx, zd, od27).length; } catch (e) { return false; } }).map(m => m[0]);
   ok(!survived.length && !missing.length, 'zepp seam (step 27): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
   fs.rmSync(t27, { recursive: true, force: true });
+}
+
+// --- step 28: Huawei Health (its own export: Huawei ID privacy centre → Request your data → Health) -----------------
+// Folders of JSON, as open readers of real exports read them. --tz is Asia/Hong_Kong (+08:00). Steps (sport per minute
+// merged data.json), Nov 2 HK: minutes 10:50 (100), 10:59 (200), 11:00 (500 + 200 in two entries of one minute's list:
+// 700), 11:30 (800), and 11:00 again (the watch, 1,200): hour 10 is 300, hour 11 takes 1,500, never 2,700: 1,800. That
+// day's element carries a 1.2 MB field, so it spans the reader's 1 MB chunks. 23:59 Nov 5 and 00:00 Nov 6 land on their
+// own days. A minute with its own timeZone (+05:30) is read at it: 12:00 there, Nov 8. A startTime "yesterday", steps
+// "x", a bare 42 and a day with no minutes are unreadable (4); a minute after now never counts. Sleep (health detail
+// data*.json): a device record (mergedFlag 0) says 03:00–04:00 was light sleep, the merged record (mergedFlag 1) says
+// awake: the merged one wins, kept once: 23:00–07:00 is 420 min asleep (light 240, deep 120, REM 60), never 840 or 480.
+// A nap (NOON) 07:00–07:30 right after is not a night. A sub-user's 8 h of deep sleep is never the owner's. A second
+// file holds Nov 3 23:00–05:00 deep: 360. A lone 10 minutes awake is time in bed; a point with startTime "x" is
+// unreadable. A heart-rate record (an escaped quote and braces in its value) is never parsed, only counted.
+const TZ28 = 'Asia/Hong_Kong', NOW28 = '2026-12-01T00:00:00Z';
+function huaweiExport(root) {
+  const put = (dirName, file, text) => { fs.mkdirSync(path.join(root, dirName), { recursive: true }); fs.writeFileSync(path.join(root, dirName, file), text); };
+  const hk = s => Date.parse(s + '+08:00'), m = (t, steps, extra) => Object.assign({ startTime: hk(t), sportBasicInfos: Array.isArray(steps) ? steps.map(v => ({ steps: v, distance: 1, calorie: 1000 })) : [{ steps, distance: 1, calorie: 1000 }] }, extra || {});
+  const days = [
+    { recordDay: 20261102, pad: 'x'.repeat(1200000), sportDataUserData: [m('2026-11-02T10:50:00', 100), m('2026-11-02T10:59:00', 200), m('2026-11-02T11:00:00', [500, 200]), m('2026-11-02T11:30:00', 800), m('2026-11-02T11:00:00', 1200), m('2026-11-02T11:45:00', 0)] },
+    { recordDay: 20261105, sportDataUserData: [m('2026-11-05T23:59:00', 200)] },
+    { recordDay: 20261106, sportDataUserData: [m('2026-11-06T00:00:00', 200)] },
+    { recordDay: 20261108, sportDataUserData: [Object.assign(m('2026-11-08T12:00:00', 50), { startTime: Date.parse('2026-11-08T12:00:00+05:30'), timeZone: '+0530' }), { startTime: 'yesterday', sportBasicInfos: [{ steps: 9 }] }, m('2026-11-08T13:00:00', 'x')] },
+    42, { recordDay: 20261109 },
+    { recordDay: 20261225, sportDataUserData: [m('2026-12-25T12:00:00', 900)] }];
+  put('Sport per minute merged data & description', 'sport per minute merged data.json', '﻿[\n' + days.map(d => JSON.stringify(d)).join(',\n') + '\n]\n');
+  const pts = (from, n, key) => { const a = hk(from); return Array.from({ length: n }, (_, i) => ({ key: 'PROFESSIONAL_SLEEP_' + key, startTime: a + i * 6e4, endTime: a + (i + 1) * 6e4, value: '1' })); };
+  const night = mid => pts('2026-11-01T23:00:00', 120, 'SHALLOW').concat(pts('2026-11-02T01:00:00', 120, 'DEEP'), pts('2026-11-02T03:00:00', 60, mid), pts('2026-11-02T04:00:00', 60, 'DREAM'), pts('2026-11-02T05:00:00', 120, 'SHALLOW'));
+  const rec = (sp, extra) => Object.assign({ type: 9, timeZone: '+0800', deviceCode: 'SECRETDEV', startTime: sp[0] ? sp[0].startTime : 0, endTime: sp.length ? sp[sp.length - 1].endTime : 0, samplePoints: sp }, extra || {});
+  put('Health detail data & description', 'health detail data.json', JSON.stringify([
+    { type: 7, timeZone: '+0800', samplePoints: [{ key: 'DATA_POINT_DYNAMIC_HEARTRATE', startTime: hk('2026-11-02T09:00:00'), endTime: hk('2026-11-02T09:00:00'), value: 'SECRET \\"}]{[ 76' }] },
+    rec(night('SHALLOW'), { mergedFlag: 0 }), rec(night('WAKE'), { mergedFlag: 1 }),
+    rec(pts('2026-11-02T07:00:00', 30, 'NOON'), { mergedFlag: 1 }),
+    rec(pts('2026-11-04T22:00:00', 480, 'DEEP'), { subUser: 'SECRETkid' }),
+    rec(pts('2026-11-06T03:00:00', 10, 'WAKE')),
+    rec([{ key: 'PROFESSIONAL_SLEEP_DEEP', startTime: 'x', endTime: 5 }])], null, 1));
+  put('Health detail data & description', 'health detail data_2.json', JSON.stringify([rec(pts('2026-11-03T23:00:00', 360, 'DEEP'), { mergedFlag: 1 })]));
+  put('Health detail data & description', 'Health detail data-Data Field Description.xlsx', 'SECRET');
+  put('Motion path detail data & description', 'motion path detail data.json', '[{"SECRET":1}]');
+  put('Sample sequence data & description', 'sample sequence data.json', '[{"SECRET":1}]');
+  put('Sport per minute merged data & description', 'Sport per minute merged data-Data Field Description.xlsx', 'SECRET');
+  return root;
+}
+function huaweiHC() { // the same night and walk, also in Apple Health (Huawei Health on an iPhone writes there)
+  return { source: 'health', format: 'health-connect', key: 'health|hc28', file: 'export.xml~0028', sources: ['Huawei Health'], notRead: 0, inBed: 0, unreadable: 0,
+    samples: [{ k: 'sleep', src: 0, a: Date.parse('2026-11-01T15:05:00Z'), b: Date.parse('2026-11-01T22:55:00Z'), off: '+08:00', offEnd: '+08:00', v: 440, line: 3 },
+      { k: 'steps', src: 0, a: Date.parse('2026-11-02T03:00:00Z'), b: Date.parse('2026-11-02T04:00:00Z'), off: '+08:00', offEnd: '+08:00', v: 1500, line: 4 }] };
+}
+// The checks on the step 28 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function huaweiChecks(Mx, dir) {
+  const bad = [];
+  let raws;
+  try { raws = Mx.readHealth(dir, { tz: TZ28 }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'huawei' && r.account === true && r.sources.length === 2 && r.sources.every(s => s === 'Huawei Health account'))) bad.push('one Huawei Health account export, two lanes (a minute written twice): ' + JSON.stringify(raws.map(x => [x.format, x.account, x.sources])));
+  if (!(r.unreadable === 5 && r.notRead === 2 && r.inBed === 1 && r.filesNotRead === 4)) bad.push('counts: four bad step entries and a bad sleep point unreadable (5); the heart-rate record and the sub-user\'s never read (2); 10 min awake in bed (1); four other files never opened (4): ' + JSON.stringify({ u: r.unreadable, n: r.notRead, b: r.inBed, f: r.filesNotRead }));
+  let g;
+  try { g = Mx.ownRecords(raws, [ME], { now: NOW28, tz: TZ28 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+  const day = x => x.off ? x.date.slice(0, 10) : Mx.localParts(x.date, TZ28).day, st = g.own.filter(x => x.kind === 'steps'), on = d => st.find(x => day(x) === '2026-11-0' + d);
+  const got = {};
+  st.forEach(x => { got[+day(x).slice(8, 10)] = x.steps; });
+  if (JSON.stringify(got) !== JSON.stringify({ 2: 1800, 5: 200, 6: 200, 8: 50 })) bad.push('step days: a minute written twice merged by the hour (never summed), one minute\'s entries added, minutes on their own local day, never a 0, a bad entry or a future one: ' + JSON.stringify(got));
+  if (!(on(2) && on(2).hours && on(2).hours[10] === 300 && on(2).hours[11] === 1500 && !on(2).off)) bad.push('Nov 2 by the hour in --tz (300 at 10, 1500 at 11; no offset of its own): ' + JSON.stringify(on(2) && [on(2).hours, on(2).off]));
+  if (!(on(5) && on(5).hours && on(5).hours[23] === 200 && on(6) && on(6).hours && on(6).hours[0] === 200)) bad.push('23:59 and 00:00 land on their own local days: ' + JSON.stringify([on(5), on(6)]));
+  if (!(on(8) && on(8).off === '+05:30' && on(8).hours && on(8).hours[12] === 50)) bad.push('a minute with its own timeZone is read at it (12:00 at +05:30): ' + JSON.stringify(on(8)));
+  if (!(on(2) && /^sport per minute merged data\.json~[0-9a-f]{4}$/.test(on(2).health) && on(2).line === 1)) bad.push('a Huawei step day cites its file and its day\'s record: ' + JSON.stringify(on(2) && [on(2).health, on(2).line]));
+  const nights = g.own.filter(x => x.kind === 'night');
+  if (!(nights.length === 2 && nights[0].mins === 420 && Date.parse(nights[0].date) === Date.parse('2026-11-01T15:00:00Z') && Date.parse(nights[0].end) === Date.parse('2026-11-01T23:00:00Z') && nights[0].off === '+08:00' &&
+    nights[1].mins === 360 && Date.parse(nights[1].date) === Date.parse('2026-11-03T15:00:00Z') && /^health detail data\.json~[0-9a-f]{4}$/.test(nights[0].health) && /^health detail data_2\.json~[0-9a-f]{4}$/.test(nights[1].health))) bad.push('two nights, 420 (light + deep + REM; the merged record\'s awake hour wins, kept once; a nap after it never a night) and 360, at their own timeZone, cited by file: ' + JSON.stringify(nights));
+  if (/SECRET/.test(JSON.stringify(g))) bad.push('no heart rate, device code, sub-user or other file leaves the gate');
+  let both;
+  try { both = Mx.ownRecords(raws.concat([huaweiHC()]), [ME, 'Huawei Health'], { now: NOW28, tz: TZ28 }).own; } catch (e) { return bad.concat(['with Apple Health: ' + e.message]); }
+  const n2 = both.find(x => x.kind === 'steps' && day(x) === '2026-11-02'), bn = both.filter(x => x.kind === 'night');
+  if (!(n2 && n2.steps === 1800 && bn.length === 2 && bn[0].mins === 420)) bad.push('a night and a walk in both Huawei\'s export and Apple Health count once: ' + JSON.stringify([n2 && n2.steps, bn.map(x => x.mins)]));
+  let one;
+  try { one = ['Sport per minute merged data & description/sport per minute merged data.json', 'Health detail data & description/health detail data_2.json'].map(f => Mx.readHealth(path.join(dir, f), { tz: TZ28 })[0]); } catch (e) { one = [{ error: e.message }]; }
+  if (!(one.length === 2 && one.every(x => x.format === 'huawei') && one[0].samples.some(x => x.k === 'steps') && one[1].samples.some(x => x.k === 'sleep'))) bad.push('each Huawei file named alone is read as Huawei\'s: ' + JSON.stringify(one.map(x => x.error || x.format)));
+  let rd;
+  try { rd = Mx.read(st, { tz: TZ28, now: NOW28 }); } catch (e) { return bad.concat(['read threw: ' + e.message]); }
+  if (Mx.numbersOf(rd)['steps-method'] !== 'hour-split') bad.push('only a source is added: steps-method stays hour-split');
+  return bad;
+}
+{
+  const t28 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step28-'));
+  const hd = huaweiExport(path.join(t28, 'HUAWEI_HEALTH_20261201123456'));
+  const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+  fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+  fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+  try { M.readHealth(hd, { tz: TZ28 }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+  ok(opened.sort().join() === 'health detail data.json,health detail data_2.json,sport per minute merged data.json',
+    'huawei: only sport per minute merged data.json and health detail data*.json are opened; workouts, routes, sample sequences and the xlsx never: ' + opened.join());
+  const bad28 = huaweiChecks(M, hd);
+  ok(!bad28.length, 'huawei seam (step 28): minutes in --tz or their own zone, a minute written twice merged by the hour, light + deep + REM asleep, the merged record once, naps and sub-users never, once beside Apple Health, cites, method unchanged: ' + bad28.join('; '));
+  // The streamed list reader: elements whole across chunks, strings with brackets, escapes and multi-byte text, bare values.
+  const lf = path.join(t28, 'list.json'), items = [{ a: 'x]},"y\\', b: [1, [2, { c: '{' }]] }, [3, '中文]'], 'bare, ]', 42, true, null, { big: 'é'.repeat(700000) }, {}];
+  fs.writeFileSync(lf, '﻿ [ ' + items.map(x => JSON.stringify(x)).join(' ,\n\t') + ' ]\n');
+  const back = [];
+  const count = M.jsonListItems(lf, 'a test', (b, n) => back.push([n, JSON.parse(b.toString('utf8'))]));
+  ok(count === items.length && JSON.stringify(back.map(x => x[1])) === JSON.stringify(items) && back.every((x, i) => x[0] === i + 1), 'jsonListItems: each element whole and in order, across 1 MB chunks, whatever its strings hold: ' + count);
+  const bads = { 'obj.json': '{"a":[1]}', 'open.json': '[{"a":1}', 'tail.json': '[1] x', 'empty.json': '' };
+  const refused = Object.keys(bads).filter(k => { fs.writeFileSync(path.join(t28, k), bads[k]); try { M.jsonListItems(path.join(t28, k), 'a test', () => {}); return false; } catch (e) { return /is not a test file \(no list of records\)\. Nothing was written/.test(e.message); } });
+  ok(refused.length === 4, 'jsonListItems: a file that is not one whole list stops the run: ' + refused.join());
+  ok(M.huaweiOffset('+0800') === '+08:00' && M.huaweiOffset('-05:30') === '-05:30' && M.huaweiOffset('0800') === null && M.huaweiOffset('') === null && M.huaweiOffset('+2500') === null, 'huawei timeZone: +0800 or +08:00, anything else none');
+  const odd = path.join(t28, 'odd'); fs.mkdirSync(odd);
+  fs.writeFileSync(path.join(odd, 'health detail data.json'), '{"records":[]}');
+  let msg = '';
+  try { M.readHealth(odd, { tz: TZ28 }); } catch (e) { msg = e.message; }
+  ok(/health detail data\.json is not a Huawei Health detail file \(no list of records\)/.test(msg) && /Nothing was written/.test(msg), 'a Huawei-named file that is not a list stops the run: ' + msg);
+  const said = lang => {
+    const o = path.join(t28, 'out-' + lang);
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', TZ28, '--lang', lang, '--health', hd, '--out', o, '--answers', path.join(t28, 'ans')], { encoding: 'utf8' });
+    return r.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + r.status + ' ' + r.stderr;
+  };
+  const en28 = said('en'), zh28 = said('zh');
+  ok(/(sport per minute merged data|health detail data(_2)?)\.json~[0-9a-f]{4}/.test(en28) && /(sport per minute merged data|health detail data(_2)?)\.json~[0-9a-f]{4}/.test(zh28) && !/SECRET|HUAWEI_HEALTH|20261201123456/.test(en28 + zh28),
+    'a Huawei Health export reads end to end in both languages, cites its files, and leaks no heart rate, device, sub-user, folder name or other file: ' + en28.slice(0, 200));
+  const muts = [
+    ['a minute written twice summed (one lane)', "raw.sources.push('Huawei Health account'); return n; };", "raw.sources.push('Huawei Health account'); return 0; };"],
+    ['a minute\'s own timeZone ignored', 'off = huaweiOffset(x.timeZone) || huaweiOffset(day.timeZone)', 'off = null'],
+    ['one minute\'s entries not added', 'infos.reduce((s, i) => s + (', 'infos.slice(0, 1).reduce((s, i) => s + ('],
+    ['the device record wins over the merged one', 'if (was && (was.merged || !merged)) continue;', 'if (was) continue;'],
+    ['REM not asleep', "HW_ASLEEP = new Set(['SHALLOW', 'DEEP', 'DREAM'])", "HW_ASLEEP = new Set(['SHALLOW', 'DEEP'])"],
+    ['awake counted asleep', "HW_ASLEEP = new Set(['SHALLOW', 'DEEP', 'DREAM'])", "HW_ASLEEP = new Set(['SHALLOW', 'DEEP', 'DREAM', 'WAKE'])"],
+    ['a nap read as night', "HW_ASLEEP = new Set(['SHALLOW', 'DEEP', 'DREAM']), HW_NIGHT = new Set(['SHALLOW', 'DEEP', 'DREAM', 'WAKE'])", "HW_ASLEEP = new Set(['SHALLOW', 'DEEP', 'DREAM', 'NOON']), HW_NIGHT = new Set(['SHALLOW', 'DEEP', 'DREAM', 'WAKE', 'NOON'])"],
+    ['a sub-user passed', 'if (r.subUser !== undefined &&', 'if (false &&'],
+    ['every record parsed', "if (bytes.indexOf('PROFESSIONAL_SLEEP_') < 0) { raw.notRead++; return; }", ''],
+    ['the sleep timeZone not read', 'const off = huaweiOffset(r.timeZone), merged', 'const off = null, merged'],
+    ['an element cut at a chunk', 'if (from >= 0) { parts.push(Buffer.from(buf.subarray(from, got))); from = 0; }', ''],
+    ['an escaped quote ends a string', 'else if (c === 0x5c) esc = true;', ''],
+    ['the account not passed as the owner\'s', "const raw = accountRaw('huawei', dir, other), laneOf", "const raw = Object.assign(accountRaw('huawei', dir, other), { account: false }), laneOf"],
+    ['Huawei\'s steps file never found', 'else if (HW_STEPS.test(e.name)) found.huaweiSteps.push(f);', ''],
+    ['a lone file not routed', 'if (files.huaweiSteps.length + files.huaweiDetail.length) return [parseHuawei(p, files, tz)];', ''],
+    ['a Huawei folder skipped', 'if (files.huaweiSteps.length + files.huaweiDetail.length) out.push(parseHuawei(p, files, tz, other())); // step 28', ''],
+  ];
+  const src28 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src28.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t28, from, to); } catch (e) { return false; } try { return !Mx || !huaweiChecks(Mx, hd).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'huawei seam (step 28): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  fs.rmSync(t28, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
