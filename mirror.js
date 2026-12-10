@@ -1934,7 +1934,11 @@ function parseMiFitness(dir, files, tz, other) {
 // Whoop (the strap: 3.0, 4.0, 5.0 and MG) exports one Whoop account as CSV files: physiological_cycles.csv, sleeps.csv,
 // workouts.csv and journal_entries.csv (a link by email). Whoop documents no header; the columns below are the ones an
 // open reader of sleeps.csv reads in this order (mimoo's gist "whoop_rem.py", 2025), and the developer API's Sleep model
-// (developer.whoop.com: start, end, timezone_offset, nap, stage_summary) names the same facts:
+// (developer.whoop.com: start, end, timezone_offset, nap, stage_summary) names the same facts. Step 46: a real export
+// confirms them, byte for byte (Taylor-C-Powell/whoop-n-of-1 data/whoop/sleeps.csv, an owner's own export of 2026-05/06,
+// commit 36bf171): the same 18 columns in this order, onset and wake "2026-06-02 22:04:00", Cycle timezone "UTC-04:00"
+// on every row, an empty Cycle end time on the cycle still open, an empty Sleep consistency % on a nap. A Spanish account
+// gets sueño.csv with Spanish columns (Stebandido77/whoop-lab's anonymised copy of a real export): not read yet.
 // - sleeps.csv: Cycle start time, Cycle end time, Cycle timezone, Sleep onset, Wake onset, Sleep performance %,
 //   Respiratory rate (rpm), Asleep duration (min), In bed duration (min), Light sleep duration (min), Deep (SWS)
 //   duration (min), REM duration (min), Awake duration (min), Sleep need (min), Sleep debt (min), Sleep efficiency %,
@@ -1960,7 +1964,8 @@ function whoopSleepFile(f) { // a bare sleeps.csv: Whoop's when its first line h
 //            default), "-05:00" (Whoop's developer API, timezone_offset);
 //   ±hhmm    "+0000" (armixlabs' sleep times), "UTC+0900" (Samsung Health's time_offset), "UTC-0400" (universal-data-
 //            donor's parseOffset test);
-//   UTC±…    either form above after "UTC" (Samsung Health; universal-data-donor; Whoop's "UTC+08:00", step 31);
+//   UTC±…    either form above after "UTC" (Samsung Health; universal-data-donor; Whoop's "UTC+08:00", step 31, and
+//            "UTC-04:00" in a real Whoop export, step 46);
 //   UTC, Z   zero (Whoop's "UTC", step 31; Z is ISO 8601's own UTC, the zone of the same files' times).
 // Any other form ("-300", "+530", "+8", "+5:3", "GMT+8", a zone name) is not an offset this mirror reads: wearerOffset
 // says so (unseen), the night is placed by --tz and counted, and the run says so. Before step 45 "-300" read as -03:00.

@@ -4979,16 +4979,81 @@ function googleFitRawChecks(Mx, dir) {
   ok(/## Offsets read only in the forms seen \(step 45\)/.test(brief45) && /The forms read, and where each was seen\./.test(brief45) && /What is not read\./.test(brief45) &&
     /The other offset readers, checked\./.test(brief45) && /Rejected:/.test(brief45) && /universal-data-donor/.test(brief45) && /armixlabs/.test(brief45) &&
     /Offsets read only in the forms seen \(step 45\) keeps no state and forks none/.test(brief45) &&
-    /^45\. Offsets read only in the forms seen[^\n]*\*\*Shipped 2026-12-10\*\*/m.test(brief45) && /^46\. Whoop's export, checked against a real one/m.test(brief45) && !/^47\. /m.test(brief45),
+    /^45\. Offsets read only in the forms seen[^\n]*\*\*Shipped 2026-12-10\*\*/m.test(brief45) && /^46\. Whoop's export, checked against a real one/m.test(brief45),
     'BRIEF.md lists each offset form read with its source, what is not read, the other readers checked, what was rejected, marks step 45 shipped and names step 46');
   const page45 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status45 = (page45.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 45 shipped: offsets read only in the forms seen\./.test(status45) && /a bare -300, which was read as -03:00/.test(status45) &&
-    /steps-method: hour-split unchanged/.test(status45) && /Next: a real Whoop export, checked\./.test(status45) && /第四十五步已成：偏移只讀所見之式/.test(page45) && /下一步：以真實匯出核 Whoop/.test(page45) &&
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 45 shipped: offsets read only in the forms seen\./.test(status45) && /a bare -300, which was read as -03:00/.test(status45) &&
+    /steps-method: hour-split unchanged/.test(status45) && /第四十五步已成：偏移只讀所見之式/.test(page45) &&
     !/Next: offsets read only/.test(page45) && !/下一步：偏移只讀所見之式/.test(page45) &&
-    /<li data-en="Offsets read only in the forms seen[^"]*Shipped: \+hh:mm, \+hhmm[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Whoop's export checked against a real one[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page45) &&
+    /<li data-en="Offsets read only in the forms seen[^"]*Shipped: \+hh:mm, \+hhmm[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Whoop's export checked against a real one[^"]*"[^>]*>[^<]*<\/li>/.test(page45) &&
     status45.indexOf('Step 45 shipped') < status45.indexOf('Step 44 decided') && (page45.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status45,
     'ROADMAP and STATUS mark step 45 shipped, in both languages, and name step 46: ' + status45.slice(0, 160));
   fs.rmSync(t45, { recursive: true, force: true });
+}
+// Step 46: Whoop's export, checked against a real one. An owner's own export, committed in full (Taylor-C-Powell/whoop-n-
+// of-1, data/whoop/sleeps.csv, commit 36bf171, 31 cycles of May–June 2026): the header is the 18 columns step 31 reads,
+// in its order; Cycle timezone is "UTC-04:00" on every row; onset and wake "YYYY-MM-DD HH:MM:SS". Its header and first
+// three rows, verbatim: the cycle still open (empty Cycle end time), a 3-hour morning sleep, and a nap (Nap true, Sleep
+// consistency % empty). Read: two nights at their own -04:00 (not --tz, Asia/Hong_Kong), asleep 631 and 181 (not in
+// bed 665, 214), the nap never a night, nothing unreadable, no offset unseen. A Spanish account's sueño.csv (Stebandido77/
+// whoop-lab, an anonymised copy of a real export: Spanish columns, "UTC-05:00") is not read yet: beside sleeps.csv it is
+// never opened; alone the run stops and says no Whoop sleeps.csv was found.
+{
+  const t46 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step46-')), wh46 = path.join(t46, 'my_whoop_data'), es46 = path.join(t46, 'es');
+  const REAL46 = ['Cycle start time,Cycle end time,Cycle timezone,Sleep onset,Wake onset,Sleep performance %,Respiratory rate (rpm),Asleep duration (min),In bed duration (min),Light sleep duration (min),Deep (SWS) duration (min),REM duration (min),Awake duration (min),Sleep need (min),Sleep debt (min),Sleep efficiency %,Sleep consistency %,Nap',
+    '2026-06-02 22:04:00,,UTC-04:00,2026-06-02 22:04:00,2026-06-03 09:09:02,80,15.2,631,665,339,124,168,34,581,93,94,47,false',
+    '2026-06-02 06:27:17,2026-06-02 22:04:00,UTC-04:00,2026-06-02 06:27:17,2026-06-02 10:01:51,42,15.5,181,214,89,60,32,33,367,105,84,36,false',
+    '2026-05-31 23:24:15,2026-06-02 06:27:17,UTC-04:00,2026-06-01 23:28:46,2026-06-02 02:57:01,35,14.2,200,208,84,84,32,8,568,105,96,,true'];
+  const ES46 = ['Hora de inicio del ciclo,Hora de finalización del ciclo,Zona horaria del ciclo,Inicio del sueño,Inicio de la vigilia,Calificación del sueño (%),Frecuencia respiratoria (rpm),Duración del sueño (min),Tiempo en la cama (min),Duración de sueño ligero (min),Duración de sueño profundo (SWS) (min),Duración de sueño REM (min),Tempo despierto/a (min),Sueño necesario (min),Deuda de sueño (min),Eficiencia del sueño %,Regularidad del sueño %,Siesta',
+    '1987-03-01 00:46:56,,UTC-05:00,1987-03-01 00:46:56,1987-03-01 07:25:57,75,14.6,385,398,163,102,120,13,583,137,95,83,false'];
+  fs.mkdirSync(wh46, { recursive: true }); fs.mkdirSync(es46, { recursive: true });
+  fs.writeFileSync(path.join(wh46, 'sleeps.csv'), REAL46.join('\n') + '\n');
+  fs.writeFileSync(path.join(wh46, 'sueño.csv'), ES46.join('\n') + '\n');
+  fs.writeFileSync(path.join(es46, 'sueño.csv'), ES46.join('\n') + '\n');
+  const TZ46 = 'Asia/Hong_Kong', NOW46 = Date.parse('2026-12-10T00:00:00Z');
+  function realWhoopChecks(Mx) {
+    const bad = [];
+    let raws;
+    try { raws = Mx.readHealth(wh46, { tz: TZ46 }); } catch (e) { return ['read: ' + e.message]; }
+    if (!(raws.length === 1 && raws[0].format === 'whoop')) bad.push('one Whoop export: ' + JSON.stringify(raws.map(r => r.format)));
+    const drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    const out = Mx.ownHealth(raws, [ME], drop, NOW46, TZ46);
+    const nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+    const want = [['2026-06-02T06:27:17-04:00', '2026-06-02T10:01:51-04:00', 181], ['2026-06-02T22:04:00-04:00', '2026-06-03T09:09:02-04:00', 631]];
+    if (JSON.stringify(nights) !== JSON.stringify(want)) bad.push('nights (at their own UTC-04:00, asleep minutes, the nap never one, sueño.csv never read): ' + JSON.stringify(nights));
+    if (drop.notRead !== 1) bad.push('the nap counted not read once: ' + drop.notRead);
+    if (drop.unreadable || drop.offUnseen) bad.push('nothing unreadable, no offset unseen: ' + drop.unreadable + ', ' + drop.offUnseen);
+    let es = null;
+    try { Mx.readHealth(es46, { tz: TZ46 }); } catch (e) { es = e.message; }
+    if (!(es && /no Whoop sleeps\.csv/.test(es) && /Nothing was written/.test(es))) bad.push('a Spanish sueño.csv alone stops the run, said: ' + es);
+    return bad;
+  }
+  const bad46 = realWhoopChecks(M);
+  ok(!bad46.length, 'whoop (step 46): a real export\'s header and rows, verbatim, are read as step 31 says: ' + bad46.join('; '));
+  const muts46 = [
+    ['the cycle timezone dropped', "const wo = col['cycle timezone'] ? wearerOffset(x[col['cycle timezone']]) : { off: null }, off = wo.off;", "const wo = { off: null }, off = wo.off;"],
+    ['UTC before the offset refused', 'const WEARER_OFF = /^(?:UTC)?([+-])', 'const WEARER_OFF = /^([+-])'],
+    ['a nap read as a night', "if (nap === 'true' || nap === '1' || nap === 'yes') { raw.notRead++; return; }", ''],
+    ['in bed read as asleep', "? m('asleep duration') :", "? m('in bed duration') :"],
+  ];
+  const src46 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing46 = muts46.filter(([, from]) => !src46.includes(from)).map(m => m[0]);
+  const survived46 = muts46.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t46, from, to); } catch (e) { return false; } try { return !Mx || !realWhoopChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived46.length && !missing46.length, 'whoop seam (step 46): every mutant is caught on the real rows (none survives): ' + survived46.join(', ') + (missing46.length ? ' | not found in mirror.js: ' + missing46.join(', ') : ''));
+  const brief46 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Whoop's export, checked against a real one \(step 46\)/.test(brief46) && /What was searched\./.test(brief46) && /What has been seen\./.test(brief46) &&
+    /Does it match step 31\?/.test(brief46) && /Rejected:/.test(brief46) && /Reopen when/.test(brief46) && /whoop-n-of-1/.test(brief46) && /whoop-lab/.test(brief46) &&
+    /Whoop's export, checked against a real one \(step 46\) keeps no state and forks none/.test(brief46) &&
+    /^46\. Whoop's export, checked against a real one[^\n]*\*\*Decided 2026-12-10: seen; matches, the reader unchanged\*\*/m.test(brief46) && /^47\. The Spanish Whoop export/m.test(brief46) && !/^48\. /m.test(brief46),
+    'BRIEF.md says what was searched and seen, that it matches step 31, what was rejected, when to reopen, marks step 46 decided and names step 47');
+  const page46 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status46 = (page46.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 46 decided: Whoop's export checked against a real one; seen, it matches, the reader unchanged\./.test(status46) && /UTC-04:00/.test(status46) &&
+    /steps-method: hour-split unchanged/.test(status46) && /Next: the Spanish Whoop export\./.test(status46) && /第四十六步已定/.test(page46) && /下一步：讀 Whoop 西班牙文匯出/.test(page46) &&
+    !/Next: a real Whoop export, checked/.test(page46) && !/下一步：以真實匯出核 Whoop/.test(page46) &&
+    /<li data-en="Whoop's export checked against a real one[^"]*Decided: seen, it matches, the reader unchanged[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="The Spanish Whoop export[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page46) &&
+    status46.indexOf('Step 46 decided') < status46.indexOf('Step 45 shipped') && (page46.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status46,
+    'ROADMAP and STATUS mark step 46 decided (seen, matches), in both languages, and name step 47: ' + status46.slice(0, 160));
+  fs.rmSync(t46, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
