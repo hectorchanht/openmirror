@@ -869,8 +869,8 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Polar Flow/.test(page) && /<li data-en="Polar Flow[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 29');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Xiaomi Mi Fitness/.test(page) && /<li data-en="Xiaomi Mi Fitness[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 30');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
   /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
   /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
@@ -980,8 +980,8 @@ ok(/## Huawei Health \(step 28\)/.test(brief14) && /Is it worth it, beside Apple
   'BRIEF.md says whether Huawei\'s export is worth it beside Apple Health and Health Connect, which files hold what and on what evidence, which clock, what is read and never, the source rule and why, counting once, rough edges, marks step 28 shipped and names step 29');
 ok(/<li data-en="Polar Flow[^"]*Shipped: only the activity files \(steps per minute, wall time placed by --tz; Polar's day total checking them\) and sleep_result\.json read, streamed night by night[^"]*a whole Polar account passes; a day in two files kept apart as two watches merged by the hour[^"]*once beside Apple Health or Health Connect; only a source added, steps-method unchanged\."/.test(page) &&
   /Step 29 shipped: Polar Flow/.test(status) && /Download your data/.test(status) && /never added/.test(status) && /two watches' copies of one night count once/.test(status) && /training sessions and their routes, heart rate, PPI samples, nightly recharge and sleep scores never are/.test(status) &&
-  /placed by your --tz \(and your journeys\); each night is read at its own offset/.test(status) && /Next: Xiaomi Mi Fitness/.test(status) && !/Next: Polar/.test(page) && /Samsung Health, Withings, Zepp, Huawei Health and Polar Flow exports/.test(status) &&
-  /第二十九步已上線：Polar Flow/.test(page) && /兩隻手錶記同一晚只計一次/.test(page) && /下一步：小米運動健康 Mi Fitness/.test(page) && !/下一步：Polar/.test(page) && /<li data-en="Xiaomi Mi Fitness[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) &&
+  /placed by your --tz \(and your journeys\); each night is read at its own offset/.test(status) && !/Next: Polar/.test(page) &&
+  /第二十九步已上線：Polar Flow/.test(page) && /兩隻手錶記同一晚只計一次/.test(page) && !/下一步：Polar/.test(page) &&
   status.indexOf('Step 29 shipped') < status.indexOf('Step 28 shipped'),
   'ROADMAP and STATUS mark step 29 (Polar Flow) shipped, in both languages, and name step 30: ' + status);
 ok(/## Polar Flow \(step 29\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
@@ -990,6 +990,21 @@ ok(/## Polar Flow \(step 29\)/.test(brief14) && /Is it worth it, beside Apple He
   /Sleep Plus/.test(brief14) && /AccessLink API/.test(brief14) && /clash with no other reader's/.test(brief14) && /No real Polar export has been seen here/.test(brief14) &&
   /29\. Polar Flow[^\n]*Shipped/.test(brief14) && /^30\. Xiaomi Mi Fitness/m.test(brief14) && /Polar Flow \(step 29\) keeps no state/.test(brief14),
   'BRIEF.md says whether Polar\'s export is worth it beside Apple Health and Health Connect, which files hold what and on what evidence, which clock, what is read and never, the source rule and why, counting once, rough edges, marks step 29 shipped and names step 30');
+ok(/<li data-en="Xiaomi Mi Fitness[^"]*Shipped: only hlth_center_fitness_data\.csv read, row by row[^"]*a nap never a night[^"]*a whole Xiaomi account passes; the band and the phone kept apart as two devices merged by the hour, a minute in two copies of the export once[^"]*once beside Apple Health or Health Connect; only a source added, steps-method unchanged\."/.test(page) &&
+  /Step 30 shipped: Xiaomi Mi Fitness/.test(status) && /Manage your data, Mi Fitness/.test(status) && /never added/.test(status) && /a minute in two copies of the export counts once/.test(status) && /Heart rate, SpO2, stress and weight rows are never parsed/.test(status) &&
+  /at its own timezone when the row has one, else placed by your --tz/.test(status) && /Next: Whoop/.test(status) && !/Next: Xiaomi/.test(page) && /Samsung Health, Withings, Zepp, Huawei Health, Polar Flow and Mi Fitness exports/.test(status) &&
+  /第三十步已上線：小米運動健康 Mi Fitness/.test(page) && /同一分鐘見於兩份匯出只計一次/.test(page) && /下一步：Whoop/.test(page) && !/下一步：小米/.test(page) && /<li data-en="Whoop[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) &&
+  status.indexOf('Step 30 shipped') < status.indexOf('Step 29 shipped'),
+  'ROADMAP and STATUS mark step 30 (Xiaomi Mi Fitness) shipped, in both languages, and name step 31: ' + status);
+ok(/## Xiaomi Mi Fitness \(step 30\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
+  /What is read, and what never is/.test(brief14) && /the account rule, with devices kept apart/.test(brief14) && /Two exports of one night or one walk count once/.test(brief14) &&
+  /soma-intelligence\/open-health-sync/.test(brief14) && /mauroemartinez\/personal-health-pipeline/.test(brief14) && /\*\*UTC instant in epoch seconds\*\*/.test(brief14) && /\*\*quarter hours\*\*/.test(brief14) && /\*\*streamed row by row\*\*/.test(brief14) &&
+  /\*\*never a night\*\*/.test(brief14) && /It is also not Zepp's/.test(brief14) && /latest `UpdateTime`/.test(brief14) && /No real Mi Fitness export has been seen here/.test(brief14) &&
+  /30\. Xiaomi Mi Fitness[^\n]*Shipped/.test(brief14) && /^31\. Whoop/m.test(brief14) && /Xiaomi Mi Fitness \(step 30\) keeps no state/.test(brief14),
+  'BRIEF.md says whether Mi Fitness\' export is worth it beside Apple Health, Health Connect and Zepp, which file holds what and on what evidence, which clock, what is read and never, the source rule and why, counting once, rough edges, marks step 30 shipped and names step 31');
+ok(/Xiaomi Mi Fitness \(Xiaomi Smart Band 7 and later, Xiaomi and Redmi watches\): sign in at account\.xiaomi\.com,/.test(M.GUIDE) && /Only \*_hlth_center_fitness_data\.csv is read, row by row/.test(M.GUIDE) && /a nap is never a night/.test(M.GUIDE) &&
+  /day totals, workouts and routes, device names and your profile are never opened/.test(M.GUIDE) && /If Mi Fitness also syncs to/.test(M.GUIDE) && /Also a Xiaomi Mi Fitness export/.test(M.GUIDE),
+  'the guide (step 30) says how to export Mi Fitness, the file read, what is never opened, and that a synced copy counts once');
 ok(/Polar Flow \(Polar watches\): sign in at account\.polar\.com, Download your data/.test(M.GUIDE) && /Only activity-<date>-<id>\.json \(your steps/.test(M.GUIDE) && /sleep_result\.json \(each night/.test(M.GUIDE) &&
   /training sessions and their routes, heart rate \(247ohr\),/.test(M.GUIDE) && /If Polar also syncs to/.test(M.GUIDE) && /Also a Polar Flow export/.test(M.GUIDE),
   'the guide (step 29) says how to export Polar Flow, the files read, what is never opened, and that a synced copy counts once');
@@ -3575,6 +3590,153 @@ function polarChecks(Mx, dir) {
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t29, from, to); } catch (e) { return false; } try { return !Mx || !polarChecks(Mx, pd).length; } catch (e) { return false; } }).map(m => m[0]);
   ok(!survived.length && !missing.length, 'polar seam (step 29): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
   fs.rmSync(t29, { recursive: true, force: true });
+}
+
+// --- step 30: Xiaomi Mi Fitness (its own export: account.xiaomi.com → Privacy → Manage your data → Mi Fitness) ---------
+// CSV files named <date>_<account id>_MiFitness_<table>.csv, as open readers read them (soma-intelligence/open-health-sync,
+// mauroemartinez/personal-health-pipeline). --tz is Asia/Hong_Kong. Only hlth_center_fitness_data is read.
+// Steps (one row per minute, epoch seconds, timezone in quarter hours): Nov 2 the band (sid A) has 10:50 (100), 10:59
+// (200), 11:00 (500), 11:30 (800), 11:45 (0) at +08:00; the phone (sid B) 11:00 (1,500) with no timezone (--tz): hour 10
+// is 300, hour 11 takes 1,500, never 2,800: 1,800. Nov 3 01:00 UTC with timezone 4 (+01:00, away): 1,000 at 02:00 on its
+// own day. A second, older copy of the export (every line wrapped in one more pair of quotes, as some copies are)
+// repeats 10:50 (kept once), holds 11:30 as 9,999 with an older UpdateTime (the newer 800 kept), and adds Nov 4 12:00
+// (700). Sleep: Nov 1 23:00–07:00 +08:00 in the night report (items: awake 10, light, deep, awake 30, REM, light: 440)
+// and again in the watch's own record (stage minutes, 440): once. Nov 3 23:00–05:00 at +02:00 (timezone 8), stage
+// minutes only: 360. A 4-hour watch_daytime_sleep is a nap, never parsed; a night all awake is time in bed; a bedtime
+// "x", a steps Value that is not JSON and steps "x" are unreadable. Heart rate, stress and calories: never parsed.
+const TZ30 = 'Asia/Hong_Kong', NOW30 = '2026-12-01T00:00:00Z';
+function miExport(root) {
+  fs.mkdirSync(root, { recursive: true });
+  const sec = iso => Date.parse(iso) / 1e3, q = c => /[",]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c;
+  const line = cells => cells.map(c => q(String(c))).join(',');
+  const row = (sid, key, iso, value, upd) => [1000000001, sid, key, sec(iso), typeof value === 'string' ? value : JSON.stringify(value), upd || sec(iso) + 600];
+  const stp = (sid, iso, steps, tz, upd) => row(sid, 'steps', iso, Object.assign({ time: sec(iso), steps, distance: 61, calories: 3 }, tz === undefined ? {} : { timezone: tz }), upd);
+  const A = '2000000001', B = '2000000002';
+  const span = (a, b, state) => ({ start_time: sec(a), end_time: sec(b), state });
+  const night1 = { bedtime: sec('2026-11-01T15:00:00Z'), wake_up_time: sec('2026-11-01T23:00:00Z'), timezone: 32, avg_hr: 'SECRETHR', items: [span('2026-11-01T15:00:00Z', '2026-11-01T15:10:00Z', 5), span('2026-11-01T15:10:00Z', '2026-11-01T17:00:00Z', 3),
+    span('2026-11-01T17:00:00Z', '2026-11-01T19:00:00Z', 2), span('2026-11-01T19:00:00Z', '2026-11-01T19:30:00Z', 5), span('2026-11-01T19:30:00Z', '2026-11-01T20:30:00Z', 4), span('2026-11-01T20:30:00Z', '2026-11-01T23:00:00Z', 3)] };
+  const rows = [['Uid', 'Sid', 'Key', 'Time', 'Value', 'UpdateTime'],
+    row(A, 'heart_rate', '2026-11-02T02:50:00Z', { time: sec('2026-11-02T02:50:00Z'), bpm: 'SECRETBPM', type: 0 }),
+    stp(A, '2026-11-02T02:50:00Z', 100, 32), stp(A, '2026-11-02T02:59:00Z', 200, 32), stp(A, '2026-11-02T03:00:00Z', 500, 32), stp(A, '2026-11-02T03:30:00Z', 800, 32, sec('2026-11-02T05:00:00Z')),
+    stp(A, '2026-11-02T03:45:00Z', 0, 32), stp(B, '2026-11-02T03:00:00Z', 1500),
+    row(A, 'calories', '2026-11-02T03:00:00Z', { time: sec('2026-11-02T03:00:00Z'), calories: 3.5, timezone: 32 }),
+    stp(A, '2026-11-03T01:00:00Z', 1000, 4), stp(A, '2026-12-25T04:00:00Z', 900, 32),
+    row(A, 'steps', '2026-11-05T04:00:00Z', 'not json'), stp(A, '2026-11-05T04:01:00Z', 'x', 32),
+    row(A, 'sleep', '2026-11-01T15:00:00Z', { total_duration: 440, sleep_score: 'SECRETSCORE', segment_details: [night1] }),
+    row(A, 'watch_night_sleep', '2026-11-01T15:00:00Z', { bedtime: night1.bedtime, wake_up_time: night1.wake_up_time, timezone: 32, sleep_deep_duration: 100, sleep_light_duration: 300, sleep_rem_duration: 40, sleep_awake_duration: 40 }),
+    row(A, 'sleep', '2026-11-03T21:00:00Z', { bedtime: sec('2026-11-03T21:00:00Z'), wake_up_time: sec('2026-11-04T03:00:00Z'), timezone: 8, sleep_deep_duration: 120, sleep_light_duration: 240 }),
+    row(A, 'watch_daytime_sleep', '2026-11-05T04:00:00Z', { bedtime: sec('2026-11-05T04:00:00Z'), wake_up_time: sec('2026-11-05T08:00:00Z'), timezone: 32, sleep_light_duration: 240, duration: 240 }),
+    row(A, 'sleep', '2026-11-06T19:00:00Z', { bedtime: sec('2026-11-06T19:00:00Z'), wake_up_time: sec('2026-11-06T19:30:00Z'), items: [span('2026-11-06T19:00:00Z', '2026-11-06T19:30:00Z', 5)] }),
+    row(A, 'sleep', '2026-11-07T15:00:00Z', { bedtime: 'x', wake_up_time: sec('2026-11-07T23:00:00Z') }),
+    row(A, 'stress', '2026-11-02T03:00:00Z', { time: sec('2026-11-02T03:00:00Z'), stress: 'SECRETSTRESS' })];
+  fs.writeFileSync(path.join(root, '20261130_1000000001_MiFitness_hlth_center_fitness_data.csv'), '﻿' + rows.map(line).join('\r\n') + '\r\n');
+  const old = [['Uid', 'Sid', 'Key', 'Time', 'Value', 'UpdateTime'], stp(A, '2026-11-02T02:50:00Z', 100, 32), stp(A, '2026-11-02T03:30:00Z', 9999, 32, sec('2026-11-02T04:00:00Z')), stp(A, '2026-11-04T04:00:00Z', 700, 32)];
+  // the older copy: lines wrapped as they stood (open-health-sync's test copy), and one wrapped properly (quotes doubled)
+  const wrapped = old.map((c, i) => i === 3 ? q(line(c)) : '"' + line(c) + '"');
+  fs.writeFileSync(path.join(root, '20261110_1000000001_MiFitness_hlth_center_fitness_data.csv'), wrapped.join('\n') + '\n');
+  fs.writeFileSync(path.join(root, '20261130_1000000001_MiFitness_hlth_center_aggregated_fitness_data.csv'), 'Uid,Sid,Tag,Key,Time,Value,UpdateTime\n1000000001,' + A + ',daily_report,steps,1,"{""steps"":""SECRET""}",1\n');
+  fs.writeFileSync(path.join(root, '20261130_1000000001_MiFitness_hlth_center_sport_record.csv'), 'SECRET\n');
+  fs.writeFileSync(path.join(root, '20261130_1000000001_MiFitness_hlth_center_data_source.csv'), 'uid,sid,identifier,model,name,alias\n1000000001,' + A + ',SECRETDEV,band.x,Xiaomi Smart Band 8,SECRETALIAS\n');
+  fs.writeFileSync(path.join(root, '20261130_1000000001_MiFitness_user_member_profile.csv'), 'SECRET\n');
+  fs.writeFileSync(path.join(root, 'Mi Fitness data guide.pdf'), 'SECRET');
+  return root;
+}
+function miHC() { // the same night and walk, also in Apple Health (Mi Fitness writes there when the owner turns it on)
+  return { source: 'health', format: 'health-connect', key: 'health|hc30', file: 'export.xml~0030', sources: ['Mi Fitness'], notRead: 0, inBed: 0, unreadable: 0,
+    samples: [{ k: 'sleep', src: 0, a: Date.parse('2026-11-01T15:05:00Z'), b: Date.parse('2026-11-01T22:55:00Z'), off: '+08:00', offEnd: '+08:00', v: 430, line: 3 },
+      { k: 'steps', src: 0, a: Date.parse('2026-11-02T03:00:00Z'), b: Date.parse('2026-11-02T04:00:00Z'), off: '+08:00', offEnd: '+08:00', v: 1500, line: 4 }] };
+}
+// The checks on the step 30 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function miChecks(Mx, dir) {
+  const bad = [];
+  let raws;
+  try { raws = Mx.readHealth(dir, { tz: TZ30 }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'mifitness' && r.account === true && r.sources.length === 2 && r.sources.every(s => s === 'Mi Fitness account'))) bad.push('one Mi Fitness account export, two devices (band and phone): ' + JSON.stringify(raws.map(x => [x.format, x.account, x.sources])));
+  if (!(r.unreadable === 3 && r.inBed === 1 && r.notRead === 4 && r.filesNotRead === 5)) bad.push('counts: steps not JSON, steps "x" and a bedtime "x" unreadable (3); a night all awake in bed (1); heart rate, calories, a nap and stress never parsed (4); five other files never opened (5): ' + JSON.stringify({ u: r.unreadable, b: r.inBed, n: r.notRead, f: r.filesNotRead }));
+  let g;
+  try { g = Mx.ownRecords(raws, [ME], { now: NOW30, tz: TZ30 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+  const day = x => x.off ? x.date.slice(0, 10) : Mx.localParts(x.date, TZ30).day, st = g.own.filter(x => x.kind === 'steps'), on = d => st.find(x => day(x) === '2026-11-0' + d);
+  const got = {};
+  st.forEach(x => { got[+day(x).slice(8, 10)] = x.steps; });
+  if (JSON.stringify(got) !== JSON.stringify({ 2: 1800, 3: 1000, 4: 700 })) bad.push('step days: band and phone merged by the hour (never summed), a minute in two copies once (the newer row), an away day, the older copy\'s own minute, never a bad or future one: ' + JSON.stringify(got));
+  if (!(on(2) && on(2).hours && on(2).hours[10] === 300 && on(2).hours[11] === 1500)) bad.push('Nov 2 by the hour (300 at 10, 1500 at 11): ' + JSON.stringify(on(2) && [on(2).hours, on(2).off]));
+  if (!(on(3) && on(3).off === '+01:00' && on(3).hours && on(3).hours[2] === 1000)) bad.push('a minute at its own timezone (quarter hours: 4 is +01:00): ' + JSON.stringify(on(3)));
+  if (!(on(4) && on(4).hours && on(4).hours[12] === 700)) bad.push('a wrapped copy is read: ' + JSON.stringify(on(4)));
+  if (!(on(2) && /^@…_@…_MiFitness_hlth_center_fitness_data\.csv~[0-9a-f]{4}$/.test(on(2).health))) bad.push('a Mi Fitness step day cites its file, the account id masked: ' + JSON.stringify(on(2) && on(2).health));
+  const nights = g.own.filter(x => x.kind === 'night');
+  if (!(nights.length === 2 && nights[0].mins === 440 && Date.parse(nights[0].date) === Date.parse('2026-11-01T15:00:00Z') && Date.parse(nights[0].end) === Date.parse('2026-11-01T23:00:00Z') && nights[0].off === '+08:00' &&
+    nights[1].mins === 360 && nights[1].off === '+02:00' && Date.parse(nights[1].date) === Date.parse('2026-11-03T21:00:00Z')))
+    bad.push('two nights: 440 (states 2, 3, 4 asleep, 5 not; the watch\'s own record of it once), 360 at its own +02:00 from stage minutes; a nap never a night: ' + JSON.stringify(nights.map(x => [x.date, x.end, x.mins, x.off, x.health, x.line])));
+  if (/SECRET|1000000001|2000000001/.test(JSON.stringify(g))) bad.push('no account id, Sid, heart rate, score, stress or other file leaves the gate');
+  let both;
+  try { both = Mx.ownRecords(raws.concat([miHC()]), [ME, 'Mi Fitness'], { now: NOW30, tz: TZ30 }).own; } catch (e) { return bad.concat(['with Apple Health: ' + e.message]); }
+  const n2 = both.find(x => x.kind === 'steps' && day(x) === '2026-11-02'), bn = both.filter(x => x.kind === 'night');
+  if (!(n2 && n2.steps === 1800 && bn.length === 2 && bn[0].mins === 440)) bad.push('a night and a walk in both Mi Fitness\' export and Apple Health count once: ' + JSON.stringify([n2 && n2.steps, bn.map(x => x.mins)]));
+  let one;
+  try { one = Mx.readHealth(path.join(dir, '20261110_1000000001_MiFitness_hlth_center_fitness_data.csv'), { tz: TZ30 })[0]; } catch (e) { one = { error: e.message }; }
+  if (!(one.format === 'mifitness' && one.samples.filter(x => x.k === 'steps').length === 3)) bad.push('a Mi Fitness file named alone is read as Mi Fitness\': ' + JSON.stringify(one.error || one.format));
+  let rd;
+  try { rd = Mx.read(st, { tz: TZ30, now: NOW30 }); } catch (e) { return bad.concat(['read threw: ' + e.message]); }
+  if (Mx.numbersOf(rd)['steps-method'] !== 'hour-split') bad.push('only a source is added: steps-method stays hour-split');
+  return bad;
+}
+{
+  const t30 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step30-'));
+  const md = miExport(path.join(t30, 'MiFitness_SECRETUSER'));
+  const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+  fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+  fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+  try { M.readHealth(md, { tz: TZ30 }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+  ok([...new Set(opened)].sort().join() === '20261110_1000000001_MiFitness_hlth_center_fitness_data.csv,20261130_1000000001_MiFitness_hlth_center_fitness_data.csv',
+    'mi fitness: only hlth_center_fitness_data is opened; day totals, workouts, device names, the profile and the PDF never: ' + [...new Set(opened)].join());
+  const bad30 = miChecks(M, md);
+  ok(!bad30.length, 'mi fitness seam (step 30): minutes at their own timezone or --tz, devices merged by the hour, a minute in two copies once, wrapped lines, states 2-4 asleep, stage minutes, nights at their own offset, a nap never a night, once beside Apple Health, cites, method unchanged: ' + bad30.join('; '));
+  ok(M.miEpoch(1772928240) === 1772928240000 && M.miEpoch('1772928240') === 1772928240000 && M.miEpoch(1772928240000) === 1772928240000 && M.miEpoch('x') === null && M.miEpoch(0) === null && M.miEpoch(null) === null,
+    'mi fitness times: epoch seconds or ms, number or digits; nothing else');
+  ok(M.miOffset(32) === '+08:00' && M.miOffset(4) === '+01:00' && M.miOffset(-14) === '-03:30' && M.miOffset(0) === '+00:00' && M.miOffset('22') === '+05:30' && M.miOffset(57) === null && M.miOffset(undefined) === null && M.miOffset(1.5) === null,
+    'mi fitness timezone: quarter hours east of UTC; out of range or absent is none');
+  const cells = '["1","2","steps","3","{\\"a\\":1}","4"]';
+  ok(JSON.stringify(M.miCells('1,2,steps,3,"{""a"":1}",4')) === cells && JSON.stringify(M.miCells('"1,2,steps,3,"{""a"":1}",4"')) === cells &&
+    JSON.stringify(M.miCells('"1,2,steps,3,""{""""a"""":1}"",4"')) === cells && JSON.stringify(M.miCells('"Uid,Sid,Key"')) === '["Uid","Sid","Key"]',
+    'mi fitness rows: plain, wrapped as they stood, and wrapped properly all read the same cells');
+  const odd = path.join(t30, 'odd'); fs.mkdirSync(odd);
+  fs.writeFileSync(path.join(odd, 'hlth_center_fitness_data.csv'), 'a,b,c\n1,2,3\n');
+  let msg = '';
+  try { M.readHealth(odd, { tz: TZ30 }); } catch (e) { msg = e.message; }
+  ok(/hlth_center_fitness_data\.csv is not a Mi Fitness export file this mirror can read \(no sid, key, time, value column\)/.test(msg) && /Nothing was written/.test(msg), 'a Mi Fitness file without its columns stops the run: ' + msg);
+  const said = lang => {
+    const o = path.join(t30, 'out-' + lang);
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', TZ30, '--lang', lang, '--health', md, '--out', o, '--answers', path.join(t30, 'ans')], { encoding: 'utf8' });
+    return r.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + r.status + ' ' + r.stderr;
+  };
+  const en30 = said('en'), zh30 = said('zh');
+  ok(/MiFitness_hlth_center_fitness_data\.csv~[0-9a-f]{4}/.test(en30) && /MiFitness_hlth_center_fitness_data\.csv~[0-9a-f]{4}/.test(zh30) && !/SECRET|1000000001|2000000001/.test(en30 + zh30),
+    'a Mi Fitness export reads end to end in both languages, cites its file, and leaks no account id, device, heart rate, folder name or other file: ' + en30.slice(0, 200));
+  const muts = [
+    ['two devices summed (one lane)', "raw.sources.push('Mi Fitness account'); } return devIx.get(id); };", "raw.sources.push('Mi Fitness account'); } return 0; };"],
+    ['a minute in two copies summed', 'if (!was || upd >= was.upd) minutes.set(mk,', 'if (true) minutes.set(mk + n + cite,'],
+    ['an older row wins', 'if (!was || upd >= was.upd) minutes.set(mk,', 'if (!was) minutes.set(mk,'],
+    ['REM not asleep', 'MI_ASLEEP = new Set([2, 3, 4])', 'MI_ASLEEP = new Set([2, 3])'],
+    ['awake counted asleep', 'MI_ASLEEP = new Set([2, 3, 4])', 'MI_ASLEEP = new Set([2, 3, 4, 5])'],
+    ['an item not clipped to the night', 'v += Math.max(0, Math.min(e, b) - Math.max(s, a)) / 6e4', 'v += (e - s) / 6e4 + 1'],
+    ['stage minutes not read', "v = m('sleep_deep_duration') + m('sleep_light_duration') + m('sleep_rem_duration');", 'v = 0;'],
+    ['segment_details ignored', 'o.segment_details.length ? o.segment_details : [o]', 'o.segment_details.length ? [o] : [o]'],
+    ['a nap read as a night', "MI_SLEEP = new Set(['sleep', 'watch_night_sleep'])", "MI_SLEEP = new Set(['sleep', 'watch_night_sleep', 'watch_daytime_sleep'])"],
+    ['a night\'s own timezone ignored', 'const off = miOffset(sg.timezone);', 'const off = null;'],
+    ['a minute\'s own timezone ignored', 'off: miOffset(o.timezone), line: n, file: cite });', 'off: null, line: n, file: cite });'],
+    ['a properly wrapped line not unwrapped', "if (c.length === 1 && c[0].indexOf(',') >= 0) return csvCells(c[0], ',');", ''],
+    ['a line wrapped as it stood not unwrapped', "line[line.length - 1] === '\"') return csvCells(line.slice(1, -1), ',');", "line[line.length - 1] === '\"') return c;"],
+    ['the account not passed as the owner\'s', "const raw = accountRaw('mifitness', dir, other), devIx", "const raw = Object.assign(accountRaw('mifitness', dir, other), { account: false }), devIx"],
+    ['Mi Fitness\' table never found', 'else if (MI_FITNESS.test(e.name)) found.miFitness.push(f);', ''],
+    ['a lone file not routed', 'if (files.miFitness.length) return [parseMiFitness(p, files, tz)];', ''],
+    ['a Mi Fitness folder skipped', 'if (files.miFitness.length) out.push(parseMiFitness(p, files, tz, other())); // step 30', ''],
+  ];
+  const src30 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src30.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t30, from, to); } catch (e) { return false; } try { return !Mx || !miChecks(Mx, md).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'mi fitness seam (step 30): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  fs.rmSync(t30, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
