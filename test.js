@@ -4689,15 +4689,78 @@ function googleFitRawChecks(Mx, dir) {
   ok(/## A real Zepp export, looked for \(step 41\)/.test(brief41) && /What was searched\./.test(brief41) && /What has been seen\./.test(brief41) && /What has not been seen\./.test(brief41) &&
     /Where they disagree\./.test(brief41) && /jimliddle\/Zeitgeber/.test(brief41) && /zepp-health\/rest-api #4/.test(brief41) && /Reopen when/.test(brief41) &&
     /A real Zepp export, looked for \(step 41\) keeps no state and forks none/.test(brief41) && /Step 41 checked again/.test(brief41) &&
-    /^41\. Zepp checked against a real export[^\n]*\*\*Decided and shipped 2026-12-10: confirmed by a second reader, one row rule fixed\*\*/m.test(brief41) && /^42\. Zepp's sleep minutes/m.test(brief41) && !/^43\. /m.test(brief41),
+    /^41\. Zepp checked against a real export[^\n]*\*\*Decided and shipped 2026-12-10: confirmed by a second reader, one row rule fixed\*\*/m.test(brief41) && /^42\. Zepp's sleep minutes/m.test(brief41),
     'BRIEF.md says what was searched, seen and not, where readers disagree, what changed, when to reopen, marks step 41 decided and names step 42');
   const page41 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status41 = (page41.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 41 decided: Zepp checked again\./.test(status41) && /steps-method: hour-split unchanged/.test(status41) &&
-    /第四十一步已定/.test(page41) && /Next: sleep minutes from Zepp/.test(status41) && /下一步：讀 Zepp 之睡眠分鐘/.test(page41) && !/Next: a real Zepp export/.test(page41) &&
-    /<li data-en="Zepp checked against a real export[^"]*Decided: confirmed by a second reader[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Zepp's sleep minutes[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page41) &&
+  ok(/Step 41 decided: Zepp checked again\./.test(status41) && /steps-method: hour-split unchanged/.test(status41) &&
+    /第四十一步已定/.test(page41) && /Next: /.test(status41) && /下一步：/.test(page41) && !/Next: a real Zepp export/.test(page41) &&
+    /<li data-en="Zepp checked against a real export[^"]*Decided: confirmed by a second reader[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Zepp's sleep minutes[^"]*"[^>]*>[^<]*<\/li>/.test(page41) &&
     status41.indexOf('Step 41 decided') < status41.indexOf('Step 40 decided'),
     'ROADMAP and STATUS mark step 41 decided, in both languages, and name step 42: ' + status41.slice(0, 160));
   fs.rmSync(t41, { recursive: true, force: true });
+}
+// --- step 42: Zepp's sleep minutes (decided: not read) ------------------------------------------------------------------
+// No SLEEP_MINUTE row is printed anywhere seen; one reader (jimliddle/Zeitgeber) needs date,time,stage, takes stages
+// LIGHT, DEEP, REM, WAKE, takes every night from SLEEP and says SLEEP_MINUTE's date can be a day ahead. An export built
+// from those: SLEEP holds two nights; SLEEP_MINUTE holds the first night dated a day ahead (Zeitgeber's shift) and a
+// 4-hour run no SLEEP row holds. The nights are SLEEP's two, never three and never a shifted copy; SLEEP_MINUTE is never
+// opened, counted among the files not read; named alone, it stops the run and says why, opening nothing.
+{
+  const t42 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step42-')), zd42 = path.join(t42, 'zepp_export');
+  const put = (dirName, file, lines) => { fs.mkdirSync(path.join(zd42, dirName), { recursive: true }); fs.writeFileSync(path.join(zd42, dirName, file), lines.join('\r\n')); };
+  put('SLEEP', 'SLEEP_1657462842085.csv', ['﻿date,deepSleepTime,shallowSleepTime,wakeTime,start,stop,REMTime,naps',
+    '2026-11-02,90,300,10,2026-11-01 15:00:00+0000,2026-11-01 22:30:00+0000,60,', '2026-11-03,80,280,5,2026-11-02 15:10:00+0000,2026-11-02 22:00:00+0000,50,', '']);
+  const sm = ['﻿date,time,stage'];
+  for (let m = 0; m < 450; m++) { const t = 23 * 60 + m; sm.push((t < 1440 ? '2026-11-02' : '2026-11-03') + ',' + String(Math.floor(t / 60) % 24).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0') + ',' + ['LIGHT', 'DEEP', 'REM', 'WAKE'][m % 4]); } // night 1, a day ahead
+  for (let m = 0; m < 240; m++) sm.push('2026-11-05,' + String(1 + Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + ',' + (m % 3 ? 'LIGHT' : 'DEEP')); // a run no SLEEP row holds
+  put('SLEEP_MINUTE', 'SLEEP_MINUTE_1657462842085.csv', sm.concat(['']));
+  put('ACTIVITY_MINUTE', 'ACTIVITY_MINUTE_1657462842085.csv', ['﻿date,time,steps', '2026-11-02,10:00,50', '']);
+  const lone = path.join(zd42, 'SLEEP_MINUTE', 'SLEEP_MINUTE_1657462842085.csv');
+  function zeppSleepMinuteChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    let raws, loneErr = '';
+    fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+    try {
+      try { raws = Mx.readHealth(zd42, { tz: 'Asia/Hong_Kong' }); } catch (e) { return ['read: ' + e.message]; }
+      try { Mx.readHealth(lone, { tz: 'Asia/Hong_Kong' }); } catch (e) { loneErr = e.message; }
+    } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    if (opened.some(b => /^sleep_minute/i.test(b))) bad.push('SLEEP_MINUTE was opened: ' + opened.filter(b => /^sleep_minute/i.test(b)).length + ' time(s)');
+    const r = raws[0] || { samples: [] };
+    if (!(raws.length === 1 && r.format === 'zepp')) bad.push('one Zepp export: ' + JSON.stringify(raws.map(x => x.format)));
+    const nights = r.samples.filter(x => x.k === 'sleep').map(x => [new Date(x.a).toISOString(), x.v]).sort();
+    if (JSON.stringify(nights) !== JSON.stringify([['2026-11-01T15:00:00.000Z', 450], ['2026-11-02T15:10:00.000Z', 410]])) bad.push('the nights are SLEEP\'s two, none from the minutes, none twice: ' + JSON.stringify(nights));
+    if (r.filesNotRead !== 1) bad.push('SLEEP_MINUTE counted among the files never opened: ' + r.filesNotRead);
+    if (!/SLEEP_MINUTE_1657462842085\.csv is Zepp's sleep minutes \(SLEEP_MINUTE\), which are not read: they hold no night that Zepp's SLEEP file lacks and their date can be a day off\. Pass the unzipped Zepp export folder/.test(loneErr)) bad.push('a lone SLEEP_MINUTE stops the run and says why: ' + loneErr);
+    return bad;
+  }
+  const bad42 = zeppSleepMinuteChecks(M);
+  ok(!bad42.length, 'zepp (step 42): sleep minutes built from the seen columns and stages (a night a day ahead, a run SLEEP lacks) give no night, are never opened, are counted, and a lone file stops the run: ' + bad42.join('; '));
+  const muts = [
+    ['SLEEP_MINUTE taken for Zepp\'s SLEEP', 'const ZP_SLEEP = /^sleep(_\\d+)?\\.csv$/i', 'const ZP_SLEEP = /^sleep(_minute)?(_\\d+)?\\.csv$/i'],
+    ['SLEEP_MINUTE fed to the minute reader', 'ZP_MINUTE = /^activity_minute(_\\d+)?\\.csv$/i', 'ZP_MINUTE = /^(activity|sleep)_minute(_\\d+)?\\.csv$/i'],
+    ['SLEEP_MINUTE passed over uncounted', 'else if (ZP_SLEEP_MIN.test(e.name)) found.other++;', 'else if (ZP_SLEEP_MIN.test(e.name)) found.other += 0;'],
+    ['a lone SLEEP_MINUTE read as an Apple export', '    else if (ZP_SLEEP_MIN.test(b)) throw new Error(', '    else if (false) throw new Error('],
+  ];
+  const src42 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src42.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t42, from, to); } catch (e) { return false; } try { return !Mx || !zeppSleepMinuteChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'zepp seam (step 42): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/Sleep minutes\n\(SLEEP_MINUTE, step 42\) are never opened: they hold no night SLEEP lacks, and their date can be a day off\./.test(M.GUIDE),
+    'the guide (step 42) says Zepp\'s sleep minutes are never opened, and why');
+  const brief42 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Zepp's sleep minutes \(step 42\)/.test(brief42) && /What was searched\./.test(brief42) && /What has been seen\./.test(brief42) && /What has not been seen\./.test(brief42) &&
+    /Does it hold a night `SLEEP` lacks\./.test(brief42) && /Does it place a night better\./.test(brief42) && /Rejected:/.test(brief42) && /Reopen when/.test(brief42) &&
+    /Zepp's sleep minutes \(step 42\) keeps no state and forks none/.test(brief42) &&
+    /^42\. Zepp's sleep minutes[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief42) && /^43\. /m.test(brief42) && !/^44\. /m.test(brief42),
+    'BRIEF.md says what was searched, seen and not, whether it adds or places a night, what was rejected, when to reopen, marks step 42 decided and names step 43');
+  const page42 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status42 = (page42.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 42 decided: Zepp's sleep minutes are not read\./.test(status42) && /steps-method: hour-split unchanged/.test(status42) &&
+    /第四十二步已定/.test(page42) && /Next: /.test(status42) && !/Next: sleep minutes from Zepp/.test(page42) && !/下一步：讀 Zepp 之睡眠分鐘/.test(page42) &&
+    /<li data-en="Zepp's sleep minutes[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page42) &&
+    status42.indexOf('Step 42 decided') < status42.indexOf('Step 41 decided'),
+    'ROADMAP and STATUS mark step 42 decided (not read), in both languages, and name step 43: ' + status42.slice(0, 160));
+  fs.rmSync(t42, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

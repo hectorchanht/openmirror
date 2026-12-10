@@ -1178,6 +1178,7 @@ function accountFiles(dir) {
       else if (ZP_MINUTE.test(e.name)) found.zeppMinute.push(f); // step 27: Zepp's files, before Oura's: SLEEP_<id>.csv is also Oura's name
       else if (ZP_DAY.test(e.name)) found.zeppDay.push(f);
       else if (ZP_SLEEP.test(e.name) && zeppSleepFile(f)) found.zeppSleep.push(f); // its first line says Zepp's or Oura's
+      else if (ZP_SLEEP_MIN.test(e.name)) found.other++; // step 42: Zepp's sleep minutes, never opened, counted
       else if (OURA_SLEEP.test(e.name)) found.ouraSleep.push(f);
       else if (OURA_STEPS.test(e.name)) found.ouraSteps.push(f);
       else if (HC_DB.test(e.name)) found.hc.push(f);
@@ -1495,6 +1496,12 @@ function parseWithings(dir, files, tz, other) {
 // start and stop as UTC (+0000), as here, and says a quote inside a quoted cell is escaped with a backslash (\"): Zepp's
 // rows are split with that rule, so a naps cell holding quotes no longer makes its night unreadable. A clock past 23:59
 // (63:54, in a 2022 Zepp Life export posted in zepp-health/rest-api #4) is unreadable, counted, never a later day.
+// Step 42: SLEEP_MINUTE (date,time,stage: a night's stage each minute, wall time) is never opened, counted with the rest.
+// No row of it is printed anywhere seen, only the columns one reader (Zeitgeber) needs; that reader takes every night
+// from SLEEP and says SLEEP_MINUTE's date can be a day ahead, a shift it can measure only against SLEEP's nights. So it
+// holds no night SLEEP lacks (runs SLEEP lacks are naps, it says, never a night here) and places none better (SLEEP's
+// start and stop are instants). Named alone with --health, it stops the run and says so: no other reader's file.
+const ZP_SLEEP_MIN = /^sleep_minute(_\d+)?\.csv$/i;
 const ZP_SLEEP = /^sleep(_\d+)?\.csv$/i, ZP_MINUTE = /^activity_minute(_\d+)?\.csv$/i, ZP_DAY = /^activity_\d+\.csv$/i;
 const ZP_DATE = /^(\d{4})-(\d\d)-(\d\d)$/, ZP_CLOCK = /^(\d\d?):(\d\d)(?::(\d\d))?$/;
 const ZP_WHEN = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$/;
@@ -2508,6 +2515,7 @@ function readHealth(p, opts) {
     else if (PL_ACTIVITY.test(b)) files.polarActivity.push(p); else if (PL_SLEEP.test(b)) files.polarSleep.push(p); // step 29
     else if (MI_FITNESS.test(b)) files.miFitness.push(p); // step 30
     else if (WH_SLEEP.test(b) && whoopSleepFile(p)) files.whoopSleep.push(p); // step 31
+    else if (ZP_SLEEP_MIN.test(b)) throw new Error('--health: ' + b + ' is Zepp\'s sleep minutes (SLEEP_MINUTE), which are not read: they hold no night that Zepp\'s SLEEP file lacks and their date can be a day off. Pass the unzipped Zepp export folder (its SLEEP file holds each night). Nothing was written.'); // step 42
     else if (ZP_MINUTE.test(b)) files.zeppMinute.push(p); else if (ZP_DAY.test(b)) files.zeppDay.push(p); else if (ZP_SLEEP.test(b) && zeppSleepFile(p)) files.zeppSleep.push(p); // step 27
     else if (OURA_SLEEP.test(b)) files.ouraSleep.push(p); else if (OURA_STEPS.test(b)) files.ouraSteps.push(p);
     else if (SH_STEPS.test(b)) files.samsungSteps.push(p); else if (SH_SLEEP.test(b)) files.samsungSleep.push(p); else if (SH_STAGE.test(b)) files.samsungStage.push(p);
@@ -4061,7 +4069,8 @@ const GUIDE = [
   'the higher, never the sum. If Zepp also syncs to Apple Health or Health Connect and you pass both, a',
   'night or a walk in both counts once. Checked again (step 41): a second reader of real exports reads the',
   'same columns and the same clocks; a quote escaped with a backslash inside a cell is read as a quote, and a',
-  'minute past 23:59 (63:54 has been seen) is counted unreadable, never moved to a later day.',
+  'minute past 23:59 (63:54 has been seen) is counted unreadable, never moved to a later day. Sleep minutes',
+  '(SLEEP_MINUTE, step 42) are never opened: they hold no night SLEEP lacks, and their date can be a day off.',
   '',
   'Huawei Health (Huawei watches and bands; 華為運動健康): sign in to your Huawei ID\'s privacy centre, Request',
   'your data, choose Health; unzip what it sends (with the password it gives, if it asks) and pass the folder:',
