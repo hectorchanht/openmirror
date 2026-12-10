@@ -5639,9 +5639,84 @@ function googleFitRawChecks(Mx, dir) {
   ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 52 shipped: Whoop's real rows in French, Portuguese or German, looked for; not seen\./.test(status52) && /a real Japanese Takeout's summary file, its Step count column named in Japanese; it is not a day file/.test(status52) && /5 mutants/.test(status52) && /steps-method: hour-split unchanged/.test(status52) &&
     /Next: /.test(status52.slice(0, status52.indexOf('Step 51 shipped'))) && !/Next: real rows of Whoop/.test(status52.slice(0, status52.indexOf('Step 51 shipped'))) && !/Next: Whoop/.test(status52) &&
     /第五十二步已成：尋 Whoop 法文、葡萄牙文或德文之真實資料列，未見/.test(page52) && status52.indexOf('Step 52 shipped') < status52.indexOf('Step 51 shipped') && (page52.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status52 &&
-    /<li data-en="Whoop's real rows in French, Portuguese or German, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page52),
+    /<li data-en="Whoop's real rows in French, Portuguese or German, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page52),
     'ROADMAP and STATUS mark step 52 shipped, in both languages, and name step 53: ' + status52.slice(0, 160));
   fs.rmSync(t52, { recursive: true, force: true });
+}
+// Step 53: Fitbit's new Takeout, looked for again (step 44 reopened); seen, redacted, and it matches step 43. Searched
+// 2026-12-10: the web, GitHub's unauthenticated repository search (Google Health/Fitbit Takeout readers pushed since
+// 2026-11-01), 22 readers cloned, jflynn99/joeflynnpm.com issue 80 (no comment since 2026-11-21), Deovandski/Deovandski,
+// digital-wellbeing/universal-data-donor (fixture synthetic, refused). Seen: blakster/air-health docs/takeout-format.md
+// (added in aaba592, 2026-10-06; at 76171a3, MD5 0c79742de8d350f184fd31d24d22a4ee), its owner's analysis of their own
+// real Takeout `takeout-20261006T130645Z-1-001.zip` (all under Takeout/Google Health/), every value redacted (digits as 9)
+// or structural: the UserSleeps header (17 columns, below, verbatim), sleep_start/sleep_end in UTC ('Z'), the offsets
+// as '+05:30'; Steps in Physical Activity_GoogleData/Steps/steps_YYYY-MM-DD.csv, one a month named after its first day,
+// header 'timestamp,steps,data source', a row '9999-99-99T99:99:99.999Z,99,Fit Health Connect' (milliseconds), sources
+// MobileTrack (the phone), Fit Health Connect (its mirror, the same minutes) and Google Fitbit Air (the band), "summing
+// the three CSV sources nearly triples the real count"; and that export still held Global Export Data/steps-*.json
+// (monthly, "MM/DD/YY HH:MM:SS" in UTC: 25,100 of 25,308 minutes matched the Steps CSV). Its one sleep: CLASSIC,
+// data_source MANUAL, 345 min, 21:40Z on 20 May to 03:25Z on 21 May, at +05:30. The rows below are that structure with
+// values written for the test (where the doc gives a value, its value), said so; stamp forms as the reader's own
+// regression test (scripts/test_takeout_2026.js) says it copied from the real export. No readme's own text was printed.
+{
+  const t53 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step53-')), ex53 = path.join(t53, 'ex'), gh = 'Takeout/Google Health/';
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(ex53, rel)), { recursive: true }); fs.writeFileSync(path.join(ex53, rel), text); };
+  const SH53 = 'sleep_id,sleep_type,minutes_in_sleep_period,minutes_after_wake_up,minutes_to_fall_asleep,minutes_asleep,minutes_awake,minutes_longest_awakening,minutes_to_persistent_sleep,start_utc_offset,sleep_start,end_utc_offset,sleep_end,data_source,algorithm_version,sleep_created,sleep_last_updated';
+  put(gh + 'Health Fitness Data_GoogleData/UserSleeps_2026-05-01.csv', [SH53,
+    '9001,CLASSIC,345,0,0,345,0,0,0,+05:30,2026-05-20T21:40:00Z,+05:30,2026-05-21T03:25:00Z,MANUAL,,2026-05-21T03:30:00Z,2026-05-21T03:30:00Z', // the real sleep, as the doc gives it
+    '9002,STAGES,450,0,5,410,40,12,9,+05:30,2026-09-11T17:30:00Z,+05:30,2026-09-12T01:00:00Z,GOOGLE_FITBIT_AIR,3,2026-09-12T01:05:00Z,2026-09-12T01:05:00Z', ''].join('\n')); // written for the test
+  put(gh + 'Health Fitness Data_GoogleData/UserSleepStages_2026-05-01.csv', 'sleep_id,sleep_stage_id,sleep_stage_type,start_utc_offset,sleep_stage_start,end_utc_offset,sleep_stage_end,data_source,algorithm_version,sleep_stage_created,sleep_stage_last_updated\n9001,1,ASLEEP,+05:30,2026-05-20T21:40:00Z,+05:30,2026-05-21T03:25:00Z,DERIVED,,2026-05-21T03:30:00Z,2026-05-21T03:30:00Z\n');
+  put(gh + 'Physical Activity_GoogleData/Steps/steps_2026-09-01.csv', ['timestamp,steps,data source',
+    '2026-09-10T04:00:00.000Z,1000,MobileTrack', '2026-09-10T04:00:00.000Z,1000,Fit Health Connect', '2026-09-10T10:00:00.000Z,500,MobileTrack', '2026-09-10T10:00:00.000Z,450,Fit Health Connect',
+    '2026-09-10T19:00:00.000Z,70,MobileTrack', '2026-09-12T05:00:00.000Z,3000,MobileTrack', '2026-09-12T05:00:00.000Z,2800,Google Fitbit Air', '2026-09-12T05:00:00.000Z,3000,Fit Health Connect', ''].join('\n'));
+  put(gh + 'Global Export Data/steps-2026-09-01.json', JSON.stringify([{ dateTime: '09/10/26 04:00:00', value: '1000' }, { dateTime: '09/12/26 05:00:00', value: '3100' }]));
+  const TZ53 = 'Asia/Hong_Kong', NOW53 = Date.parse('2026-12-10T00:00:00Z');
+  function realLayoutChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    let raws;
+    fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(String(f)); return realRFS.apply(fs, arguments); };
+    try { raws = Mx.readHealth(ex53, { tz: TZ53 }); } catch (e) { raws = e.message; } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    if (!Array.isArray(raws)) return ['read: ' + String(raws).slice(0, 200)];
+    if (opened.some(f => /UserSleepStages/.test(f))) bad.push('UserSleepStages was opened (never: step 43)');
+    const drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    const out = Mx.ownHealth(raws, ['me@example.com'], drop, NOW53, TZ53);
+    const nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+    const want = [['2026-05-21T03:10:00+05:30', '2026-05-21T08:55:00+05:30', 345], ['2026-09-11T23:00:00+05:30', '2026-09-12T06:30:00+05:30', 410]];
+    if (JSON.stringify(nights) !== JSON.stringify(want)) bad.push('nights (the 17-column header by name, at their own +05:30, not --tz; minutes asleep, not the period; a MANUAL sleep read): ' + JSON.stringify(nights));
+    const hk = d => new Date(Date.parse(d) + 8 * 36e5).toISOString().slice(0, 10); // the Hong Kong day (+08:00, no DST)
+    const steps = out.filter(x => x.kind === 'steps').map(x => [hk(x.date), x.steps]).sort();
+    if (JSON.stringify(steps) !== JSON.stringify([['2026-09-10', 1500], ['2026-09-11', 70], ['2026-09-12', 3100]])) bad.push('steps (Steps/steps_<month>.csv read, .000Z read; phone, Health Connect, band and the UTC steps-*.json each an hour at the highest, never the sum; 19:00Z a Hong Kong next day): ' + JSON.stringify(steps));
+    if (drop.unreadable) bad.push('nothing unreadable: ' + drop.unreadable);
+    return bad;
+  }
+  const bad53 = realLayoutChecks(M);
+  ok(!bad53.length, 'fitbit (step 53): a real Takeout of 2026-10-06 (blakster/air-health, redacted: its header, file names, stamp forms and sources) is read as step 43 says: ' + bad53.join('; '));
+  const muts53 = [
+    ['milliseconds in a time refused', "(\\d\\d:\\d\\d:\\d\\d)(\\.\\d+)?\\s*(Z|[+-]\\d\\d:?\\d\\d)$/;", "(\\d\\d:\\d\\d:\\d\\d)()\\s*(Z|[+-]\\d\\d:?\\d\\d)$/;"],
+    ['the wearer\'s offset dropped', 'off = so.off, offEnd = eo.off || off;', 'off = null, offEnd = null;'],
+    ['every CSV lane is one (sources summed)', "if (!laneOf.has(k)) { laneOf.set(k, raw.sources.length); raw.sources.push('Fitbit account'); }\n    return laneOf.get(k);", "return 0;"],
+    ['the Steps/ folder not walked', 'FB_ACTIVITY_DIR = /(^|[\\/\\\\])Physical Activity_GoogleData([\\/\\\\]|$)/i;', 'FB_ACTIVITY_DIR = /(^|[\\/\\\\])Physical Activity_GoogleData$/i;'],
+    ['the time in the sleep period read as asleep', "v = x.minutes_asleep === '' ? NaN : Number(x.minutes_asleep);", "v = x.minutes_in_sleep_period === '' ? NaN : Number(x.minutes_in_sleep_period);"],
+    ['steps-*.json read as local time, not UTC', 'const ms = Date.UTC(2000 + +m[3], +m[1] - 1, +m[2], +m[4], +m[5], +m[6]), h = ms - ms % QUARTER;', 'const ms = wallToUtc({ y: 2000 + +m[3], mo: +m[1], d: +m[2], h: +m[4], mi: +m[5], s: +m[6] }, tz), h = ms - ms % QUARTER;'],
+  ];
+  const src53 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing53 = muts53.filter(([, from]) => !src53.includes(from)).map(m => m[0]);
+  const survived53 = muts53.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t53, from, to); } catch (e) { return false; } try { return !Mx || !realLayoutChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived53.length && !missing53.length, 'fitbit seam (step 53): every mutant is caught (none survives): ' + survived53.join(', ') + (missing53.length ? ' | not found in mirror.js: ' + missing53.join(', ') : ''));
+  const brief53 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Fitbit's new Takeout, looked for again \(step 53\)/.test(brief53) && /What was searched\./.test(brief53) && /What has been seen\./.test(brief53) && /Not seen\./.test(brief53) &&
+    /Does it match step 43\?/.test(brief53) && /Rejected:/.test(brief53) && /Reopen when/.test(brief53) && /0c79742de8d350f184fd31d24d22a4ee/.test(brief53) && /blakster\/air-health/.test(brief53) &&
+    brief53.indexOf(SH53) > 0 && /Fitbit's new Takeout, looked for again \(step 53\) keeps no state and forks none/.test(brief53) &&
+    /^53\. Fitbit's new Takeout, looked for again[^\n]*\*\*Shipped 2026-12-10: seen, redacted, it matches step 43/m.test(brief53) && /^54\. /m.test(brief53),
+    'BRIEF.md says what was searched, seen (the header verbatim, its source and MD5) and not seen, whether it matches step 43, what was rejected, when to reopen, marks step 53 shipped and names step 54');
+  const page53 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status53 = (page53.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 53 shipped: Fitbit's new Takeout, looked for again; seen, redacted, and it matches step 43\./.test(status53) && /6 mutants/.test(status53) && /steps-method: hour-split unchanged/.test(status53) &&
+    /Next: /.test(status53.slice(0, status53.indexOf('Step 52 shipped'))) && !/Next: Fitbit's new Takeout/.test(page53) && !/下一步：以真實匯出核 Fitbit/.test(page53) && !/数/.test(page53) &&
+    /第五十三步已成：再尋 Fitbit 新 Takeout，見之（已遮蔽），與第四十三步相符/.test(page53) && status53.indexOf('Step 53 shipped') < status53.indexOf('Step 52 shipped') && (page53.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status53 &&
+    /<li data-en="Fitbit's new Takeout, looked for again[^"]*Shipped: seen, redacted, it matches step 43[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page53),
+    'ROADMAP and STATUS mark step 53 shipped, in both languages, and name step 54: ' + status53.slice(0, 160));
+  fs.rmSync(t53, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
