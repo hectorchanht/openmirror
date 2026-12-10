@@ -5124,15 +5124,15 @@ function googleFitRawChecks(Mx, dir) {
       if (g && !(g.healthDropped && g.healthDropped.whUnseen === 1)) bad.push('beside a read Whoop export, a folder in a language not read is counted once and carried by the gate: ' + JSON.stringify(g.healthDropped && g.healthDropped.whUnseen));
       if (g && !g.own.some(x => x.kind === 'night')) bad.push('the English export beside it is still read');
     }
-    const said = m => typeof m === 'string' && /1 Whoop export folder\(s\) hold physiological_cycles\.csv but no sleep file in a language read/.test(m) && /never opened/.test(m) && /never guessed/.test(m) && /English or Spanish/.test(m) && /Nothing was written\./.test(m) && !/SECRET/.test(m);
+    const said = m => typeof m === 'string' && /1 Whoop export folder\(s\) hold Whoop's cycles file \(physiological_cycles\.csv or a translation of it\) but no sleep file in a language read/.test(m) && /never opened/.test(m) && /never guessed/.test(m) && /English, Spanish, French or Portuguese/.test(m) && /Nothing was written\./.test(m) && !/SECRET/.test(m);
     if (!(said(only) && /^--health: no health export read in /.test(only))) bad.push('a Whoop export in a language not read, alone, is said: ' + JSON.stringify(only).slice(0, 240));
     if (!(typeof cyc === 'string' && /physiological_cycles\.csv is Whoop's cycles file/.test(cyc) && /sueño\.csv/.test(cyc))) bad.push('physiological_cycles.csv named alone is said, never read: ' + JSON.stringify(cyc).slice(0, 200));
     return bad;
   }
   const bad47 = spanishWhoopChecks(M);
   ok(!bad47.length, 'whoop (step 47): a Spanish export\'s real header and rows (sueño.csv, NFC and NFD) read at their own UTC-05:00, asleep not in bed, the nap never a night; a language not read counted and said: ' + bad47.join('; '));
-  ok(M.WH_LANGS.map(l => l.lang).join() === 'en,es' && M.WH_LANGS.every(l => l.seen && l.file && l.onset && l.wake && l.nap && l.asleep) && M.WH_LANGS.find(l => l.lang === 'es').file === M.gfNorm('sueño.csv'),
-    'WH_LANGS: English and Spanish only, each with its source; names compared without case or accents');
+  ok(M.WH_LANGS.map(l => l.lang).slice(0, 2).join() === 'en,es' && M.WH_LANGS.every(l => l.seen && l.file && l.onset && l.wake && l.nap && l.asleep) && M.WH_LANGS.find(l => l.lang === 'es').file === M.gfNorm('sueño.csv'),
+    'WH_LANGS: English and Spanish first (step 48 adds French and Portuguese), each with its source; names compared without case or accents');
   const muts47 = [
     ['an NFD name missed', "const WH_SLEEP = { test: n => WH_LANGS.some(l => l.file === gfNorm(n)) }", "const WH_SLEEP = { test: n => WH_LANGS.some(l => l.file === gfNorm(n.normalize('NFC') === n ? n : '')) }"],
     ['Spanish not in the table', "  { lang: 'es', file: 'sueno.csv',", "  { lang: 'es', file: 'xx-sueno.csv',"],
@@ -5151,21 +5151,146 @@ function googleFitRawChecks(Mx, dir) {
   const missing47 = muts47.filter(([, from]) => !src47.includes(from)).map(m => m[0]);
   const survived47 = muts47.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t47, from, to); } catch (e) { return false; } try { return !Mx || !spanishWhoopChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
   ok(!survived47.length && !missing47.length, 'whoop seam (step 47): every mutant is caught (none survives): ' + survived47.join(', ') + (missing47.length ? ' | not found in mirror.js: ' + missing47.join(', ') : ''));
-  ok(/Spanish Whoop export \(sueño\.csv,/.test(M.GUIDE) && /a Whoop export in any other language is not read, and the run says so/.test(M.GUIDE), 'the guide (step 47) says a Spanish Whoop export is read and any other language is said');
+  ok(/Spanish Whoop export \(sueño\.csv,/.test(M.GUIDE) && /export in any other language[^.]*is not read, and the run says so/.test(M.GUIDE), 'the guide (step 47) says a Spanish Whoop export is read and any other language is said');
   const brief47 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
   ok(/## The Spanish Whoop export \(step 47\)/.test(brief47) && /What has been seen\./.test(brief47) && /What is read\./.test(brief47) && /Any other language\./.test(brief47) && /Rejected:/.test(brief47) && /Reopen when/.test(brief47) &&
     /WH_LANGS/.test(brief47) && /e050057/.test(brief47) && /languages\.ts/.test(brief47) && /10 rows unreadable/.test(brief47) &&
     /The Spanish Whoop export \(step 47\) keeps no state and forks none/.test(brief47) &&
-    /^47\. The Spanish Whoop export[^\n]*\*\*Shipped 2026-12-10\*\*/m.test(brief47) && /^48\. Whoop's other languages, looked for/m.test(brief47) && !/^49\. /m.test(brief47),
+    /^47\. The Spanish Whoop export[^\n]*\*\*Shipped 2026-12-10\*\*/m.test(brief47) && /^48\. Whoop's other languages, looked for/m.test(brief47),
     'BRIEF.md says what was seen, what is read, what any other language gets, what was rejected, when to reopen, marks step 47 shipped and names step 48');
   const page47 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status47 = (page47.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 47 shipped: the Spanish Whoop export\./.test(status47) && /UTC-05:00/.test(status47) && /12 mutants/.test(status47) &&
-    /steps-method: hour-split unchanged/.test(status47) && /Next: other languages of Whoop's export, looked for\./.test(status47) && /第四十七步已成：讀 Whoop 西班牙文匯出/.test(page47) && /下一步：尋 Whoop 其他語言之匯出/.test(page47) &&
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 47 shipped: the Spanish Whoop export\./.test(status47) && /UTC-05:00/.test(status47) && /12 mutants/.test(status47) &&
+    /steps-method: hour-split unchanged/.test(status47) && /第四十七步已成：讀 Whoop 西班牙文匯出/.test(page47) &&
     !/Next: the Spanish Whoop export/.test(page47) && !/下一步：讀 Whoop 西班牙文匯出/.test(page47) && /sueño\.csv with Spanish columns: read since step 47/.test(status47) &&
-    /<li data-en="The Spanish Whoop export[^"]*Shipped: sueño\.csv read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Whoop's other languages, looked for[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page47) &&
+    /<li data-en="The Spanish Whoop export[^"]*Shipped: sueño\.csv read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Whoop's other languages, looked for[^"]*"[^>]*>[^<]*<\/li>/.test(page47) &&
     status47.indexOf('Step 47 shipped') < status47.indexOf('Step 46 decided') && (page47.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status47,
     'ROADMAP and STATUS mark step 47 shipped, in both languages, and name step 48: ' + status47.slice(0, 160));
   fs.rmSync(t47, { recursive: true, force: true });
+}
+// Step 48: Whoop's other languages, looked for. Seen: ryanbr/noop (an open reader of the export) prints the exact
+// cycles header of a real French export and of a real pt-BR export, names Sieste and Sesta as the nap, and sommeil.csv
+// and sonos.csv as the sleep files; German only folded (never read here). The sleep file's header below is DERIVED,
+// said so: the cycles file's first three columns and its sleep columns, verbatim from noop's printed real headers, then
+// the nap, in the order Whoop's English and Spanish sleep files keep (seen: sleeps.csv and sueño.csv). The rows are
+// written here (no real French or Portuguese row has been printed): nights at their own UTC+01:00 and UTC-03:00 (not
+// --tz), asleep never in bed, stages summed when asleep is empty, a nap never a night, a nap word not seen ("vrai")
+// unreadable and counted. A German export (Schlaf.csv beside physiologische_zyklen.csv) is counted and said, never
+// opened; Portugal's cycles file (ciclos_fisiológicos.csv) is a cycles file too.
+{
+  const t48 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step48-'));
+  const FRC = "Heure de début du cycle,Heure de fin du cycle,Fuseau horaire du cycle,Score de récupération %,Fréquence cardiaque au repos (bpm),Variabilité de la fréquence cardiaque (ms),Température cutanée (Celsius),Niveau d'oxygène %,Effort du jour,Dépense énergétique (cal.),FC max. (bpm),FC moyenne (bpm),Premiers signes de sommeil,Premiers signes de réveil,Performance Sommeil %,Fréquence respiratoire (tr/min),Durée du sommeil (min),Temps passé au lit (min),Durée du sommeil léger (min),Durée du sommeil profond (min),Durée du sommeil paradoxal (min),Temps d'éveil (min),Besoins en sommeil (min),Dette de sommeil (min),Efficacité du sommeil %,Régularité du sommeil %".split(',');
+  const PTC = 'Hora de início do ciclo,Hora de fim do ciclo,Fuso horário do ciclo,Pontuação de recuperação %,Frequência cardíaca em repouso (bpm),Variabilidade da frequência cardíaca (ms),Temp. da pele (celsius),% de oxigênio no sangue,Esforço diário,Energia queimada (cal),FC máx. (bpm),FC média (bpm),Início do sono,Início da vigília,Desempenho do sono %,Frequência respiratória (rpm),Duração do sono (min),Duração na cama (min),Duração do sono leve (min),Duração profundo (Sono) (min),Duração REM (min),Duração de vigília (min),Necessidade de sono (min),Débito de sono (min),Eficácia do sono %,Consistência do sono %'.split(',');
+  const sleepHead = (c, nap) => c.slice(0, 3).concat(c.slice(12), [nap]).join(',');
+  const FR48 = [sleepHead(FRC, 'Sieste'),
+    '2026-11-02 23:10:00,,UTC+01:00,2026-11-02 23:10:00,2026-11-03 07:05:00,88,14.1,430,475,220,95,115,45,480,50,90,80,false',
+    '2026-11-01 23:30:00,2026-11-02 23:10:00,UTC+01:00,2026-11-01 23:30:00,2026-11-02 07:40:00,81,14.3,,460,200,90,110,60,480,70,87,78,false',
+    '2026-11-01 14:00:00,2026-11-01 23:30:00,UTC+01:00,2026-11-01 14:00:00,2026-11-01 14:50:00,20,15.0,40,50,20,15,5,10,480,0,80,,true',
+    '2026-10-31 23:00:00,2026-11-01 23:30:00,UTC+01:00,2026-10-31 23:00:00,2026-11-01 06:30:00,75,14.0,400,450,200,100,100,50,480,80,89,70,vrai'];
+  const PT48 = [sleepHead(PTC, 'Sesta'),
+    '2026-11-02 22:40:00,,UTC-03:00,2026-11-02 22:40:00,2026-11-03 06:20:00,85,15.2,410,460,210,100,100,50,500,60,89,75,false',
+    '2026-11-01 23:00:00,2026-11-02 22:40:00,UTC-03:00,2026-11-01 23:00:00,2026-11-02 06:40:00,78,15.0,,450,180,100,95,75,500,90,83,70,false',
+    '2026-11-01 15:00:00,2026-11-01 23:00:00,UTC-03:00,2026-11-01 15:00:00,2026-11-01 15:40:00,18,15.5,30,40,15,10,5,10,500,0,75,,true'];
+  const fr = path.join(t48, 'fr'), pt = path.join(t48, 'pt'), de = path.join(t48, 'de'), mix = path.join(t48, 'mix'), ptc = path.join(t48, 'ptc');
+  for (const d of [fr, pt, de, path.join(mix, 'whoop_fr'), path.join(mix, 'whoop_de'), ptc]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(fr, 'sommeil.csv'), FR48.join('\n') + '\n');
+  ['physiological_cycles.csv', 'journal_entries.csv', 'entrainements.csv'].forEach(n => fs.writeFileSync(path.join(fr, n), 'SECRETCYCLE\n'));
+  fs.writeFileSync(path.join(pt, 'sonos.csv'), PT48.join('\n') + '\n');
+  ['ciclos_fisiológicos.csv'.normalize('NFD'), 'treinos.csv', 'entradas_diário.csv'].forEach(n => fs.writeFileSync(path.join(pt, n), 'SECRETCYCLE\n'));
+  ['physiologische_zyklen.csv', 'Schlaf.csv', 'Trainings.csv', 'logbuch_eintraege.csv'].forEach(n => fs.writeFileSync(path.join(de, n), 'SECRETDE\n'));
+  fs.writeFileSync(path.join(mix, 'whoop_fr', 'sommeil.csv'), FR48.join('\n') + '\n');
+  ['physiologische_zyklen.csv', 'Schlaf.csv'].forEach(n => fs.writeFileSync(path.join(mix, 'whoop_de', n), 'SECRETDE\n'));
+  fs.writeFileSync(path.join(ptc, 'ciclos_fisiológicos.csv'.normalize('NFD')), 'SECRETCYCLE\n');
+  const TZ48 = 'Asia/Hong_Kong', NOW48 = Date.parse('2026-12-10T00:00:00Z');
+  const drop48 = () => ({ exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 });
+  // by hand: FR 1-2 Nov 23:30→07:40 +01:00, asleep empty: 200 + 90 + 110 = 400 (in bed 460 never); 2-3 Nov 430 (not 475);
+  // the 31 Oct row's nap cell "vrai" is unreadable. PT 1-2 Nov 23:00→06:40 -03:00, 180 + 100 + 95 = 375; 2-3 Nov 410 (not 460).
+  const want48 = {
+    fr: { nights: [['2026-11-01T23:30:00+01:00', '2026-11-02T07:40:00+01:00', 400], ['2026-11-02T23:10:00+01:00', '2026-11-03T07:05:00+01:00', 430]], naps: 1, unreadable: 1, file: /^sommeil\.csv~[0-9a-f]{4}$/ },
+    pt: { nights: [['2026-11-01T23:00:00-03:00', '2026-11-02T06:40:00-03:00', 375], ['2026-11-02T22:40:00-03:00', '2026-11-03T06:20:00-03:00', 410]], naps: 1, unreadable: 0, file: /^sonos\.csv~[0-9a-f]{4}$/ },
+  };
+  function otherWhoopChecks(Mx) {
+    const bad = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    for (const [lang, d] of [['fr', fr], ['pt', pt]]) {
+      const opened = [];
+      let raws;
+      fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+      fs.readFileSync = function (f) { opened.push(String(f)); return realRFS.apply(fs, arguments); };
+      try { raws = Mx.readHealth(d, { tz: TZ48 }); } catch (e) { bad.push(lang + ' read: ' + e.message); continue; } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+      if (!(raws.length === 1 && raws[0].format === 'whoop')) { bad.push(lang + ': one Whoop export: ' + JSON.stringify(raws.map(r => r.format))); continue; }
+      const drop = drop48(), out = Mx.ownHealth(raws, [ME], drop, NOW48, TZ48), w = want48[lang];
+      const nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+      if (JSON.stringify(nights) !== JSON.stringify(w.nights)) bad.push(lang + ': nights at their own offset, asleep (never in bed; stages summed when empty), the nap never one: ' + JSON.stringify(nights));
+      if (drop.notRead !== w.naps || drop.unreadable !== w.unreadable || drop.offUnseen || drop.whUnseen) bad.push(lang + ': naps, unreadable, offsets and languages unseen: ' + [drop.notRead, drop.unreadable, drop.offUnseen, drop.whUnseen]);
+      if (!(out[0] && w.file.test(out[0].health))) bad.push(lang + ': a night cites its file: ' + JSON.stringify(out[0] && out[0].health));
+      if (/SECRET/.test(JSON.stringify(out))) bad.push(lang + ': a file not read leaks');
+      const csvOpened = [...new Set(opened.filter(f => /\.csv$/.test(f)).map(f => path.basename(f)))];
+      if (csvOpened.length !== 1 || !/^(sommeil|sonos)\.csv$/.test(csvOpened[0])) bad.push(lang + ': only the sleep file is opened: ' + csvOpened.join());
+      let one;
+      try { one = Mx.readHealth(path.join(d, lang === 'fr' ? 'sommeil.csv' : 'sonos.csv'), { tz: TZ48 }); } catch (e) { one = { error: e.message }; }
+      if (!(Array.isArray(one) && one[0] && one[0].format === 'whoop' && one[0].samples.length === 2)) bad.push(lang + ': its sleep file named alone is read: ' + JSON.stringify(one && (one.error || one.map(r => [r.format, r.samples.length]))));
+    }
+    // German: counted and said, beside a read export and alone; never opened. Portugal's cycles file named alone is said.
+    const op2 = [];
+    let raws, only, cyc, ptOnly;
+    fs.openSync = function (f) { op2.push(String(f)); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { op2.push(String(f)); return realRFS.apply(fs, arguments); };
+    try {
+      try { raws = Mx.readHealth(mix, { tz: TZ48 }); } catch (e) { raws = null; bad.push('mix read: ' + e.message); }
+      try { only = Mx.readHealth(de, { tz: TZ48 }); } catch (e) { only = e.message; }
+      try { ptOnly = Mx.readHealth(ptc, { tz: TZ48 }); } catch (e) { ptOnly = e.message; }
+      try { cyc = Mx.readHealth(path.join(ptc, 'ciclos_fisiológicos.csv'.normalize('NFD')), { tz: TZ48 }); } catch (e) { cyc = e.message; }
+    } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    const notRead = f => f.startsWith(de + path.sep) || f.startsWith(ptc + path.sep) || f.startsWith(path.join(mix, 'whoop_de') + path.sep);
+    if (op2.some(f => notRead(f) && /\.csv$/.test(f))) bad.push('a German or cycles file was opened: ' + op2.filter(f => /\.csv$/.test(f)).map(f => path.basename(f)).join());
+    if (raws) {
+      let g;
+      try { g = Mx.ownRecords(raws, [ME], { now: NOW48, tz: TZ48 }); } catch (e) { g = null; bad.push('ownRecords: ' + e.message); }
+      if (g && !(g.healthDropped && g.healthDropped.whUnseen === 1)) bad.push('beside a read French export, a German folder is counted once: ' + JSON.stringify(g.healthDropped && g.healthDropped.whUnseen));
+      if (g && g.own.filter(x => x.kind === 'night').length !== 2) bad.push('the French export beside it is still read');
+    }
+    const said = m => typeof m === 'string' && /^--health: no health export read in /.test(m) && /1 Whoop export folder\(s\) hold Whoop's cycles file/.test(m) && /sommeil\.csv in French, sonos\.csv in Portuguese/.test(m) && /Nothing was written\./.test(m) && !/SECRET/.test(m);
+    if (!said(only)) bad.push('a German Whoop export alone is said: ' + JSON.stringify(only).slice(0, 240));
+    if (!said(ptOnly)) bad.push('a Portuguese cycles file (NFD name) with no sleep file is said: ' + JSON.stringify(ptOnly).slice(0, 240));
+    if (!(typeof cyc === 'string' && /is Whoop's cycles file/.test(cyc) && /sonos\.csv in Portuguese/.test(cyc))) bad.push('ciclos_fisiológicos.csv named alone is said, never read: ' + JSON.stringify(cyc).slice(0, 200));
+    return bad;
+  }
+  const bad48 = otherWhoopChecks(M);
+  ok(!bad48.length, 'whoop (step 48): French (sommeil.csv) and Portuguese (sonos.csv) read by the names a real export prints, at their own offsets, asleep not in bed, naps never nights, an unseen nap word unreadable; German counted and said, never opened: ' + bad48.join('; '));
+  ok(M.WH_LANGS.map(l => l.lang).join() === 'en,es,fr,pt' && M.WH_LANGS.every(l => l.seen) && M.WH_LANGS.filter(l => /ryanbr\/noop/.test(l.seen)).map(l => l.lang).join() === 'fr,pt' && !M.WH_LANGS.some(l => /schlaf/.test(l.file)),
+    'WH_LANGS (step 48): English, Spanish, French and Portuguese, each with its source; German not read');
+  const muts48 = [
+    ['French not in the table', "  { lang: 'fr', file: 'sommeil.csv',", "  { lang: 'fr', file: 'xx-sommeil.csv',"],
+    ['Portuguese not in the table', "  { lang: 'pt', file: 'sonos.csv',", "  { lang: 'pt', file: 'xx-sonos.csv',"],
+    ['Temps passé au lit read as asleep', "asleep: 'duree du sommeil', light:", "asleep: 'temps passe au lit', light:"],
+    ['Duração na cama read as asleep', "asleep: 'duracao do sono', light:", "asleep: 'duracao na cama', light:"],
+    ['the French REM mismapped', "rem: 'duree du sommeil paradoxal'", "rem: 'temps passe au lit'"],
+    ['the Portuguese deep mismapped', "deep: 'duracao profundo'", "deep: 'duracao do sono profundo'"],
+    ['Sieste not the nap', "nap: 'sieste', tz:", "nap: 'regularite du sommeil', tz:"],
+    ['the Portuguese timezone not read', "tz: 'fuso horario do ciclo',", "tz: 'fuso horario',"],
+    ['an unseen nap word read as a night', "      if (!(nap === 'false' || nap === '0' || nap === 'no' || nap === '')) { raw.unreadable++; return; }", "      if (!(nap === 'false' || nap === '0' || nap === 'no' || nap === '' || nap === 'vrai')) { raw.unreadable++; return; }"],
+    ['the German cycles file not a cycles file', "'physiological_cycles.csv', 'physiologische_zyklen.csv', 'ciclos_fisiologicos.csv'];", "'physiological_cycles.csv', 'ciclos_fisiologicos.csv'];"],
+    ['the Portuguese cycles file not a cycles file', "'physiological_cycles.csv', 'physiologische_zyklen.csv', 'ciclos_fisiologicos.csv'];", "'physiological_cycles.csv', 'physiologische_zyklen.csv'];"],
+    ['cycles names compared with accents', "WH_CYCLES = { test: n => WH_CYCLE_NAMES.includes(gfNorm(n)) };", "WH_CYCLES = { test: n => WH_CYCLE_NAMES.includes(n.toLowerCase()) };"],
+  ];
+  const src48 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing48 = muts48.filter(([, from]) => !src48.includes(from)).map(m => m[0]);
+  const survived48 = muts48.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t48, from, to); } catch (e) { return false; } try { return !Mx || !otherWhoopChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived48.length && !missing48.length, 'whoop seam (step 48): every mutant is caught (none survives): ' + survived48.join(', ') + (missing48.length ? ' | not found in mirror.js: ' + missing48.join(', ') : ''));
+  ok(/French \(sommeil\.csv\) or Portuguese \(sonos\.csv\)/.test(M.GUIDE) && /German among them/.test(M.GUIDE), 'the guide (step 48) says French and Portuguese Whoop exports are read, German is said');
+  const brief48 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Whoop's other languages, looked for \(step 48\)/.test(brief48) && /What was searched\./.test(brief48) && /What has been seen\./.test(brief48) && /What is read\./.test(brief48) && /What is counted\./.test(brief48) &&
+    /Rejected:/.test(brief48) && /Reopen when/.test(brief48) && /ryanbr\/noop/.test(brief48) && /ab85699/.test(brief48) && /sommeil\.csv/.test(brief48) && /sonos\.csv/.test(brief48) && /physiologische_zyklen\.csv/.test(brief48) &&
+    /Whoop's other languages \(step 48\) keep no state and fork none/.test(brief48) &&
+    /^48\. Whoop's other languages, looked for[^\n]*\*\*Shipped 2026-12-10: French/m.test(brief48) && /^49\. The German Whoop export/m.test(brief48) && !/^50\. /m.test(brief48),
+    'BRIEF.md says what was searched, seen, read and counted, what was rejected, when to reopen, marks step 48 shipped and names step 49');
+  const page48 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status48 = (page48.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 48 shipped: Whoop's other languages, looked for; French and Portuguese seen and read, German said\./.test(status48) && /sommeil\.csv and sonos\.csv/.test(status48) && /12 mutants/.test(status48) &&
+    /steps-method: hour-split unchanged/.test(status48) && /Next: the German Whoop export, its header looked for as written\./.test(status48) && /第四十八步已成：尋 Whoop 其他語言之匯出/.test(page48) && /下一步：尋 Whoop 德文匯出原樣之表頭/.test(page48) &&
+    !/Next: other languages of Whoop's export/.test(page48) && !/下一步：尋 Whoop 其他語言之匯出/.test(page48) && /French and Portuguese: read since step 48/.test(status48) &&
+    /<li data-en="Whoop's other languages, looked for[^"]*Shipped: French \(sommeil\.csv\)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="The German Whoop export[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page48) &&
+    status48.indexOf('Step 48 shipped') < status48.indexOf('Step 47 shipped') && (page48.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status48,
+    'ROADMAP and STATUS mark step 48 shipped, in both languages, and name step 49: ' + status48.slice(0, 160));
+  fs.rmSync(t48, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
