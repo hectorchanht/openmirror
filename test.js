@@ -4482,15 +4482,88 @@ function googleFitRawChecks(Mx, dir) {
   const brief38 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
   ok(/## A Takeout in Japanese \(step 38\)/.test(brief38) && /What has been seen\./.test(brief38) && /pankobo\.me/.test(brief38) && /hymd3a\.hatenablog\.com/.test(brief38) && /What has not been seen\./.test(brief38) &&
     /Rejected:/.test(brief38) && /Reopen when/.test(brief38) && /A Takeout in Japanese \(step 38\) keeps no state/.test(brief38) &&
-    /^38\. A Takeout in Japanese[^\n]*\*\*Decided and shipped 2026-12-10: told, not read\*\*/m.test(brief38) && /^39\. /m.test(brief38) && !/^40\. /m.test(brief38),
+    /^38\. A Takeout in Japanese[^\n]*\*\*Decided and shipped 2026-12-10: told, not read\*\*/m.test(brief38) && /^39\. Google Fit's sleep in activity segments/m.test(brief38),
     'BRIEF.md says what was seen and not, what was rejected, when to reopen, marks step 38 decided and names step 39');
   const page38 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status38 = (page38.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 38 decided: a Takeout in Japanese is told, not read\./.test(status38) && /日別のアクティビティ指標/.test(status38) && /steps-method: hour-split unchanged/.test(status38) &&
+  ok(status38.indexOf('Step 38 decided: a Takeout in Japanese is told, not read.') > 0 && /日別のアクティビティ指標/.test(status38) && /steps-method: hour-split unchanged/.test(status38) &&
     !/Next: a Takeout in Japanese/.test(page38) && /第三十八步已定/.test(page38) && !/下一步：日文之 Takeout/.test(page38) &&
-    /<li data-en="A Takeout in Japanese[^"]*Decided: told, not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page38) &&
+    /<li data-en="A Takeout in Japanese[^"]*Decided: told, not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Google Fit's sleep in activity segments[^"]*"[^>]*>[^<]*<\/li>/.test(page38) &&
     status38.indexOf('Step 38 decided') < status38.indexOf('Step 37 decided'),
     'ROADMAP and STATUS mark step 38 decided (told, not read), in both languages, and name step 39: ' + status38.slice(0, 160));
   fs.rmSync(t38, { recursive: true, force: true });
+}
+// --- step 39: Google Fit's sleep in activity segments (decided: not read) ----------------------------------------------
+// All Data's activity segments (com.google.activity.segment, activity 72 = sleep) are seen only by a file name in a real
+// export (jgomezsa: activity.segment + merge_activity_segments.json), never a point nor a night held only there. A
+// Takeout whose merged segment stream and an app's raw segment stream hold a 7-hour activity-72 sleep on nights with no
+// session and no sleep stages (Nov 12, Nov 13), and 109-112 points, gives no night for them: neither file is opened, both
+// are counted not read, and the nights are still only the sessions' (the same as the Takeout without them).
+{
+  const t39 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step39-'));
+  const base = googleFitTakeout(path.join(t39, 'base_SECRETUSER')), gd = googleFitTakeout(path.join(t39, 'takeout_SECRETUSER')), ad = path.join(gd, 'Takeout', 'Fit', 'All Data');
+  const seg = (v, a, b) => gfPoint(v, a, b, { type: 'com.google.activity.segment' });
+  gfSegFile(ad, 'derived_com.google.activity.segment_com.google.android.gms_merge_activity_segments.json', 'derived:com.google.activity.segment:com.google.android.gms:merge_activity_segments',
+    [seg(72, '2026-11-12T15:00:00Z', '2026-11-12T22:00:00Z'), seg(7, '2026-11-13T01:00:00Z', '2026-11-13T02:00:00Z'), seg(110, '2026-11-13T15:00:00Z', '2026-11-13T19:00:00Z')]);
+  gfSegFile(ad, 'raw_com.google.activity.segment_com.SECRETAPP.json', 'raw:com.google.activity.segment:com.SECRETAPP',
+    [seg(72, '2026-11-13T15:00:00Z', '2026-11-13T22:00:00Z'), seg(109, '2026-11-14T15:00:00Z', '2026-11-14T19:00:00Z'), seg(111, '2026-11-14T19:00:00Z', '2026-11-14T22:00:00Z')]);
+  const nightsOf = (Mx, raws) => Mx.ownRecords(raws, [ME], { now: NOW34, tz: TZ34 }).own.filter(x => x.kind === 'night').map(x => [x.date, x.mins]);
+  function googleFitActivitySegChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    let raws, b0;
+    try { b0 = Mx.readHealth(base, { tz: TZ34 }); } catch (e) { return ['read base: ' + e.message]; }
+    fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+    try { raws = Mx.readHealth(gd, { tz: TZ34 }); } catch (e) { return ['read: ' + e.message]; } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    if (opened.some(b => /activity\.segment/.test(b))) bad.push('an All Data activity-segment file was opened: ' + [...new Set(opened)].filter(b => /activity\.segment/.test(b)).join());
+    const r = raws.find(x => x.format === 'googlefit') || {}, r0 = b0.find(x => x.format === 'googlefit') || {};
+    if (r.filesNotRead !== r0.filesNotRead + 2) bad.push('the merged and the raw activity-segment streams counted not read (' + r0.filesNotRead + ' without them, so ' + (r0.filesNotRead + 2) + '): ' + r.filesNotRead);
+    if (r.notRead !== r0.notRead || r.unreadable !== r0.unreadable) bad.push('no point of them counted as read, not read or unreadable: ' + JSON.stringify([r.notRead, r.unreadable, r0.notRead, r0.unreadable]));
+    let n, n0;
+    try { n = nightsOf(Mx, raws); n0 = nightsOf(Mx, b0); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+    if (!(n0.length >= 1 && JSON.stringify(n) === JSON.stringify(n0))) bad.push('the nights are the sessions\' alone, no Nov 12-14 night from activity segments: ' + JSON.stringify(n) + ' vs ' + JSON.stringify(n0));
+    if (n.some(([d]) => /^2026-11-1[234]/.test(d))) bad.push('a night from an activity segment: ' + JSON.stringify(n));
+    if (/SECRET/.test(JSON.stringify(Mx.ownRecords(raws, [ME], { now: NOW34, tz: TZ34 })))) bad.push('no app, device or stream name leaves the gate');
+    return bad;
+  }
+  const bad39 = googleFitActivitySegChecks(M);
+  ok(!bad39.length, 'google fit (step 39): All Data\'s merged and raw activity-segment streams (activity 72, 109-112) are never opened, counted not read; a night only they hold gives no night: ' + bad39.join('; '));
+  const muts = [
+    ['the sleep-stage name widened to activity segments', "GF_SEG = /^(raw|derived)_com\\.google\\.sleep\\.segment(_[^\\/]*)?\\.json$/i", "GF_SEG = /^(raw|derived)_com\\.google\\.(sleep|activity)\\.segment(_[^\\/]*)?\\.json$/i"],
+    ['the activity-segment streams taken by the point reader', "else if (GF_SEG.test(e.name)) found.googleFitSeg.push(f);", "else if (GF_SEG.test(e.name) || /activity\\.segment/.test(e.name)) found.googleFitSeg.push(f);"],
+    ['activity segments read as sleep stages', "if (x.dataTypeName !== undefined && x.dataTypeName !== GF_SEG_TYPE) { raw.notRead++; return; }", "if (x.dataTypeName !== undefined && x.dataTypeName !== GF_SEG_TYPE && x.dataTypeName !== 'com.google.activity.segment') { raw.notRead++; return; }"],
+    ['activity segments passed over uncounted', "      else found.other++;", "      else if (!/activity\\.segment/.test(e.name)) found.other++;"],
+  ];
+  // The third mutant only reads once a file reaches the point reader: run it with the second.
+  const src39 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src39.includes(from)).map(m => m[0]);
+  const routed = (from, to) => muts[2][1] === from ? [muts[1][1], muts[1][2], from, to] : [from, to];
+  const survived = muts.filter(([, from, to]) => {
+    const pairs = routed(from, to);
+    let Mx;
+    try {
+      let src = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+      for (let i = 0; i < pairs.length; i += 2) { if (!src.includes(pairs[i])) return false; src = src.replace(pairs[i], pairs[i + 1]); }
+      const f = path.join(t39, 'mutant-' + crypto.createHash('sha256').update(pairs.join('\0')).digest('hex').slice(0, 8) + '.js');
+      fs.writeFileSync(f, src); Mx = require(f);
+    } catch (e) { return false; }
+    try { return !googleFitActivitySegChecks(Mx).length; } catch (e) { return false; }
+  }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'google fit seam (step 39): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/All Data's activity segments \(com\.google\.activity\.segment, where activity 72 is sleep\) are never read/.test(M.GUIDE) &&
+    /no real Takeout has been seen\s*with a night held only in activity segments\. If yours has one, it is not read yet\./.test(M.GUIDE.replace(/\n/g, ' ')),
+    'the guide (step 39) says All Data\'s activity segments are never read, why, and that a night only they hold is not read yet');
+  const brief39 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Google Fit's sleep in activity segments \(step 39\)/.test(brief39) && /What has been seen\./.test(brief39) && /merge_activity_segments/.test(brief39) && /What has not been seen\./.test(brief39) &&
+    /Rejected:/.test(brief39) && /Reopen when/.test(brief39) && /Google Fit's sleep in activity segments \(step 39\) keeps no state and forks none/.test(brief39) &&
+    /^39\. Google Fit's sleep in activity segments[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief39) && /^40\. /m.test(brief39) && !/^41\. /m.test(brief39),
+    'BRIEF.md says what was seen and not, what was rejected, when to reopen, marks step 39 decided and names step 40');
+  const page39 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status39 = (page39.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 39 decided: Google Fit's sleep in activity segments is not read\./.test(status39) && /activity 72/.test(status39) && /steps-method: hour-split unchanged/.test(status39) &&
+    !/Next: Google Fit's sleep in activity segments/.test(page39) && /Next: a Suunto wearer's sleep, reopened/.test(status39) && /下一步：重開 Suunto/.test(page39) && /第三十九步已定/.test(page39) && !/下一步：Google Fit 活動片段中之睡眠/.test(page39) &&
+    /<li data-en="Google Fit's sleep in activity segments[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page39) &&
+    status39.indexOf('Step 39 decided') < status39.indexOf('Step 38 decided'),
+    'ROADMAP and STATUS mark step 39 decided (not read), in both languages, and name step 40: ' + status39.slice(0, 160));
+  fs.rmSync(t39, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

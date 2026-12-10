@@ -141,6 +141,10 @@
  * No other language has been seen: such a Takeout is not read, said. Only names widened: steps-method unchanged.
  * A Takeout in Japanese (step 38): its folder 日別のアクティビティ指標 is seen, its columns are not, so its <date>.csv is
  * told, not read (GF_UNSEEN): never opened, counted and said, with the way to a Takeout that is read. steps-method unchanged.
+ * Google Fit's sleep in activity segments (step 39): decided, not read. All Data's activity segments
+ * (com.google.activity.segment, activity 72 sleep) are seen only by a file name in a real export (merge_activity_segments),
+ * never a point of them nor a night held only there; Google writes a sleep as a session or as sleep stages, both read.
+ * Never opened, counted. Nothing new read: steps-method unchanged.
  *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
@@ -1974,6 +1978,15 @@ function parseWhoop(dir, files, tz, other) {
 //   that Daily activity metrics lacks (that one export's daily files had "essentially no missing days" over ~3 years),
 //   and no open reader or Google page says such a day exists. Reading it would stream hundreds of megabytes for a day no
 //   one has seen. Reopen when a real Takeout shows one.
+// Step 39 (decided, not read): All Data's activity segments (a file named …com.google.activity.segment….json, where
+//   activity 72 is sleep) are never opened. Seen: only the merged stream's file name (activity.segment and
+//   merge_activity_segments.json, jgomezsa/googlefitstatistics, 2026, whose export held no sleep at all). Not seen: any point
+//   of it in a real export, any night held there that neither an All Sessions/*_SLEEP.json session nor com.google.sleep.segment
+//   points hold, any raw_com.google.activity.segment_<app>.json. Google's "Write sleep data" guide has an app write a sleep as
+//   a session of activity 72 with com.google.sleep.segment stages, both read; 109-112 as sleep stages appear only in an
+//   unofficial 2017 list, and that same export's reader maps 109 to "other". An activity segment is Fit's guess at what the
+//   wearer did, merged with every other source's: reading it would add a guess beside the record of the same night.
+//   Reopen when a real Takeout shows a night held only in activity segments.
 // Step 35: Takeout names the folders and the CSV columns in the account's language. Only names seen in a real export
 // are read, one entry per language, each with its source; a name is compared without case or accents (NFD, marks
 // dropped), as a folder name may come back decomposed (macOS) or composed. The folder rule holds for every entry: a
@@ -4007,6 +4020,9 @@ const GUIDE = [
   'All Data\'s step streams (merge_step_deltas and each app\'s raw steps) are never read: they hold the same merge',
   'as Daily activity metrics, and no real Takeout has been seen with a step day there that Daily activity metrics',
   'lacks. If yours has one (a <date>.csv missing for a day you walked), it is not read yet.',
+  'All Data\'s activity segments (com.google.activity.segment, where activity 72 is sleep) are never read: a',
+  'sleep app writes a night as a session or as sleep stages, both read above, and no real Takeout has been seen',
+  'with a night held only in activity segments. If yours has one, it is not read yet.',
   '',
   'Samsung Health (Galaxy Watch, Samsung phone): in the app, Settings, Download personal data; copy the',
   'samsunghealth_* folder it writes to your computer and pass it: --health ~/Downloads/samsunghealth_you_2026.',
