@@ -133,7 +133,9 @@
  * without case or accents; any other language is not read, counted and said.
  * Step 48: French (sommeil.csv: Premiers signes de sommeil, Durée du sommeil, Sieste …) and Portuguese (sonos.csv:
  * Início do sono, Duração do sono, Sesta …) are read the same way, their names as an open reader prints them from real
- * exports (ryanbr/noop); German (Schlaf.csv, physiologische_zyklen.csv) is not: its headers are printed only folded.
+ * exports (ryanbr/noop); German (Schlaf.csv, physiologische_zyklen.csv) was not: its headers were printed only folded.
+ * Step 49: German (Schlaf.csv: Beginn des Schlafs, Schlafdauer (Min.), Dauer des REM-Schlafs (Min.), Nickerchen …) is
+ * read the same way, its names as written by a reader of its owner's own real German export (DanielgFXch/DG-OS).
  * Google Fit (step 34): a Google Takeout of Fit is read for two kinds only: Daily activity metrics/<date>.csv (steps
  * per quarter hour, Google's own merge of the account's sources, at each row's own UTC offset or --tz) and All
  * Sessions/*_SLEEP.json (one sleep session a file: light, deep and REM asleep, awake not; no segments, the whole
@@ -1986,23 +1988,34 @@ function parseMiFitness(dir, files, tz, other) {
 // ("beginn_des_schlafs", "schlafdauer_min", "nickerchen"), never as the export writes them; a German folder (Schlaf.csv
 // beside physiologische_zyklen.csv) is counted and said. Nap cells in French and Portuguese have not been seen: only
 // the words seen (true/false …) are read; any other ("vrai", "sim") is unreadable, counted and said.
+// Step 49: German, its names as written, from DanielgFXch/DG-OS whoop-sleep-analytics.js (PR #126, head 87880aa, merged
+// 2026-10-10; its PR: a reader built on its owner's own real German export, 481 nights and 22 naps, the export itself
+// kept private), which reads Schlaf.csv by these exact column names: "Beginn des Schlafs", "Beginn des Aufwachens",
+// "Zeitzone des Zyklus", "Schlafdauer (Min.)", "Dauer im Bett (Min.)", "Dauer des Leichtschlafs (Min.)", "Dauer des
+// Tiefschlafs (Min.)", "Dauer des REM-Schlafs (Min.)", "Nickerchen" (a nap is "true"). Each folds to the key ryanbr/noop
+// holds from another real German export (0158a8d: beginn_des_schlafs, schlafdauer_min, dauer_des_rem_schlafs_min,
+// nickerchen …): two readers, two exports, the same names. The unit is "(Min.)", with a stop: whoopCol drops it. The
+// hyphen in "REM-Schlafs" is kept (compared as written). "Dauer im Bett" (in bed) and "Dauer des Aufwachens" (awake) are
+// never read as asleep. The full header row and a real row have not been printed; the reader still asks the first line
+// for onset and wake, so a Schlaf.csv with other columns is never read as Whoop's.
 const WH_LANGS = [
   { lang: 'en', file: 'sleeps.csv', onset: 'sleep onset', wake: 'wake onset', nap: 'nap', tz: 'cycle timezone', asleep: 'asleep duration', light: 'light sleep duration', deep: 'deep duration', rem: 'rem duration', seen: 'mimoo gist whoop_rem.py (2025); Taylor-C-Powell/whoop-n-of-1 data/whoop/sleeps.csv (36bf171, a real export)' },
   { lang: 'es', file: 'sueno.csv', onset: 'inicio del sueno', wake: 'inicio de la vigilia', nap: 'siesta', tz: 'zona horaria del ciclo', asleep: 'duracion del sueno', light: 'duracion de sueno ligero', deep: 'duracion de sueno profundo', rem: 'duracion de sueno rem', seen: 'Stebandido77/whoop-lab src/test/fixtures/sueño.csv (e050057, an anonymised copy of a real export) and src/lib/whoop/languages.ts' },
   { lang: 'fr', file: 'sommeil.csv', onset: 'premiers signes de sommeil', wake: 'premiers signes de reveil', nap: 'sieste', tz: 'fuseau horaire du cycle', asleep: 'duree du sommeil', light: 'duree du sommeil leger', deep: 'duree du sommeil profond', rem: 'duree du sommeil paradoxal', seen: 'ryanbr/noop (ab85699): the exact physiological_cycles.csv header of a real French export, Sieste, and sommeil.csv as its sleep file' },
   { lang: 'pt', file: 'sonos.csv', onset: 'inicio do sono', wake: 'inicio da vigilia', nap: 'sesta', tz: 'fuso horario do ciclo', asleep: 'duracao do sono', light: 'duracao do sono leve', deep: 'duracao profundo', rem: 'duracao rem', seen: 'ryanbr/noop: the exact ciclos_fisiológicos.csv header of a real pt-BR export, Sesta, and sonos.csv as its sleep file' },
+  { lang: 'de', file: 'schlaf.csv', onset: 'beginn des schlafs', wake: 'beginn des aufwachens', nap: 'nickerchen', tz: 'zeitzone des zyklus', asleep: 'schlafdauer', light: 'dauer des leichtschlafs', deep: 'dauer des tiefschlafs', rem: 'dauer des rem-schlafs', seen: 'DanielgFXch/DG-OS whoop-sleep-analytics.js (PR #126, 87880aa): a reader of its owner\'s own real German Schlaf.csv, each column as written; ryanbr/noop (0158a8d) folds the same names from another real export' },
 ];
 // Whoop's cycles file, by the names seen (step 48: German and Portuguese translate it; English, Spanish and French keep it).
 const WH_CYCLE_NAMES = ['physiological_cycles.csv', 'physiologische_zyklen.csv', 'ciclos_fisiologicos.csv'];
 const WH_SLEEP = { test: n => WH_LANGS.some(l => l.file === gfNorm(n)) }, WH_CYCLES = { test: n => WH_CYCLE_NAMES.includes(gfNorm(n)) };
 const WH_WALL = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?(?:\.\d+)?$/;
-function whoopSleepFile(f) { // sleeps.csv, sueño.csv, sommeil.csv or sonos.csv: Whoop's (its language entry) when its first line holds that language's onset and wake
+function whoopSleepFile(f) { // sleeps.csv, sueño.csv, sommeil.csv, sonos.csv or Schlaf.csv: Whoop's (its language entry) when its first line holds that language's onset and wake
   const l = WH_LANGS.find(x => x.file === gfNorm(path.basename(f)));
   if (!l) return null;
   const c = csvFirstLine(f).map(gfNorm);
   return c.includes(l.onset) && c.includes(l.wake) ? l : null;
 }
-function whoopUnseenSay(n) { return n + ' Whoop export folder(s) hold Whoop\'s cycles file (physiological_cycles.csv or a translation of it) but no sleep file in a language read (sleeps.csv in English, sueño.csv in Spanish, sommeil.csv in French, sonos.csv in Portuguese): the sleep file was never opened, its column names are not read, never guessed. Set the Whoop app to English, Spanish, French or Portuguese, export again and pass that folder'; }
+function whoopUnseenSay(n) { return n + ' Whoop export folder(s) hold Whoop\'s cycles file (physiological_cycles.csv or a translation of it) but no sleep file in a language read (sleeps.csv in English, sueño.csv in Spanish, sommeil.csv in French, sonos.csv in Portuguese, Schlaf.csv in German): the sleep file was never opened, its column names are not read, never guessed. Set the Whoop app to English, Spanish, French, Portuguese or German, export again and pass that folder'; }
 // The wearer's offset beside a UTC instant (Whoop's cycle timezone, Fitbit's new start_utc_offset/end_utc_offset),
 // read only in the forms seen (step 45), each with where it was seen:
 //   ±hh:mm   "+01:00" (digital-wellbeing/universal-data-donor's UserSleeps fixture; armixlabs/FitbitToGarminConverter's
@@ -2642,7 +2655,7 @@ function readHealth(p, opts) {
     else if (PL_ACTIVITY.test(b)) files.polarActivity.push(p); else if (PL_SLEEP.test(b)) files.polarSleep.push(p); // step 29
     else if (MI_FITNESS.test(b)) files.miFitness.push(p); // step 30
     else if (WH_SLEEP.test(b) && whoopSleepFile(p)) files.whoopSleep.push(p); // step 31
-    else if (WH_CYCLES.test(b)) throw new Error('--health: ' + b + ' is Whoop\'s cycles file (recovery, strain, heart rate), which is never read. Pass the unzipped Whoop export folder (its sleeps.csv, or sueño.csv in Spanish, sommeil.csv in French, sonos.csv in Portuguese, holds each sleep). Nothing was written.'); // step 47
+    else if (WH_CYCLES.test(b)) throw new Error('--health: ' + b + ' is Whoop\'s cycles file (recovery, strain, heart rate), which is never read. Pass the unzipped Whoop export folder (its sleeps.csv, or sueño.csv in Spanish, sommeil.csv in French, sonos.csv in Portuguese, Schlaf.csv in German, holds each sleep). Nothing was written.'); // step 47
     else if (ZP_SLEEP_MIN.test(b)) throw new Error('--health: ' + b + ' is Zepp\'s sleep minutes (SLEEP_MINUTE), which are not read: they hold no night that Zepp\'s SLEEP file lacks and their date can be a day off. Pass the unzipped Zepp export folder (its SLEEP file holds each night). Nothing was written.'); // step 42
     else if (ZP_MINUTE.test(b)) files.zeppMinute.push(p); else if (ZP_DAY.test(b)) files.zeppDay.push(p); else if (ZP_SLEEP.test(b) && zeppSleepFile(p)) files.zeppSleep.push(p); // step 27
     else if (OURA_SLEEP.test(b)) files.ouraSleep.push(p); else if (OURA_STEPS.test(b)) files.ouraSteps.push(p);
@@ -2684,7 +2697,7 @@ function readHealth(p, opts) {
     if (!out.length) throw new Error('--health: no health export read in ' + p + ': ' + whoopUnseenSay(files.whUnseen) + '. Nothing was written.');
     out[0].whUnseen = (out[0].whUnseen || 0) + files.whUnseen;
   }
-  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json, or UserSleeps_*.csv or Physical Activity_GoogleData/steps_*.csv (Google Takeout, before and after the move to Google accounts), no Garmin *_sleepData.json or UDSFile_*.json, no Oura sleepmodel.csv or dailyactivity.csv, no Samsung Health com.samsung.shealth.tracker.pedometer_step_count.*.csv or com.samsung.shealth.sleep.*.csv, no Withings raw_tracker_steps.csv or sleep.csv (from, to), no Zepp ACTIVITY_MINUTE_*.csv, ACTIVITY_*.csv or SLEEP_*.csv, no Huawei Health sport per minute merged data.json or health detail data.json, no Polar activity-<date>-<id>.json or sleep_result.json, no Mi Fitness *_MiFitness_hlth_center_fitness_data.csv, no Whoop sleeps.csv (or sueño.csv, sommeil.csv, sonos.csv), no Google Fit Daily activity metrics/<date>.csv (or Métricas de actividad diaria/) or All Sessions/*_SLEEP.json or All Data/raw_com.google.sleep.segment*.json (Google Takeout; a Takeout in a language other than English or Spanish is not read yet; Japanese is told, not read), no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
+  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json, or UserSleeps_*.csv or Physical Activity_GoogleData/steps_*.csv (Google Takeout, before and after the move to Google accounts), no Garmin *_sleepData.json or UDSFile_*.json, no Oura sleepmodel.csv or dailyactivity.csv, no Samsung Health com.samsung.shealth.tracker.pedometer_step_count.*.csv or com.samsung.shealth.sleep.*.csv, no Withings raw_tracker_steps.csv or sleep.csv (from, to), no Zepp ACTIVITY_MINUTE_*.csv, ACTIVITY_*.csv or SLEEP_*.csv, no Huawei Health sport per minute merged data.json or health detail data.json, no Polar activity-<date>-<id>.json or sleep_result.json, no Mi Fitness *_MiFitness_hlth_center_fitness_data.csv, no Whoop sleeps.csv (or sueño.csv, sommeil.csv, sonos.csv, Schlaf.csv), no Google Fit Daily activity metrics/<date>.csv (or Métricas de actividad diaria/) or All Sessions/*_SLEEP.json or All Data/raw_com.google.sleep.segment*.json (Google Takeout; a Takeout in a language other than English or Spanish is not read yet; Japanese is told, not read), no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
   return out;
 }
 // Consent gate for a health export. A record passes only when its source (the device or app the export names,
@@ -4238,9 +4251,9 @@ const GUIDE = [
   'how long you were asleep (a nap is never a night). Whoop\'s export holds no steps. physiological_cycles.csv',
   '(recovery, strain, heart rate, HRV), workouts and your journal are never opened. If Whoop also syncs to Apple',
   'Health or Health Connect and you pass both, a night in both counts once. A Spanish Whoop export (sueño.csv,',
-  'Spanish columns) is read the same way, and a French (sommeil.csv) or Portuguese (sonos.csv) one; a Whoop',
-  'export in any other language (German among them) is not read, and the run says so: set the app to English,',
-  'Spanish, French or Portuguese and export again.',
+  'Spanish columns) is read the same way, and a French (sommeil.csv), Portuguese (sonos.csv) or German',
+  '(Schlaf.csv) one; a Whoop export in any other language is not read, and the run says so: set the app to',
+  'English, Spanish, French, Portuguese or German and export again.',
   '',
   'Your offset (Fitbit\'s new CSVs, Whoop\'s cycle timezone) is read only as +08:00, +0800, UTC+08:00 or',
   'UTC+0800, UTC or Z, the forms seen in an export or a reader. Any other (-300, +530, +8, a zone name) is not',
