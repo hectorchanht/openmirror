@@ -869,8 +869,8 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Withings/.test(page) && /<li data-en="Withings[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 26');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Zepp/.test(page) && /<li data-en="Zepp[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 27');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
   /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
   /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
@@ -942,8 +942,8 @@ ok(/## Samsung Health \(step 25\)/.test(brief14) && /Is it worth it, beside Heal
   /25\. Samsung Health[^\n]*Shipped/.test(brief14) && /^26\. Withings/m.test(brief14) && /Samsung Health \(step 25\) keeps no state/.test(brief14),
   'BRIEF.md says whether Samsung\'s export is worth it beside Health Connect, which files hold what, what is read and never, the source rule and why, counting once, marks step 25 shipped and names step 26');
 ok(/<li data-en="Withings[^"]*Shipped: only raw_tracker_steps\.csv and sleep\.csv read \(light \+ deep \+ REM asleep\); a whole export passes, rows that overlap kept apart as two trackers merged by the hour[^"]*once beside Apple Health and Health Connect; only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Zepp/.test(page) &&
-  /Step 26 shipped: Withings/.test(status) && /Download my data/.test(status) && /never added/.test(status) && /two trackers/.test(status) && /Withings' own day totals, workouts, sleep stages, heart rate, weight and blood pressure never are/.test(status) && /Next: Zepp/.test(status) && !/Next: Withings/.test(page) &&
-  /Samsung Health and Withings exports/.test(status) && /第二十六步已上線：Withings/.test(page) && /時間重疊之行即兩部追蹤器/.test(page) && /下一步：Zepp/.test(page) && !/下一步：Withings/.test(page) &&
+  /Step 26 shipped: Withings/.test(status) && /Download my data/.test(status) && /never added/.test(status) && /two trackers/.test(status) && /Withings' own day totals, workouts, sleep stages, heart rate, weight and blood pressure never are/.test(status) && !/Next: Withings/.test(page) &&
+  /Samsung Health, Withings/.test(status) && /第二十六步已上線：Withings/.test(page) && /時間重疊之行即兩部追蹤器/.test(page) && !/下一步：Withings/.test(page) &&
   status.indexOf('Step 26 shipped') < status.indexOf('Step 25 shipped'),
   'ROADMAP and STATUS mark step 26 (Withings) shipped, in both languages, and name step 27: ' + status);
 ok(/## Withings \(step 26\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
@@ -954,6 +954,21 @@ ok(/## Withings \(step 26\)/.test(brief14) && /Is it worth it, beside Apple Heal
 ok(/Withings \(ScanWatch, Steel HR, a ring or the Sleep Analyzer mat\)/.test(M.GUIDE) && /Download my data/.test(M.GUIDE) && /raw_tracker_steps\.csv/.test(M.GUIDE) && /aggregates_steps\.csv\), workouts, sleep stages/.test(M.GUIDE) &&
   /Rows that overlap in time are two trackers/.test(M.GUIDE) && /Withings also syncs to Apple Health or Health/.test(M.GUIDE) && /Also a Withings export/.test(M.GUIDE),
   'the guide (step 26) says how to export Withings, the files read, what is never opened, and that trackers and a synced copy count once');
+ok(/<li data-en="Zepp[^"]*Shipped: only ACTIVITY_MINUTE, ACTIVITY and SLEEP read \(deep \+ light \+ REM asleep\); minutes are wall time placed by --tz, Zepp's day total checking them; a whole export passes, a minute written twice kept apart as two trackers merged by the hour[^"]*once beside Apple Health and Health Connect; only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Huawei Health/.test(page) &&
+  /Step 27 shipped: Zepp/.test(status) && /Export data/.test(status) && /never added/.test(status) && /two trackers/.test(status) && /placed by your --tz \(and your journeys\)/.test(status) && /walks, naps, heart rate, workouts, weight and your profile never are/.test(status) &&
+  /Next: Huawei Health/.test(status) && !/Next: Zepp/.test(page) && /Samsung Health, Withings and Zepp exports/.test(status) &&
+  /第二十七步已上線：Zepp/.test(page) && /同一分鐘記兩次即兩部追蹤器/.test(page) && /下一步：Huawei Health/.test(page) && !/下一步：Zepp/.test(page) &&
+  status.indexOf('Step 27 shipped') < status.indexOf('Step 26 shipped'),
+  'ROADMAP and STATUS mark step 27 (Zepp) shipped, in both languages, and name step 28: ' + status);
+ok(/## Zepp \(step 27\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
+  /What is read, and what never is/.test(brief14) && /the account rule, with trackers kept apart/.test(brief14) && /Two exports of one night or one walk count once/.test(brief14) && /`steps-method` stays `hour-split`/.test(brief14) &&
+  /Dolnor\/mifit-data-export/.test(brief14) && /turtle-steps-to-the-goal #365/.test(brief14) && /wall time where the band was, placed by `--tz`/.test(brief14) && /`ACTIVITY_STAGE` \(walks and runs\) is \*\*not\*\* read/.test(brief14) &&
+  /first line alone tells them apart \(`date,…,deepSleepTime` is Zepp's\)/.test(brief14) && /No real Zepp export has been seen here/.test(brief14) &&
+  /27\. Zepp[^\n]*Shipped/.test(brief14) && /^28\. Huawei Health/m.test(brief14) && /Zepp \(step 27\) keeps no state/.test(brief14),
+  'BRIEF.md says whether Zepp\'s export is worth it beside Apple Health and Health Connect, which files hold what and on what evidence, which clock, what is read and never, the source rule and why, counting once, rough edges, marks step 27 shipped and names step 28');
+ok(/Zepp \(Amazfit watches; Zepp Life or Mi Fit for a Xiaomi Mi Band\)/.test(M.GUIDE) && /Export data; the zip it emails is locked with a password/.test(M.GUIDE) && /ACTIVITY_MINUTE \(your steps minute by minute/.test(M.GUIDE) && /placed by --tz/.test(M.GUIDE) &&
+  /\(ACTIVITY_STAGE\), naps, heart rate, workouts \(SPORT\), weight \(BODY\), your profile \(USER\)/.test(M.GUIDE) && /A minute written twice is two trackers/.test(M.GUIDE) && /If Zepp also syncs to Apple Health or Health Connect/.test(M.GUIDE) && /Also a Zepp export/.test(M.GUIDE),
+  'the guide (step 27) says how to export Zepp and unlock its zip, the files read, the clock, what is never opened, and that trackers and a synced copy count once');
 ok(/Samsung Health \(Galaxy Watch, Samsung phone\)/.test(M.GUIDE) && /Download personal data/.test(M.GUIDE) && /com\.samsung\.shealth\.tracker\.pedometer_step_count\.\*\.csv/.test(M.GUIDE) && /Samsung's own day totals and every other file are never opened/.test(M.GUIDE) &&
   /each hour takes the higher device, never the sum/.test(M.GUIDE) && /a night or a walk in both counts once/.test(M.GUIDE),
   'the guide (step 25) says how to export Samsung Health, the files read, what is never opened, and that devices and Health Connect count once');
@@ -3125,6 +3140,133 @@ function withingsChecks(Mx, dir) {
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t26, from, to); } catch (e) { return false; } try { return !Mx || !withingsChecks(Mx, wd).length; } catch (e) { return false; } }).map(m => m[0]);
   ok(!survived.length && !missing.length, 'withings seam (step 26): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
   fs.rmSync(t26, { recursive: true, force: true });
+}
+
+// --- step 27: Zepp (Amazfit, Mi Band: its own export, Zepp app → Profile → Settings → Account → Export data) ---------
+// One folder per kind, as open readers of real exports show. --tz is Asia/Hong_Kong (+08:00), so a minute read as wall
+// time in --tz and one misread as UTC land 8 hours apart. Steps, Nov 2: minutes 10:50 (100), 10:59 (200), 11:00 (700),
+// 11:30 (800); 11:00 written twice (a second tracker, 1,200): hour 10 is 300, hour 11 takes 1,500, never 2,700; the
+// minutes make 1,800 and Zepp's own day total (1,900) is under 250 more, so it stands and the hours are kept. Nov 3:
+// day totals only (5,000 and a second tracker's 4,000: 5,000, never 9,000), no hours. 23:59 Nov 5 and 00:00 Nov 6 land
+// on their own days. A date written 11/08/2026, an hour 25, steps "x" and a row with too many cells are unreadable; a
+// minute after now is never counted. Sleep: epoch seconds 23:00–07:00 HK, deep 120 + light 240 + REM 60 (awake 60 not):
+// 420; "2026-11-03 15:00:00+0000" to 22:00 (an instant, placed by --tz): 100 + 200 + 60 = 360; a no-sleep day of zeros
+// is no record; 20 minutes of zeros is time in bed; "yesterday" is unreadable. ACTIVITY_STAGE, HEARTRATE, HEARTRATE_AUTO,
+// SPORT, BODY and USER are never opened.
+const TZ27 = 'Asia/Hong_Kong', NOW27 = '2026-12-01T00:00:00Z';
+function zeppExport(root) {
+  const put = (dirName, file, lines) => { fs.mkdirSync(path.join(root, dirName), { recursive: true }); fs.writeFileSync(path.join(root, dirName, file), lines.join('\n')); };
+  put('ACTIVITY_MINUTE', 'ACTIVITY_MINUTE_1764590000000.csv', ['﻿date,time,steps',
+    '2026-11-02,10:50,100', '2026-11-02,10:59,200', '2026-11-02,11:00,700', '2026-11-02,11:30,800', '2026-11-02,11:00,1200', '2026-11-02,11:45,0',
+    '2026-11-05,23:59,200', '2026-11-06,00:00,200',
+    '11/08/2026,12:00,50', '2026-11-08,25:00,50', '2026-11-08,12:00,x', '2026-11-09,12:00,50,9',
+    '2026-12-25,12:00,900', '']);
+  put('ACTIVITY', 'ACTIVITY_1764590000000.csv', ['date,steps,distance,runDistance,calories',
+    '2026-11-02,1900,1300,0,60', '2026-11-03,5000,3400,200,150', '2026-11-03,4000,2800,0,120', '2026-11-04,0,0,0,0', '']);
+  put('SLEEP', 'SLEEP_1764590000000.csv', ['date,deepSleepTime,shallowSleepTime,wakeTime,start,stop,REMTime,naps',
+    '2026-11-02,120,240,60,1793545200,1793574000,60,"SECRET, a nap"',
+    '2026-11-04,100,200,0,2026-11-03 15:00:00+0000,2026-11-03 22:00:00+0000,60,',
+    '2026-11-05,0,0,0,1793800000,1793800000,0,',
+    '2026-11-06,0,0,20,1793900000,1793901200,0,',
+    '2026-11-07,120,240,0,yesterday,1794000000,60,', '']);
+  for (const k of ['ACTIVITY_STAGE', 'HEARTRATE', 'HEARTRATE_AUTO', 'SPORT', 'BODY', 'USER']) put(k, k + '_1764590000000.csv', ['SECRET']);
+  return root;
+}
+function zeppHC() { // the same night and walk, also synced to Health Connect (or Apple Health) by the Zepp app
+  return { source: 'health', format: 'health-connect', key: 'health|hc27', file: 'health_connect_export.db~0027', sources: ['Zepp'], notRead: 0, inBed: 0, unreadable: 0,
+    samples: [{ k: 'sleep', src: 0, a: Date.parse('2026-11-01T15:05:00Z'), b: Date.parse('2026-11-01T22:55:00Z'), off: '+08:00', offEnd: '+08:00', v: 440, line: 3 },
+      { k: 'steps', src: 0, a: Date.parse('2026-11-02T03:00:00Z'), b: Date.parse('2026-11-02T04:00:00Z'), off: '+08:00', offEnd: '+08:00', v: 1500, line: 4 }] };
+}
+// The checks on the step 27 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function zeppChecks(Mx, dir, ouraDir) {
+  const bad = [];
+  let raws;
+  try { raws = Mx.readHealth(dir, { tz: TZ27 }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'zepp' && r.account === true && r.sources.length === 2 && r.sources.every(s => s === 'Zepp account'))) bad.push('one Zepp account export, two lanes (a minute or a day written twice): ' + JSON.stringify(raws.map(x => [x.format, x.account, x.sources])));
+  if (!(r.unreadable === 5 && r.inBed === 1 && r.filesNotRead === 6)) bad.push('counts: four bad minutes and a bad sleep start unreadable (5); 20 min with no sleep in bed (1), a day of zeros no record; six other files never opened (6): ' + JSON.stringify({ u: r.unreadable, b: r.inBed, f: r.filesNotRead }));
+  let g;
+  try { g = Mx.ownRecords(raws, [ME], { now: NOW27, tz: TZ27 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+  const day = x => Mx.localParts(x.date, TZ27).day, st = g.own.filter(x => x.kind === 'steps'), on = d => st.find(x => day(x) === '2026-11-0' + d);
+  const got = {};
+  st.forEach(x => { got[+day(x).slice(8, 10)] = x.steps; });
+  if (JSON.stringify(got) !== JSON.stringify({ 2: 1900, 3: 5000, 5: 200, 6: 200 })) bad.push('step days: a minute written twice merged by the hour (never summed), Zepp\'s day total competing, two day totals never summed, minutes on their own local day, never a 0, a bad row or a future one: ' + JSON.stringify(got));
+  if (!(on(2) && on(2).hours && on(2).hours[10] === 300 && on(2).hours[11] === 1500 && !on(2).off)) bad.push('Nov 2 by the hour in --tz (300 at 10, 1500 at 11; no offset of its own), its day total under 250 more keeps the hours: ' + JSON.stringify(on(2)));
+  if (!(on(3) && !on(3).hours)) bad.push('a day with only Zepp\'s day total has no hours: ' + JSON.stringify(on(3)));
+  if (!(on(5) && on(5).hours && on(5).hours[23] === 200 && on(6) && on(6).hours && on(6).hours[0] === 200)) bad.push('23:59 and 00:00 land on their own local days: ' + JSON.stringify([on(5), on(6)]));
+  if (!(on(2) && /^ACTIVITY_MINUTE_@…\.csv~[0-9a-f]{4}$/.test(on(2).health) && on(2).line === 2)) bad.push('a Zepp step day cites its file and the earliest line of the lane that counted most: ' + JSON.stringify(on(2) && [on(2).health, on(2).line]));
+  const nights = g.own.filter(x => x.kind === 'night');
+  if (!(nights.length === 2 && nights[0].mins === 420 && nights[0].date === '2026-11-01T15:00:00.000Z' && nights[1].mins === 360 && nights[1].date === '2026-11-03T15:00:00.000Z' &&
+    /^SLEEP_@…\.csv~[0-9a-f]{4}$/.test(nights[0].health) && nights[0].line === 2 && !nights[0].off && !nights[1].off)) bad.push('two nights, 420 and 360 min (deep + light + REM; awake not), epoch seconds and a zoned time read as instants, placed by --tz, cited by line: ' + JSON.stringify(nights));
+  if (/SECRET|1764590000000/.test(JSON.stringify(g))) bad.push('no nap, other file or export id leaves the gate');
+  let both;
+  try { both = Mx.ownRecords(raws.concat([zeppHC()]), [ME, 'Zepp'], { now: NOW27, tz: TZ27 }).own; } catch (e) { return bad.concat(['with Health Connect: ' + e.message]); }
+  const n2 = both.find(x => x.kind === 'steps' && day(x) === '2026-11-02'), bn = both.filter(x => x.kind === 'night');
+  if (!(n2 && n2.steps === 1900 && bn.length === 2 && bn[0].mins === 420)) bad.push('a night and a walk in both Zepp\'s export and Health Connect count once: ' + JSON.stringify([n2 && n2.steps, bn.map(x => x.mins)]));
+  let one;
+  try { one = ['ACTIVITY_MINUTE/ACTIVITY_MINUTE_1764590000000.csv', 'ACTIVITY/ACTIVITY_1764590000000.csv', 'SLEEP/SLEEP_1764590000000.csv'].map(f => Mx.readHealth(path.join(dir, f), { tz: TZ27 })[0]); } catch (e) { one = [{ error: e.message }]; }
+  if (!(one.length === 3 && one.every(x => x.format === 'zepp') && one[0].samples.some(x => x.k === 'steps' && !x.day) && one[1].samples.some(x => x.day) && one[2].samples.some(x => x.k === 'sleep'))) bad.push('each Zepp file named alone is read as Zepp\'s: ' + JSON.stringify(one.map(x => x.error || x.format)));
+  let oura;
+  try { oura = Mx.readHealth(ouraDir, { tz: TZ27 }); } catch (e) { oura = [{ format: e.message }]; }
+  if (!(oura.length === 1 && oura[0].format === 'oura' && oura[0].samples.length === 1)) bad.push('a SLEEP_<digits>.csv with Oura\'s header is still Oura\'s: ' + JSON.stringify(oura.map(x => x.format)));
+  let rd;
+  try { rd = Mx.read(st, { tz: TZ27, now: NOW27 }); } catch (e) { return bad.concat(['read threw: ' + e.message]); }
+  if (Mx.numbersOf(rd)['steps-method'] !== 'hour-split') bad.push('only a source is added: steps-method stays hour-split');
+  return bad;
+}
+{
+  const t27 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step27-'));
+  const zd = zeppExport(path.join(t27, 'zepp_tester_1764590000'));
+  const od27 = path.join(t27, 'oura-sleep'); fs.mkdirSync(od27);
+  fs.writeFileSync(path.join(od27, 'sleep_20261101.csv'), 'id,bedtime_start,bedtime_end,total_sleep_duration,type\n1,2026-11-01T23:00:00+08:00,2026-11-02T07:00:00+08:00,25200,long_sleep\n');
+  const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+  fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+  fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+  try { M.readHealth(zd, { tz: TZ27 }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+  ok(opened.sort().join() === 'ACTIVITY_1764590000000.csv,ACTIVITY_MINUTE_1764590000000.csv,SLEEP_1764590000000.csv,SLEEP_1764590000000.csv',
+    'zepp: only ACTIVITY_MINUTE, ACTIVITY and SLEEP are opened (SLEEP twice: its first line, then the file); ACTIVITY_STAGE, heart rate, workouts, weight and the profile never: ' + opened.join());
+  const bad27 = zeppChecks(M, zd, od27);
+  ok(!bad27.length, 'zepp seam (step 27): minutes in --tz, a minute written twice merged by the hour, the day total checking them, deep + light + REM asleep, once beside Health Connect, Oura\'s SLEEP kept apart, cites, method unchanged: ' + bad27.join('; '));
+  ok(M.zeppTime('1793545200', 'UTC') === Date.parse('2026-11-01T15:00:00Z') && M.zeppTime('1793545200000', 'UTC') === Date.parse('2026-11-01T15:00:00Z') &&
+    M.zeppTime('2026-11-03 15:00:00+0000', TZ27) === Date.parse('2026-11-03T15:00:00Z') && M.zeppTime('2026-11-03T15:00:00+05:30', TZ27) === Date.parse('2026-11-03T09:30:00Z') &&
+    M.zeppTime('2026-11-03 15:00', TZ27) === Date.parse('2026-11-03T07:00:00Z') && M.zeppTime('yesterday', TZ27) === null && M.zeppTime('', TZ27) === null && M.zeppTime('12345', TZ27) === null,
+    'zepp time: epoch seconds or ms, a time with its own zone, or wall time in --tz; anything else unreadable');
+  ok(M.zeppSleepFile(path.join(zd, 'SLEEP', 'SLEEP_1764590000000.csv')) && !M.zeppSleepFile(path.join(od27, 'sleep_20261101.csv')), 'a SLEEP csv is Zepp\'s only when its first line is date, …deepSleepTime');
+  // A file named like Zepp's without its columns stops the run, naming the column; nothing is guessed.
+  const odd = path.join(t27, 'odd'); fs.mkdirSync(odd);
+  fs.writeFileSync(path.join(odd, 'ACTIVITY_MINUTE_1.csv'), 'when,count\n1,2\n');
+  let msg = '';
+  try { M.readHealth(odd, { tz: TZ27 }); } catch (e) { msg = e.message; }
+  ok(/not a Zepp export file this mirror can read \(no date, time, steps column\)/.test(msg) && /Nothing was written/.test(msg), 'a Zepp-named file without its columns stops the run and names them: ' + msg);
+  const said = lang => {
+    const o = path.join(t27, 'out-' + lang);
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', TZ27, '--lang', lang, '--health', zd, '--out', o, '--answers', path.join(t27, 'ans')], { encoding: 'utf8' });
+    return r.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + r.status + ' ' + r.stderr;
+  };
+  const en27 = said('en'), zh27 = said('zh');
+  ok(/(ACTIVITY_MINUTE|SLEEP)_@…\.csv~[0-9a-f]{4}/.test(en27) && /(ACTIVITY_MINUTE|SLEEP)_@…\.csv~[0-9a-f]{4}/.test(zh27) && !/SECRET|tester|1764590000000/.test(en27 + zh27),
+    'a Zepp export reads end to end in both languages, cites its files, and leaks no nap, other file, folder name or export id: ' + en27.slice(0, 200));
+  const muts = [
+    ['a minute written twice summed (one lane)', 'const lane = key => { const n = laneOf.get(key) || 0;', 'const lane = key => { const n = 0;'],
+    ['two day totals summed (one lane)', "src: lane('d|' + x.date)", 'src: 0'],
+    ['a minute read as UTC, not wall time in --tz', 'const ms = wallToUtc({ y: +d[1], mo: +d[2], d: +d[3], h: +c[1], mi: +c[2], s: 0 }, tz)', 'const ms = Date.UTC(+d[1], +d[2] - 1, +d[3], +c[1], +c[2])'],
+    ['epoch seconds read as ms', "if (/^\\d{9,10}$/.test(v)) return Number(v) * 1e3;", "if (/^\\d{9,10}$/.test(v)) return Number(v);"],
+    ['a zoned time read as wall time', 'if (!m[7]) return wallToUtc(', 'if (true) return wallToUtc('],
+    ['REM not counted as sleep', ' + mins(x.remtime);', ';'],
+    ['awake counted as sleep', ' + mins(x.remtime);', ' + mins(x.remtime) + mins(x.waketime);'],
+    ['a day of zeros counted in bed', 'if (!v) { if (b > a) raw.inBed++; return; }', 'if (!v) { raw.inBed++; return; }'],
+    ['Zepp\'s day totals never read', 'else if (ZP_DAY.test(e.name)) found.zeppDay.push(f);', ''],
+    ['SLEEP never told apart from Oura\'s', "return c[0] === 'date' && c.includes('deepsleeptime');", 'return true;'],
+    ['Zepp\'s SLEEP left to Oura', "return c[0] === 'date' && c.includes('deepsleeptime');", 'return false;'],
+    ['the account not passed as the owner\'s', "const raw = accountRaw('zepp', dir, other), laneOf", "const raw = Object.assign(accountRaw('zepp', dir, other), { account: false }), laneOf"],
+    ['a lone file not routed', 'if (files.zeppSleep.length + files.zeppMinute.length + files.zeppDay.length) return [parseZepp(p, files, tz)];', ''],
+    ['a Zepp folder skipped', 'if (files.zeppSleep.length + files.zeppMinute.length + files.zeppDay.length) out.push(parseZepp(p, files, tz, other())); // step 27', ''],
+  ];
+  const src27 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src27.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t27, from, to); } catch (e) { return false; } try { return !Mx || !zeppChecks(Mx, zd, od27).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'zepp seam (step 27): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  fs.rmSync(t27, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
