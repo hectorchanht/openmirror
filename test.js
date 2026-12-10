@@ -869,8 +869,8 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Hours placed where they fell/.test(page) && /<li data-en="Hours placed where they fell[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 21');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Your working day, with its breaks/.test(page) && /<li data-en="Your working day, with its breaks[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 22');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
   /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
   /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
@@ -918,9 +918,19 @@ ok(/## When you move \(step 20\)/.test(brief14) && /Is it worth it/.test(brief14
   /250 steps/.test(brief14) && /"move-meet"/.test(brief14) && /20\. When you move[^\n]*Shipped/.test(brief14) && /^21\. Hours placed where they fell/m.test(brief14) && /When you move \(step 20\) keeps no state/.test(brief14),
   'BRIEF.md says why step 20 is worth it, what leaves the gate and why it stays the owner\'s, how day-only days are left out, marks step 20 shipped and names step 21');
 ok(/<li data-en="When you move[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Hours placed where they fell[^"]*Shipped: a record is spread over the hours it spans, pro rata by time[^"]*UTC quarter hour[^"]*steps-method: hour-split[^"]*not compared for steps, i-still and move-meet\."[^>]*>[^<]*<\/li>\s*<li data-en="Your working day, with its breaks/.test(page) &&
-  /Step 21 shipped: hours placed where they fell/.test(status) && /steps-method: hour-split/.test(status) && /half-hour zone such as India's \(\+05:30\)/.test(status) && /Next: your working day, with its breaks/.test(status) &&
-  /第二十一步已上線：小時歸位/.test(page) && /steps-method: hour-split，以 hour-max 計之解讀於步數及 move-meet 列為「方法已改，不作比較」/.test(page) && /下一步：你的工作日及其間之休息/.test(page),
-  'ROADMAP and STATUS mark step 21 (hours placed where they fell) shipped, in both languages, and name step 22: ' + status);
+  /Step 21 shipped: hours placed where they fell/.test(status) && /steps-method: hour-split/.test(status) && /half-hour zone such as India's \(\+05:30\)/.test(status) &&
+  /第二十一步已上線：小時歸位/.test(page) && /steps-method: hour-split，以 hour-max 計之解讀於步數及 move-meet 列為「方法已改，不作比較」/.test(page),
+  'ROADMAP and STATUS mark step 21 (hours placed where they fell) shipped, in both languages: ' + status);
+ok(/<li data-en="Your working day, with its breaks[^"]*Shipped: working hours, first meeting or commit to last, less every hour wholly inside a break of 90\+ minutes with neither; only move-meet rests on working hours; work-hours: breaks-90[^"]*not compared for move-meet\."[^>]*>[^<]*<\/li>\s*<li data-en="Garmin's steps/.test(page) &&
+  /Step 22 shipped: your working day, with its breaks/.test(status) && /90 minutes or more with neither a meeting nor a commit/.test(status) && /work-hours: breaks-90/.test(status) && /Next: Garmin's steps/.test(status) &&
+  /第二十二步已上線：你的工作日及其間之休息/.test(page) && /work-hours: breaks-90，以首尾計之解讀於 move-meet 列為「方法已改，不作比較」/.test(page) && /下一步：Garmin 之步數/.test(page),
+  'ROADMAP and STATUS mark step 22 (your working day, with its breaks) shipped, in both languages, and name step 23: ' + status);
+ok(/## Your working day, with its breaks \(step 22\)/.test(brief14) && /What the mirror sees of a working day/.test(brief14) && /The cut: 90 minutes, fixed/.test(brief14) && /owner's own median gap/.test(brief14) &&
+  /What rests on working hours/.test(brief14) && /`focus-blocks` counts solo calendar blocks/.test(brief14) && /"work-hours":"breaks-90"/.test(brief14) && /separate word from `steps-method`/.test(brief14) &&
+  /22\. Your working day, with its breaks[^\n]*Shipped/.test(brief14) && /^23\. Garmin's steps/m.test(brief14) && /Your working day, with its breaks \(step 22\) keeps no state/.test(brief14),
+  'BRIEF.md says what the mirror sees of a day, why 90 minutes fixed (not a median), what rests on working hours, the separate method word, marks step 22 shipped and names step 23');
+ok(/A break is not a working hour: a gap of 90\+ minutes/.test(M.GUIDE) && /work-hours: breaks-90, step 22/.test(M.GUIDE) && /not compared" for move-meet/.test(M.GUIDE),
+  'the guide (--help) says what a break is and names the step 22 method');
 ok(/## Hours placed where they fell \(step 21\)/.test(brief14) && /Where records cross an hour/.test(brief14) && /What the reader knows, and so what it can do/.test(brief14) && /What it costs/.test(brief14) && /quarter hour/.test(brief14) &&
   /"steps-method":"hour-split"/.test(brief14) && /Method changed: not compared: steps and i-still and move-meet/.test(brief14) && /21\. Hours placed where they fell[^\n]*Shipped/.test(brief14) && /^22\. Your working day, with its breaks/m.test(brief14) &&
   /Hours placed where they fell \(step 21\) keeps no state/.test(brief14),
@@ -2204,7 +2214,7 @@ function stepsChecks(Mx) {
     ['day-only read as an hour', 'if (x.day) { d.daily.set', 'if (false) { d.daily.set'],
     ['day-only added, not compared', 'steps = Math.max(steps, v);', 'steps += v;'],
     ['marker not written', "if (out.steps) o['steps-method'] = STEPS_METHOD;", ''],
-    ['marker not read back', "stepsMethod: o['steps-method'] || 'day-max' }", "stepsMethod: 'day-max' }"],
+    ['marker not read back', "stepsMethod: o['steps-method'] || 'day-max',", "stepsMethod: 'day-max',"],
     ['no marker read as hour-max', "o['steps-method'] || 'day-max'", "o['steps-method'] || 'hour-max'"],
     ['unknown method accepted', "STEPS_METHODS.indexOf(o['steps-method']) === -1) throw", 'false) throw'],
     ['old reading compared', 'stepsPrev !== STEPS_METHOD ? STEPS_KINDS[stepsPrev] : []', '[]'],
@@ -2218,7 +2228,7 @@ function stepsChecks(Mx) {
 // --- step 20: when you move (walked hours beside meetings and commits, from the hour-merged steps) ---------------------
 // Hong Kong days. Crowded days (Nov 1–6): a commit at 09:00, four one-hour meetings 10, 11, 13, 14 (working hours 9–14),
 // a 600-step lunch hour (12) and an evening walk at 15 (after the last meeting ends, outside the working hours): 1 of 6.
-// Other days (Nov 7–12): one meeting at 10, a commit at 17 (10–17), walks at 11, 12, 14, 16, and an hour (15) both
+// Other days (Nov 7–12): one meeting at 10, commits every 75 min from 11:30 to 17 (10–17, no gap of 90+ min, step 22), walks at 11, 12, 14, 16, and an hour (15) both
 // devices counted 200: 200, never 400, so not a walked hour: 4 of 8. Nov 13: an Oura day total beats the phone's hours,
 // so it has none and is left out, said. Nov 14: steps but no meeting or commit. Nov 15: one commit (a 1-hour span).
 const NOW20 = '2026-12-01T00:00:00Z', TZ20 = 'Asia/Hong_Kong';
@@ -2233,7 +2243,7 @@ function moveFixture(crowdedDays) {
   const meet = (d, hm) => work.push({ source: 'calendar', cal: 'w.ics', uid: 'm20-' + (u++), date: iso(d, hm), end: new Date(t(d, hm) + 36e5).toISOString(), mins: 60, others: 2, organised: false });
   const commit = (d, hm) => work.push(rec('move', 900 + (u++), iso(d, hm), ME, 'feat: x'));
   for (const d of crowdedDays) { commit(d, '09:00'); ['10:00', '11:00', '13:00', '14:00'].forEach(hm => meet(d, hm)); s(0, d, '12:05', 600); s(1, d, '15:05', 900); }
-  for (let d = 7; d <= 12; d++) { meet(d, '10:00'); commit(d, '17:00'); ['11:05', '12:05', '14:05', '16:05'].forEach((hm, i) => s(i % 2, d, hm, 400)); s(0, d, '15:05', 200); s(1, d, '15:10', 200); }
+  for (let d = 7; d <= 12; d++) { meet(d, '10:00'); ['11:30', '12:45', '14:00', '15:15', '16:30', '17:00'].forEach(hm => commit(d, hm)); ['11:05', '12:05', '14:05', '16:05'].forEach((hm, i) => s(i % 2, d, hm, 400)); s(0, d, '15:05', 200); s(1, d, '15:10', 200); }
   meet(13, '10:00'); commit(13, '17:00'); s(0, 13, '12:05', 300);
   s(0, 14, '12:05', 3000);
   commit(15, '12:00'); s(0, 15, '12:05', 400);
@@ -2285,9 +2295,9 @@ function moveChecks(Mx) {
     ['hours summed across devices', 'hours[hr] = Math.round(Math.max(...h.values()));', 'hours[hr] = [...h.values()].reduce((p, q) => p + q, 0);'],
     ['any step is a walked hour', 'if (r.hours[h] >= MOVE_STEPS) moving++;', 'if (r.hours[h] > 0) moving++;'],
     ['every meeting day crowded', 'w.meets.length >= CROWDED ?', 'w.meets.length >= 1 ?'],
-    ['a meeting runs into the next hour', '(r.mins - 1) * 6e4', 'r.mins * 6e4'],
-    ['commits ignored', 'commits.forEach(r => { const p = localParts(r.date, r.zone || tz); mark(p.day, p.hour, p.hour); });', ''],
-    ['short spans kept', 'if (!w || w.last - w.first + 1 < MOVE_SPAN) continue;', 'if (!w) continue;'],
+    ['a meeting runs into the next hour', 'Math.max(a, b - 1) / 60', 'Math.max(a, b) / 60'],
+    ['commits ignored', 'commits.forEach(r => { const p = localParts(r.date, r.zone || tz), m = p.hour * 60 + p.minute; mark(p.day, m, m); });', ''],
+    ['short spans kept', 'if (hrs.length < MOVE_SPAN) continue;', 'if (!hrs.length) continue;'],
     ['line on too few days', 'if (crowded.length < 3 || other.length < 3) return;', 'if (!crowded.length || !other.length) return;'],
     ['question on too few days', 'if (crowded.length >= 5 && other.length >= 5 && sC <= sO - 15)', 'if (sC <= sO - 15)'],
     ['question never asked', 'sC <= sO - 15) claims.push', 'sC <= sO - 50) claims.push'],
@@ -2360,7 +2370,7 @@ function placeChecks(Mx, dir) {
   const prev = { file: '/x/2026-11-30-000000-work.md', generated: '2026-11-30T00:00:00Z', numbers: n.numbers, care: n.care, stepsMethod: 'hour-max' };
   const ch = Mx.changeClaims(r, prev);
   if (ch.claims.some(c => /^(moved|held)-(steps|move-meet)$/.test(c.id)) || !ch.compare.stepsMethod || ch.compare.stepsMethod.was !== 'hour-max' || ch.compare.stepsMethod.kinds.join() !== 'steps,i-still,move-meet') bad.push('an hour-max reading: steps and move-meet not compared: ' + JSON.stringify({ ids: ch.claims.map(c => c.id), m: ch.compare.stepsMethod }));
-  const same = Mx.changeClaims(r, Object.assign({}, prev, { stepsMethod: 'hour-split' }));
+  const same = Mx.changeClaims(r, Object.assign({}, prev, { stepsMethod: 'hour-split', workHours: 'breaks-90' })); // same methods (step 22: working hours too)
   if (!same.claims.some(c => c.id === 'held-move-meet') || same.compare.stepsMethod) bad.push('a same-method reading compares move-meet: ' + same.claims.map(c => c.id));
   const onlyRhythm = Mx.changeClaims(r, Object.assign({}, prev, { numbers: { peak: n.numbers.peak } }));
   if (onlyRhythm.compare.stepsMethod) bad.push('an hour-max reading with no steps or move-meet line says no method change');
@@ -2400,6 +2410,111 @@ function placeChecks(Mx, dir) {
   const survived = muts.filter(([name]) => hcSqlite || !/^health connect/.test(name)).filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t21, from, to); } catch (e) { return false; } try { return !Mx || !placeChecks(Mx, t21).length; } catch (e) { return false; } }).map(m => m[0]); // a mutant that throws is caught
   ok(!survived.length, 'place seam (step 21): every mutant is caught (none survives): ' + survived.join(', '));
   fs.rmSync(t21, { recursive: true, force: true });
+}
+
+// --- step 22: your working day, with its breaks ------------------------------------------------------------------------
+// Working hours run from the first meeting or commit of a day to the last, less every hour wholly inside a break: a gap
+// of 90+ minutes with neither. Hong Kong days. Crowded (Nov 1–6): a commit at 09:00, meetings 10, 11, 13:30, 15 (one hour
+// each): 12:00–13:30 is a 90-minute break, so hour 12 is cut (its 600-step lunch walk no longer counts); a 300-step walk
+// at 10: 1 of 6 (was 2 of 7). Other days (Nov 7–12): a meeting at 10, commits 11:30, 12:45, 17:00: 12:45–17:00 is a
+// break, hours 13–16 are cut (a 400-step walk at 14 with them); walks at 11 and 16: 1 of 4 (was 3 of 8). Nov 13: a
+// meeting at 9 and a commit at 17, nothing between: 2 hours kept, left out (it was a 9-hour day).
+function breakFixture() {
+  const t = (d, hm) => Date.parse('2026-11-' + String(d).padStart(2, '0') + 'T' + hm + ':00+08:00');
+  const iso = (d, hm) => new Date(t(d, hm)).toISOString();
+  const apple = { source: 'health', key: 'health|22a', file: 'export.xml~a022', sources: ['Phone', 'Watch'], samples: [], notRead: 0, inBed: 0, unreadable: 0 };
+  let line = 10, u = 0;
+  const s = (src, d, hm, v) => apple.samples.push({ k: 'steps', src, a: t(d, hm), b: t(d, hm) + 6e5, off: '+08:00', offEnd: '+08:00', v, line: line++ });
+  const work = [];
+  const meet = (d, hm) => work.push({ source: 'calendar', cal: 'w.ics', uid: 'm22-' + (u++), date: iso(d, hm), end: new Date(t(d, hm) + 36e5).toISOString(), mins: 60, others: 2, organised: false });
+  const commit = (d, hm) => work.push(rec('brk', 2200 + (u++), iso(d, hm), ME, 'feat: y'));
+  for (let d = 1; d <= 6; d++) { commit(d, '09:00'); ['10:00', '11:00', '13:30', '15:00'].forEach(hm => meet(d, hm)); s(0, d, '10:05', 300); s(1, d, '12:05', 600); }
+  for (let d = 7; d <= 12; d++) { meet(d, '10:00'); ['11:30', '12:45', '17:00'].forEach(hm => commit(d, hm)); s(0, d, '11:05', 400); s(1, d, '14:05', 400); s(0, d, '16:05', 400); }
+  meet(13, '09:00'); commit(13, '17:00'); s(0, 13, '12:05', 400);
+  return { raws: [apple], work };
+}
+const NOW22 = '2026-12-01T00:00:00Z';
+function breakChecks(Mx) {
+  const bad = [], drop = () => ({ exports: 0, notRead: 0, inBed: 0, unreadable: 0, filesNotRead: 0, records: 0, future: 0, exportsWithoutYou: 0, sources: 0, naps: 0 });
+  const W = Mx.workingHours;
+  if (typeof W !== 'function') return ['workingHours is exported'];
+  const eq = (marks, want, what) => { let got; try { got = W(marks).join(); } catch (e) { got = 'threw ' + e.message; } if (got !== want.join()) bad.push(what + ': ' + got + ' (want ' + want.join() + ')'); };
+  eq([[540, 540], [600, 660], [660, 720], [810, 870], [900, 960]], [9, 10, 11, 13, 14, 15], 'a 90-minute gap cuts the whole hour inside it (12), never the hour it starts or ends in');
+  eq([[600, 660], [750, 750]], [10, 12], 'a gap of exactly 90 minutes is a break');
+  eq([[600, 660], [749, 749]], [10, 11, 12], 'a gap of 89 minutes is not a break (coding between commits)');
+  eq([[1000, 1000], [540, 900], [600, 600]], [9, 10, 11, 12, 13, 14, 16], 'marks in any order; a long meeting holds the day until it ends (gap 15:00–16:40 cuts 15)');
+  eq([[600, 660]], [10], 'a meeting ending 11:00 ends in hour 10');
+  eq([], [], 'no marks, no hours');
+  if (Mx.localParts('2026-11-01T04:15:00Z', 'Asia/Kolkata').minute !== 45 || Mx.localParts('2026-11-01T04:15:00Z', '+05:30').minute !== 45) bad.push('localParts gives the local minute, also at +05:30');
+  let st, r;
+  try { const f = breakFixture(); st = Mx.ownHealth(f.raws, ['Phone', 'Watch'], drop(), Date.parse(NOW22), TZ20).filter(x => x.kind === 'steps'); r = Mx.read(st.concat(f.work), { tz: TZ20, now: NOW22 }); } catch (e) { return bad.concat('read threw: ' + e.message); }
+  const c = r.claims.find(k => k.id === 'move-meet');
+  if (!c || c.n.crowded !== 17 || c.n.other !== 25) bad.push('move-meet with breaks cut: 6 of 36 hours walked on crowded days (17%), 6 of 24 on 6 others (25%), Nov 13 left out: ' + JSON.stringify(c && c.n));
+  else {
+    if (!/On 6 days with four or more meetings[^\n]*17% of your working hours \(from your first meeting or commit that day to your last, less breaks of 90\+ minutes with neither\); on 6 other working days, 25%\./.test(c.text)) bad.push('the English line names the breaks: ' + c.text);
+    if (!/工作時段（由當日首個會議或 commit 至最後一個，扣除 90 分鐘以上兩者皆無之休息）中 17%[^\n]*其餘 6 個工作日則為 25%/.test(c.zh)) bad.push('the 繁中 line names the breaks: ' + c.zh);
+    if (!(c.evidence.length === 3 && c.evidence.every(e => e.health || e.cal) && Object.keys(c.evidence[0]).sort().join() === 'date,health,line')) bad.push('evidence keeps its step 20 shape: ' + JSON.stringify(c.evidence));
+  }
+  const n = Mx.numbersOf(r);
+  if (!(n['work-hours'] === 'breaks-90' && n['steps-method'] === 'hour-split' && Object.keys(n.numbers['move-meet'] || {}).join() === 'crowded,other')) bad.push('om:numbers says work-hours: breaks-90 beside steps-method, move-meet two numbers: ' + JSON.stringify(n));
+  if ('work-hours' in Mx.numbersOf({ generated: NOW22, claims: [{ id: 'late', facet: 'rhythm', n: { share: 7 } }] })) bad.push('a reading without move-meet writes no working-hours method');
+  let rn;
+  try { rn = Mx.readingNumbers('<!-- om:numbers ' + JSON.stringify(n) + ' -->'); } catch (e) { rn = { err: e.message }; }
+  if (rn.workHours !== 'breaks-90') bad.push('the marker is read back: ' + JSON.stringify(rn));
+  const old = Mx.readingNumbers('<!-- om:numbers {"v":1,"generated":"2026-11-20T00:00:00Z","numbers":{}} -->');
+  if (old.workHours !== 'first-last') bad.push('a reading without the marker (steps 20–21) counted first-last: ' + old.workHours);
+  if (!throws(() => Mx.readingNumbers('<!-- om:numbers {"v":1,"generated":"2026-11-20T00:00:00Z","numbers":{},"work-hours":"breaks-60"} -->'))) bad.push('an unknown working-hours method is refused, never guessed');
+  const prev = { file: '/x/2026-11-30-000000-work.md', generated: '2026-11-30T00:00:00Z', numbers: n.numbers, care: n.care, stepsMethod: 'hour-split' };
+  const ch = Mx.changeClaims(r, prev);
+  if (ch.claims.some(k => /^(moved|held)-move-meet$/.test(k.id)) || !ch.compare.workMethod || ch.compare.workMethod.was !== 'first-last' || ch.compare.workMethod.kinds.join() !== 'move-meet') bad.push('a first-last reading: move-meet not compared, and the compare says so: ' + JSON.stringify({ ids: ch.claims.map(k => k.id), m: ch.compare.workMethod }));
+  if (!ch.claims.some(k => k.id === 'held-steps') || ch.compare.stepsMethod) bad.push('a first-last reading still compares steps (same steps method): ' + ch.claims.map(k => k.id));
+  const same = Mx.changeClaims(r, Object.assign({}, prev, { workHours: 'breaks-90' }));
+  if (!same.claims.some(k => k.id === 'held-move-meet') || same.compare.workMethod) bad.push('a same-method reading compares move-meet: ' + same.claims.map(k => k.id));
+  const noMove = Mx.changeClaims(r, Object.assign({}, prev, { numbers: { steps: n.numbers.steps } }));
+  if (noMove.compare.workMethod) bad.push('a first-last reading with no move-meet line says no method change');
+  const full = Object.assign({}, r, { claims: r.claims.concat(ch.claims), compare: ch.compare });
+  const en = Mx.render(full, {}), zh = Mx.render(full, { lang: 'zh' });
+  if (!/Method changed: not compared: move-meet\. Your last reading counted working hours first-last \(first meeting or commit of a day to the last\); this one counts breaks-90 \(first meeting or commit of a day to the last, less breaks of 90\+ minutes with neither\)/.test(en)) bad.push('the English reading names both working-hours methods');
+  if (!/方法已改，不作比較（method changed: not compared）：move-meet。上次解讀之工作時段以 first-last 計（由當日首個會議或 commit 至最後一個），此次以 breaks-90 計（由當日首個會議或 commit 至最後一個，扣除 90 分鐘以上兩者皆無之休息）/.test(zh)) bad.push('the 繁中 reading names both working-hours methods');
+  return bad;
+}
+{
+  const bad22 = breakChecks(M);
+  ok(!bad22.length, 'break seam (step 22): breaks of 90+ min cut from working hours, work-hours: breaks-90 said, a first-last reading not compared for move-meet: ' + bad22.join('; '));
+  ok(/console\.error\('working hours are counted ' \+ ch\.compare\.workMethod\.now \+ ' since step 22; '/.test(src), 'the run names the step 22 method change on stderr');
+  ok(M.BREAK_MIN === 90 && M.WORK_METHOD === 'breaks-90', 'step 22: a break is 90 minutes, and the method word says so');
+  // Only move-meet rests on working hours: every other line, id and key is the same with or without the hours.
+  const f = breakFixture(), st = M.ownHealth(f.raws, ['Phone', 'Watch'], drop19(), Date.parse(NOW22), TZ20).filter(x => x.kind === 'steps');
+  const r22 = M.read(st.concat(f.work), { tz: TZ20, now: NOW22 }), noHours = M.read(st.map(x => { const o = Object.assign({}, x); delete o.hours; return o; }).concat(f.work), { tz: TZ20, now: NOW22 });
+  const keys = r => r.claims.filter(k => !/move-meet/.test(k.id)).map(k => k.id + ' ' + M.claimKey(k) + ' ' + k.text).join('\n');
+  ok(keys(r22) === keys(noHours) && r22.claims.some(k => k.id === 'move-meet'), 'step 22 changes move-meet only: every other line, id and key is the same');
+  const t22 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step22-'));
+  const muts = [
+    ['breaks never cut', 'if (a - reach >= BREAK_MIN)', 'if (false)'],
+    ['a gap of exactly 90 kept', 'a - reach >= BREAK_MIN', 'a - reach > BREAK_MIN'],
+    ['breaks of 60 minutes', 'BREAK_MIN = 90', 'BREAK_MIN = 60'],
+    ['a partly-inside hour cut', '(h + 1) * 60 <= a', 'h * 60 < a'],
+    ['the hour a gap starts in cut', 'Math.ceil(reach / 60)', 'Math.floor(reach / 60)'],
+    ['a long meeting forgotten', 'reach = Math.max(reach, b)', 'reach = b'],
+    ['marks not sorted', 'marks.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1])', 'marks.slice()'],
+    ['meeting start minute ignored', 'a = s.hour * 60 + s.minute', 'a = s.hour * 60'],
+    ['commit minute ignored', 'm = p.hour * 60 + p.minute', 'm = p.hour * 60'],
+    ['local minute not given (+05:30)', 'minute: w.getUTCMinutes(),', ''],
+    ['short days kept', 'if (hrs.length < MOVE_SPAN) continue;', 'if (!hrs.length) continue;'],
+    ['marker not written', "if (out['move-meet']) o['work-hours'] = WORK_METHOD;", ''],
+    ['marker not read back', "workHours: o['work-hours'] || 'first-last' }", "workHours: 'first-last' }"],
+    ['no marker read as breaks-90', "o['work-hours'] || 'first-last'", "o['work-hours'] || 'breaks-90'"],
+    ['unknown method accepted', "WORK_METHODS.indexOf(o['work-hours']) === -1) throw", 'false) throw'],
+    ['first-last reading compared', "WORK_KINDS = { 'first-last': ['move-meet'] }", "WORK_KINDS = { 'first-last': [] }"],
+    ['method change unsaid', 'if (workKinds.length) cmp.workMethod', 'if (false) cmp.workMethod'],
+    ['English reading silent', "if (cmp.workMethod) out.push('', 'Method changed", "if (false) out.push('', 'Method changed"],
+    ['繁中 reading silent', "if (cmp.workMethod) out.push('', '方法已改", "if (false) out.push('', '方法已改"],
+    ['line unsaid (en)', 'less breaks of 90+ minutes with neither); on ', '); on '],
+    ['line unsaid (zh)', '最後一個，扣除 90 分鐘以上兩者皆無之休息）中', '最後一個）中'],
+  ];
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t22, from, to); } catch (e) { return false; } try { return !Mx || !breakChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length, 'break seam (step 22): every mutant is caught (none survives): ' + survived.join(', '));
+  fs.rmSync(t22, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');

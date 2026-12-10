@@ -76,6 +76,9 @@
  * covers pro rata by time, and Fitbit's UTC minutes are summed per quarter hour, so each lands in its own local hour even
  * at +05:30. om:numbers says `steps-method: hour-split`; a reading counted hour-max (steps 19–20) is named "method
  * changed: not compared" for steps, i-still and move-meet, in both languages. Ids and keys are unchanged.
+ * Your working day, with its breaks (step 22): working hours are first meeting or commit to last, less every hour wholly
+ * inside a gap of 90+ minutes with neither (a lunch, an errand). om:numbers says `work-hours: breaks-90`; a reading
+ * counted first-last (steps 20–21) is named "method changed: not compared" for move-meet. Ids and keys are unchanged.
  *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
@@ -1469,13 +1472,13 @@ function localParts(iso, tz) {
   const d = new Date(iso), fx = FIXED.exec(tz);
   if (fx) {
     const w = new Date(d.getTime() + offsetAt(0, tz) * 6e4), p2 = x => String(x).padStart(2, '0');
-    return { day: w.getUTCFullYear() + '-' + p2(w.getUTCMonth() + 1) + '-' + p2(w.getUTCDate()), hour: w.getUTCHours(), weekday: WDAY[w.getUTCDay()] };
+    return { day: w.getUTCFullYear() + '-' + p2(w.getUTCMonth() + 1) + '-' + p2(w.getUTCDate()), hour: w.getUTCHours(), minute: w.getUTCMinutes(), weekday: WDAY[w.getUTCDay()] };
   }
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', hourCycle: 'h23', weekday: 'short' });
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' });
   const p = {};
   for (const x of f.formatToParts(d)) p[x.type] = x.value;
-  return { day: p.year + '-' + p.month + '-' + p.day, hour: Number(p.hour), weekday: p.weekday };
+  return { day: p.year + '-' + p.month + '-' + p.day, hour: Number(p.hour), minute: Number(p.minute), weekday: p.weekday };
 }
 
 // Where you were (step 14). Each record is read at the zone its own source carries, else in --tz; never guessed:
@@ -1950,34 +1953,56 @@ function restClaims(src, tz, claims) {
   moveClaims(stepDays, commits, events, tz, claims);
 }
 // When you move (step 20): on days with 4+ of your meetings, against your other working days, the share of your
-// working hours (from your first meeting or commit that day to your last, 3+ hours) in which you walked 250+ steps,
-// from the same hour-merged steps (step 19). Only the two shares leave this function: the hour profile a step day
-// carries is read here, inside the run, and never written to a reading. A day counted only by a day total (Oura) has
-// no hours and is left out, said in the line; a day with no meeting or commit has no working hours and is left out.
-const MOVE_STEPS = 250, MOVE_SPAN = 3, CROWDED = 4;
+// working hours in which you walked 250+ steps, from the same hour-merged steps (step 19). Only the two shares leave
+// this function: the hour profile a step day carries is read here, inside the run, and never written to a reading. A
+// day counted only by a day total (Oura) has no hours and is left out, said in the line; a day with no meeting or
+// commit has no working hours and is left out.
+// Your working day, with its breaks (step 22): working hours run from your first meeting or commit of a day to your
+// last, less its breaks: a gap of 90+ minutes with neither a meeting nor a commit (a lunch, an errand, a school run).
+// An hour lying wholly inside a break is not a working hour, walked or still. 90 minutes, fixed, not your own median
+// gap: a commit is a moment, so the time coding between two commits is work with no mark, and an hour between them must
+// not be cut; a fixed rule keeps two readings comparable (a median moves with your own week, so a change in it would be
+// the rule, not you). A day whose kept hours are fewer than 3 is left out, as a short day was.
+const MOVE_STEPS = 250, MOVE_SPAN = 3, CROWDED = 4, BREAK_MIN = 90;
+// The hours of a day that are working hours: first to last marked hour, less every hour wholly inside a break.
+// marks: [start, end] in minutes of the local day (a commit is [m, m]; a meeting its own span, clipped to the day).
+function workingHours(marks) {
+  const xs = marks.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  if (!xs.length) return [];
+  const first = Math.floor(xs[0][0] / 60), cut = new Set();
+  let reach = xs[0][0], last = first;
+  for (const [a, b] of xs) {
+    if (a - reach >= BREAK_MIN) for (let h = Math.ceil(reach / 60); (h + 1) * 60 <= a; h++) cut.add(h);
+    reach = Math.max(reach, b); last = Math.max(last, Math.floor(Math.max(a, b - 1) / 60)); // a meeting ending 11:00 ends in hour 10
+  }
+  const out = [];
+  for (let h = first; h <= last; h++) if (!cut.has(h)) out.push(h);
+  return out;
+}
 function moveClaims(stepDays, commits, events, tz, claims) {
   const meetings = events.filter(r => r.others > 0 && r.mins > 0);
   if (!meetings.length || !stepDays.length) return;
   const withHours = stepDays.filter(r => Array.isArray(r.hours)), dayOnly = stepDays.length - withHours.length;
-  const work = {}; // local day → first and last working hour, and its meetings
-  const mark = (day, a, b, m) => { const w = work[day] = work[day] || { first: 24, last: -1, meets: [] }; w.first = Math.min(w.first, a); w.last = Math.max(w.last, b); if (m) w.meets.push(m); };
-  meetings.forEach(r => { const z = r.zone || tz, s = localParts(r.date, z), e = localParts(new Date(Date.parse(r.date) + (r.mins - 1) * 6e4).toISOString(), z); mark(s.day, s.hour, e.day === s.day ? e.hour : 23, r); });
-  commits.forEach(r => { const p = localParts(r.date, r.zone || tz); mark(p.day, p.hour, p.hour); });
+  const work = {}; // local day → its marks (minutes of the day) and its meetings
+  const mark = (day, a, b, m) => { const w = work[day] = work[day] || { marks: [], meets: [] }; w.marks.push([a, b]); if (m) w.meets.push(m); };
+  meetings.forEach(r => { const z = r.zone || tz, s = localParts(r.date, z), e = localParts(new Date(Date.parse(r.date) + r.mins * 6e4).toISOString(), z), a = s.hour * 60 + s.minute; mark(s.day, a, e.day === s.day ? Math.max(a, e.hour * 60 + e.minute) : 1440, r); });
+  commits.forEach(r => { const p = localParts(r.date, r.zone || tz), m = p.hour * 60 + p.minute; mark(p.day, m, m); });
   const crowded = [], other = [];
   for (const r of withHours) {
     const w = work[r.off ? r.date.slice(0, 10) : localParts(r.date, tz).day]; // the day ownHealth counted it on
-    if (!w || w.last - w.first + 1 < MOVE_SPAN) continue;
+    const hrs = w ? workingHours(w.marks) : [];
+    if (hrs.length < MOVE_SPAN) continue;
     let moving = 0;
-    for (let h = w.first; h <= w.last; h++) if (r.hours[h] >= MOVE_STEPS) moving++;
-    (w.meets.length >= CROWDED ? crowded : other).push({ r, w, span: w.last - w.first + 1, moving });
+    for (const h of hrs) if (r.hours[h] >= MOVE_STEPS) moving++;
+    (w.meets.length >= CROWDED ? crowded : other).push({ r, w, span: hrs.length, moving });
   }
   if (crowded.length < 3 || other.length < 3) return;
   const share = xs => pct(xs.reduce((s, x) => s + x.moving, 0), xs.reduce((s, x) => s + x.span, 0));
   const sC = share(crowded), sO = share(other), lc = crowded[crowded.length - 1], lo = other[other.length - 1];
   claims.push({ id: 'move-meet', facet: 'rest', kind: 'observation',
-    text: 'On ' + crowded.length + ' days with four or more meetings you walked (250+ steps in the hour) in ' + sC + '% of your working hours (from your first meeting or commit that day to your last); on ' + other.length + ' other working days, ' + sO + '%.' +
+    text: 'On ' + crowded.length + ' days with four or more meetings you walked (250+ steps in the hour) in ' + sC + '% of your working hours (from your first meeting or commit that day to your last, less breaks of 90+ minutes with neither); on ' + other.length + ' other working days, ' + sO + '%.' +
       (dayOnly ? ' ' + dayOnly + ' day' + (dayOnly === 1 ? '' : 's') + ' counted only as a day total (no hours, such as Oura\'s) ' + (dayOnly === 1 ? 'is' : 'are') + ' left out, never guessed.' : ''),
-    zh: '於 ' + crowded.length + ' 個有四個或以上會議之日，你工作時段（由當日首個會議或 commit 至最後一個）中 ' + sC + '% 之小時有走動（該小時 250+ 步）；其餘 ' + other.length + ' 個工作日則為 ' + sO + '%。' +
+    zh: '於 ' + crowded.length + ' 個有四個或以上會議之日，你工作時段（由當日首個會議或 commit 至最後一個，扣除 90 分鐘以上兩者皆無之休息）中 ' + sC + '% 之小時有走動（該小時 250+ 步）；其餘 ' + other.length + ' 個工作日則為 ' + sO + '%。' +
       (dayOnly ? dayOnly + ' 日只有全日總數（無逐小時，如 Oura），不計入，從不推測。' : ''),
     evidence: [cite(lc.r), cite(lc.w.meets[0]), cite(lo.r)], n: { crowded: sC, other: sO } });
   if (crowded.length >= 5 && other.length >= 5 && sC <= sO - 15) claims.push({ id: 'i-move-meet', facet: 'rest', kind: 'interpretation',
@@ -2040,6 +2065,14 @@ const STEPS_KINDS = { 'day-max': ['steps', 'i-still'], 'hour-max': ['steps', 'i-
 const STEPS_DESC = { 'day-max': ['two devices on one day: the higher day total', '兩部裝置同日，取全日較高者'],
   'hour-max': ['the higher device in each hour, added up, each record placed whole in the hour it starts in', '逐小時取較高者再相加，每筆紀錄整筆歸其起始之小時'],
   'hour-split': ['the higher device in each hour, added up, each record spread over the hours it spans', '逐小時取較高者再相加，每筆紀錄按時長分攤至所跨之小時'] };
+// How a day's working hours are counted (step 22), a word of its own: it is about meetings and commits, not steps, and
+// the steps-method word stays what it says. A reading before step 22 carries no marker and counted first-last (first
+// meeting or commit to the last); from step 22 a reading with a move-meet line says breaks-90. Only move-meet rests on
+// working hours (focus-blocks counts solo calendar blocks, never the span of a day), so only it is not compared.
+const WORK_METHOD = 'breaks-90', WORK_METHODS = ['first-last', 'breaks-90'];
+const WORK_KINDS = { 'first-last': ['move-meet'] };
+const WORK_DESC = { 'first-last': ['first meeting or commit of a day to the last', '由當日首個會議或 commit 至最後一個'],
+  'breaks-90': ['first meeting or commit of a day to the last, less breaks of 90+ minutes with neither', '由當日首個會議或 commit 至最後一個，扣除 90 分鐘以上兩者皆無之休息'] };
 const NUM_RE = /<!-- om:numbers (\{[^\n]*?\}) -->/;
 function fmtNum(v, unit) { return v === null ? 'n/a' : unit === 'pct' ? v + '%' : unit === 'hw' || unit === 'h' ? v + ' h' : unit === 'min' ? mins(v) : String(v); }
 function fmtDelta(a, b, unit, zh) { if (unit === 'min') return ''; const d = Math.round(10 * (b - a)) / 10; return zh ? '（' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' 個百分點' : unit === 'hw' || unit === 'h' ? ' h' : '') + '）' : ' (' + (d > 0 ? '+' : '') + d + (unit === 'pct' ? ' points' : unit === 'hw' || unit === 'h' ? ' h' : '') + ')'; }
@@ -2071,6 +2104,7 @@ function numbersOf(reading) {
   const o = { v: 1, generated: reading.generated, numbers: out };
   if (reading.care && /^[0-9a-f]{12}$/.test(reading.care.fp)) o.care = reading.care.fp; // which care list counted care / msg-care: a fingerprint, never a word
   if (out.steps) o['steps-method'] = STEPS_METHOD; // how a day's steps were counted (step 19): a fixed word, never a person's
+  if (out['move-meet']) o['work-hours'] = WORK_METHOD; // how a day's working hours were counted (step 22): a fixed word
   return o;
 }
 // Reads the numbers line of an earlier reading. Anything but known ids and plain numbers is refused, never guessed.
@@ -2085,11 +2119,12 @@ function readingNumbers(md) {
     if (!MEASURES[id] || !x || typeof x !== 'object' || Array.isArray(x)) throw new Error('has a numbers line naming an unknown kind of line: ' + id);
     for (const k of Object.keys(x)) if (!MEASURES[id][k] || !(x[k] === null || (typeof x[k] === 'number' && isFinite(x[k])))) throw new Error('has a numbers line carrying something other than a number: ' + id + '.' + k);
   }
-  for (const k of Object.keys(o)) if (['v', 'generated', 'numbers', 'care', 'steps-method'].indexOf(k) === -1) throw new Error('has a numbers line with an unknown field: ' + k);
+  for (const k of Object.keys(o)) if (['v', 'generated', 'numbers', 'care', 'steps-method', 'work-hours'].indexOf(k) === -1) throw new Error('has a numbers line with an unknown field: ' + k);
   if ('care' in o && !(typeof o.care === 'string' && /^[0-9a-f]{12}$/.test(o.care))) throw new Error('has a numbers line whose care-list fingerprint is not 12 hex');
   if ('steps-method' in o && STEPS_METHODS.indexOf(o['steps-method']) === -1) throw new Error('has a numbers line with an unknown steps method');
+  if ('work-hours' in o && WORK_METHODS.indexOf(o['work-hours']) === -1) throw new Error('has a numbers line with an unknown working-hours method');
   // A reading from before step 10 counted care with the built-in list; one from before step 19 counted steps day-max.
-  return { generated: o.generated, numbers: o.numbers, care: o.care || CARE_DEFAULT.fp, stepsMethod: o['steps-method'] || 'day-max' };
+  return { generated: o.generated, numbers: o.numbers, care: o.care || CARE_DEFAULT.fp, stepsMethod: o['steps-method'] || 'day-max', workHours: o['work-hours'] || 'first-last' };
 }
 // `<date>-work.md` (before step 9) or `<date>-<HHMMSS>[-<n>]-work.md` (UTC). Sorted by date, then time, then n; a
 // file without a time (an older version's) sorts before any timed file of the same day.
@@ -2145,11 +2180,15 @@ function changeClaims(reading, prev) {
   const stepsPrev = prev.stepsMethod || 'day-max', methodKinds = stepsPrev !== STEPS_METHOD ? STEPS_KINDS[stepsPrev] : [];
   const stepsKinds = methodKinds.some(id => now[id] && prev.numbers[id]) ? methodKinds.slice() : [];
   if (stepsKinds.length) { cmp.stepsMethod = { was: stepsPrev, now: STEPS_METHOD, kinds: stepsKinds.slice() }; }
+  // Step 22: a reading whose working hours ran first-last (steps 20–21) is not compared for move-meet: its hours held
+  // the lunch walk and the still errand, this one cuts them.
+  const workPrev = prev.workHours || 'first-last', workKinds = workPrev !== WORK_METHOD ? WORK_KINDS[workPrev].filter(id => now[id] && prev.numbers[id]) : [];
+  if (workKinds.length) cmp.workMethod = { was: workPrev, now: WORK_METHOD, kinds: workKinds.slice() };
   cmp.gone = Object.keys(prev.numbers).filter(id => !now[id]).sort();
   cmp.added = Object.keys(now).filter(id => !prev.numbers[id]).sort();
   if (MEASURES_H.some(id => now[id] && prev.numbers[id])) cmp.rest = true; // step 16: the intro then states the hours-asleep threshold
   for (const c of reading.claims) {
-    if (!now[c.id] || !prev.numbers[c.id] || out.some(x => x.of === c.id) || careKinds.indexOf(c.id) !== -1 || stepsKinds.indexOf(c.id) !== -1) continue;
+    if (!now[c.id] || !prev.numbers[c.id] || out.some(x => x.of === c.id) || careKinds.indexOf(c.id) !== -1 || stepsKinds.indexOf(c.id) !== -1 || workKinds.indexOf(c.id) !== -1) continue;
     const parts = [], partsZh = [], movedParts = [], askParts = [], askZh = [];
     for (const k of Object.keys(MEASURES[c.id])) {
       if (!(k in now[c.id]) || !(k in prev.numbers[c.id])) continue;
@@ -2478,6 +2517,7 @@ function movedIntro(cmp, zh) {
     if (cc) out.push('', '你的關懷字詞表自上次解讀後已改（上次用' + (cc.prevBuiltin ? '內置字詞表' : '你另一份字詞表') + '；此次用' + (cc.nowZh || cc.now) + '）' +
       (cc.kinds.length ? '，故 ' + cc.kinds.join(' 及 ') + ' 背後數字於兩次解讀計算不同字詞，不作比較：該處變化屬字詞表，不屬你。' : '。兩次解讀並無共同關懷行，故比較未有扣起任何項目。'));
     if (cmp.stepsMethod) out.push('', '方法已改，不作比較（method changed: not compared）：' + cmp.stepsMethod.kinds.join(' 及 ') + '。上次解讀之步數以 ' + cmp.stepsMethod.was + ' 計（' + STEPS_DESC[cmp.stepsMethod.was][1] + '），此次以 ' + cmp.stepsMethod.now + ' 計（' + STEPS_DESC[cmp.stepsMethod.now][1] + '），同一步行兩法得數不同：該處變化屬方法，不屬你。下次解讀即可比較。');
+    if (cmp.workMethod) out.push('', '方法已改，不作比較（method changed: not compared）：' + cmp.workMethod.kinds.join(' 及 ') + '。上次解讀之工作時段以 ' + cmp.workMethod.was + ' 計（' + WORK_DESC[cmp.workMethod.was][1] + '），此次以 ' + cmp.workMethod.now + ' 計（' + WORK_DESC[cmp.workMethod.now][1] + '），同一日兩法所計之小時不同：該處變化屬方法，不屬你。下次解讀即可比較。');
     out.push('');
     return out;
   }
@@ -2493,6 +2533,7 @@ function movedIntro(cmp, zh) {
   if (cc) out.push('', 'Your list of care words changed since your last reading (that one used ' + (cc.prevBuiltin ? 'the built-in list' : 'another list of yours') + '; this one uses ' + cc.now + ')' +
     (cc.kinds.length ? ', so the numbers behind ' + cc.kinds.join(' and ') + ' count different words in the two readings and are not compared: a move there would be the list, not you.' : '. No care line was in both readings, so nothing was held back from the comparison.'));
   if (cmp.stepsMethod) out.push('', 'Method changed: not compared: ' + cmp.stepsMethod.kinds.join(' and ') + '. Your last reading counted steps ' + cmp.stepsMethod.was + ' (' + STEPS_DESC[cmp.stepsMethod.was][0] + '); this one counts ' + cmp.stepsMethod.now + ' (' + STEPS_DESC[cmp.stepsMethod.now][0] + '), so the same walking gives different numbers: a move there would be the method, not you. Your next reading compares them again.');
+  if (cmp.workMethod) out.push('', 'Method changed: not compared: ' + cmp.workMethod.kinds.join(' and ') + '. Your last reading counted working hours ' + cmp.workMethod.was + ' (' + WORK_DESC[cmp.workMethod.was][0] + '); this one counts ' + cmp.workMethod.now + ' (' + WORK_DESC[cmp.workMethod.now][0] + '), so the same day gives different hours: a move there would be the method, not you. Your next reading compares them again.');
   out.push('');
   return out;
 }
@@ -2713,6 +2754,9 @@ const GUIDE = [
   'working hours (your first meeting or commit of a day to your last) you walked 250+ steps, on days with',
   'four or more meetings against your other working days (move-meet). The hours stay inside the run: only',
   'the two shares reach a reading. A day Oura counted only as a total has no hours: left out, and said.',
+  'A break is not a working hour: a gap of 90+ minutes with no meeting and no commit (a lunch, an errand)',
+  'cuts every hour wholly inside it. A reading says this method (work-hours: breaks-90, step 22); one that',
+  'counted first to last is named "method changed: not compared" for move-meet.',
   '',
   'No account, no server, no network code. Source and rules: https://github.com/hectorchanht/openmirror',
 ].join('\n');
@@ -2810,13 +2854,14 @@ function main(argv) {
   const nm = ch.claims.filter(c => /^moved-/.test(c.id)).length, nh = ch.claims.filter(c => /^held-/.test(c.id)).length;
   const wm = win.claims.filter(c => /^win-moved-/.test(c.id)).length, wh = win.claims.filter(c => /^win-held-/.test(c.id)).length;
   if (ch.compare.stepsMethod) console.error('steps are counted ' + ch.compare.stepsMethod.now + ' since step 21; ' + path.basename(prev.file) + ' counted ' + ch.compare.stepsMethod.was + ': ' + ch.compare.stepsMethod.kinds.join(', ') + ' not compared (method changed)');
+  if (ch.compare.workMethod) console.error('working hours are counted ' + ch.compare.workMethod.now + ' since step 22; ' + path.basename(prev.file) + ' counted ' + ch.compare.workMethod.was + ': ' + ch.compare.workMethod.kinds.join(', ') + ' not compared (method changed)');
   if (ch.compare.careChanged) console.error('your care list changed since ' + path.basename(prev.file) + (ch.compare.careChanged.kinds.length ? ': ' + ch.compare.careChanged.kinds.join(', ') + ' not compared' : ' (no care line in both readings)'));
   console.log('reading written (private, ' + reading.claims.length + ' claims from ' + reading.records + ' records; care words: ' + (care.list.builtin ? 'built-in' : 'yours') + '; language: ' + lang + '; over ' + days + ' days: ' + wm + ' moved, ' + wh + ' held; ' +
     (prev && !prev.problem ? 'since ' + path.basename(prev.file) + ': ' + nm + ' moved, ' + nh + ' held' : 'nothing to compare yet') + '): ' + file);
   return file;
 }
 
-module.exports = { kindSource, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { kindSource, workingHours, BREAK_MIN, WORK_METHOD, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
