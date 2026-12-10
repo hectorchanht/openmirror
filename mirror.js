@@ -145,6 +145,10 @@
  * (com.google.activity.segment, activity 72 sleep) are seen only by a file name in a real export (merge_activity_segments),
  * never a point of them nor a night held only there; Google writes a sleep as a session or as sleep stages, both read.
  * Never opened, counted. Nothing new read: steps-method unchanged.
+ * Suunto reopened (step 40): decided, still not read. Suunto's data export (Account settings, Export data: a zip of
+ * folders, workouts as FIT and GPX, the rest JSON) is reported by its owners, but no open reader, post or Suunto page
+ * shows a file of its sleep, its names or its keys; Suunto's cloud API (not public) is no export. Nothing guessed:
+ * its JSON, NDJSON and GPX are never opened, counted; a workout .fit by its type only. steps-method unchanged.
  *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
@@ -4090,6 +4094,9 @@ const GUIDE = [
   'its sleep and wellness files are not read, and a workout .fit is read by its type only. In the Suunto app,',
   'Settings, turn on Save to Apple Health and pass that export as above: it carries your steps from the day',
   'you turn it on. Suunto sends no sleep to Apple Health, so a Suunto wearer\'s nights are not in the mirror.',
+  'Looked for again (step 40): no open reader, post or Suunto page shows a file of that export\'s sleep, its',
+  'names or its fields, so none is guessed: its JSON, NDJSON and GPX files are never opened, only counted.',
+  'If you have one, its nights are not read yet.',
   '',
   'Steps from two of your devices: a phone and a watch count the same walk, so their steps are never added.',
   'Each hour of a day takes the higher device\'s count, and the day adds the hours up: a phone left on the',

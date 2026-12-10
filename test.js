@@ -4555,15 +4555,79 @@ function googleFitRawChecks(Mx, dir) {
   const brief39 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
   ok(/## Google Fit's sleep in activity segments \(step 39\)/.test(brief39) && /What has been seen\./.test(brief39) && /merge_activity_segments/.test(brief39) && /What has not been seen\./.test(brief39) &&
     /Rejected:/.test(brief39) && /Reopen when/.test(brief39) && /Google Fit's sleep in activity segments \(step 39\) keeps no state and forks none/.test(brief39) &&
-    /^39\. Google Fit's sleep in activity segments[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief39) && /^40\. /m.test(brief39) && !/^41\. /m.test(brief39),
+    /^39\. Google Fit's sleep in activity segments[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief39) && /^40\. /m.test(brief39),
     'BRIEF.md says what was seen and not, what was rejected, when to reopen, marks step 39 decided and names step 40');
   const page39 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status39 = (page39.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 39 decided: Google Fit's sleep in activity segments is not read\./.test(status39) && /activity 72/.test(status39) && /steps-method: hour-split unchanged/.test(status39) &&
-    !/Next: Google Fit's sleep in activity segments/.test(page39) && /Next: a Suunto wearer's sleep, reopened/.test(status39) && /下一步：重開 Suunto/.test(page39) && /第三十九步已定/.test(page39) && !/下一步：Google Fit 活動片段中之睡眠/.test(page39) &&
-    /<li data-en="Google Fit's sleep in activity segments[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page39) &&
+  ok(status39.indexOf('Step 39 decided: Google Fit\'s sleep in activity segments is not read.') > 0 && /activity 72/.test(status39) && /steps-method: hour-split unchanged/.test(status39) &&
+    !/Next: Google Fit's sleep in activity segments/.test(page39) && !/Next: a Suunto wearer's sleep, reopened/.test(status39) && !/下一步：重開 Suunto/.test(page39) && /第三十九步已定/.test(page39) && !/下一步：Google Fit 活動片段中之睡眠/.test(page39) &&
+    /<li data-en="Google Fit's sleep in activity segments[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Suunto reopened[^"]*"[^>]*>[^<]*<\/li>/.test(page39) &&
     status39.indexOf('Step 39 decided') < status39.indexOf('Step 38 decided'),
     'ROADMAP and STATUS mark step 39 decided (not read), in both languages, and name step 40: ' + status39.slice(0, 160));
   fs.rmSync(t39, { recursive: true, force: true });
+}
+// --- step 40: Suunto reopened (decided: still not read; no real file of its export's sleep has been seen) -------------
+// Suunto's export (Account settings, Export data) is reported as a zip of folders: workouts as FIT and GPX, the rest
+// JSON; no open reader, post or Suunto page shows a sleep file's name or keys. An export shaped as reported, with sleep
+// and wellness in the shapes Suunto's (non-public) cloud API returns (entryData.isNap, a 7-hour night; per-15-min steps)
+// and as NDJSON, gives no night and no step: no JSON, NDJSON or GPX is opened, each is counted not read, the workout
+// .fit is read by its type only, and nothing of it leaves the gate.
+{
+  const t40 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step40-')), sd = path.join(t40, 'suunto_SECRETUSER_export');
+  const nightApi = JSON.stringify([{ sleepId: 1, timestamp: '2026-11-03T07:05:00+08:00', entryData: { isNap: false, quality: 0.8, hrAvg: 0.9, duration: 25500, deepSleepDuration: 5400, bedtimeStart: '2026-11-02T23:10:00+08:00', bedtimeEnd: '2026-11-03T07:05:00+08:00' } }]);
+  const stepsApi = [0, 1, 2, 3].map(i => JSON.stringify({ timestamp: '2026-11-02T12:' + String(i * 15).padStart(2, '0') + ':00+08:00', entryData: { steps: 900, energy: 40, hr: 1.5 } })).join('\n');
+  const files = {
+    'sleep/sleep.json': nightApi, 'sleep/sleep_2026-11-03.json': nightApi, 'sleep/sleepstages.ndjson': nightApi,
+    'wellness/247samples.ndjson': stepsApi, 'wellness/steps.json': stepsApi, 'wellness/dailyactivity.json': stepsApi,
+    'workouts/entry_SECRET_1730505600.gpx': '<?xml version="1.0"?><gpx><trk><trkseg><trkpt lat="60.1" lon="24.9"/></trkseg></trk></gpx>',
+  };
+  for (const [rel, body] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(sd, rel)), { recursive: true }); fs.writeFileSync(path.join(sd, rel), body); }
+  fs.writeFileSync(path.join(sd, 'workouts', 'entry_SECRET_1730505600.fit'), fitBytes(4, [mon('2026-11-02T07:00:00+08:00', 1, 4000)], { tail: Buffer.from('SECRET-GPS route 60.1,24.9') }));
+  function suuntoReopenedChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    let raws;
+    fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+    try { raws = Mx.readHealth(sd, { tz: 'Asia/Hong_Kong' }); } catch (e) { return ['read: ' + e.message]; } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    const notFit = [...new Set(opened)].filter(b => /\.(nd)?json$|\.gpx$/i.test(b));
+    if (notFit.length) bad.push('a Suunto JSON, NDJSON or GPX file was opened: ' + notFit.join());
+    const r = raws[0] || {};
+    if (!(raws.length === 1 && r.format === 'garmin' && r.fitRead === 0 && r.fitOther === 1)) bad.push('one workout file by its type only, none decoded: ' + JSON.stringify(raws.map(x => ({ format: x.format, read: x.fitRead, other: x.fitOther }))));
+    if (!(Array.isArray(r.samples) && r.samples.length === 0)) bad.push('no night and no step from a Suunto export: ' + (r.samples || []).length);
+    if (r.filesNotRead !== 7) bad.push('the six JSON and NDJSON files and the GPX counted as not read: ' + r.filesNotRead);
+    let own;
+    try { own = Mx.ownRecords(raws, [ME], { now: '2026-11-10T00:00:00+08:00', tz: 'Asia/Hong_Kong' }).own; } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+    if (own.some(x => x.kind === 'night' || x.kind === 'steps')) bad.push('a night or a step day from a Suunto export: ' + JSON.stringify(own.map(x => [x.kind, x.date])));
+    const leak = (JSON.stringify(raws).split(JSON.stringify(sd).slice(1, -1)).join('<dir>') + JSON.stringify(own)).match(/.{0,80}SECRET.{0,20}/);
+    if (leak) bad.push('a route, the account or a workout id left the gate: ' + leak[0]);
+    return bad;
+  }
+  const bad40 = suuntoReopenedChecks(M);
+  ok(!bad40.length, 'suunto (step 40): an export shaped as reported (sleep and wellness JSON and NDJSON, workouts as FIT and GPX) gives no night and no step; no JSON, NDJSON or GPX is opened, each counted not read: ' + bad40.join('; '));
+  const muts = [
+    ['Polar\'s sleep name widened to any sleep*.json', 'PL_SLEEP = /^sleep_result[\\w-]*\\.json$/i', 'PL_SLEEP = /^sleep[\\w-]*\\.json$/i'],
+    ['Garmin\'s sleep name widened to any sleep*.json', 'GARMIN_SLEEP = /(^|_)sleepData\\.json$/i', 'GARMIN_SLEEP = /(^|_)sleep\\w*\\.json$/i'],
+    ['Fitbit\'s steps name widened to any steps*.json', 'FITBIT_STEPS = /^steps-\\d{4}-\\d\\d-\\d\\d\\.json$/i', 'FITBIT_STEPS = /^steps[\\w-]*\\.json$/i'],
+    ['JSON, NDJSON and GPX passed over uncounted', '      else found.other++;', '      else if (!/\\.(nd)?json$|\\.gpx$/i.test(e.name)) found.other++;'],
+  ];
+  const src40 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src40.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t40, from, to); } catch (e) { return false; } try { return !Mx || !suuntoReopenedChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'suunto seam (step 40): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/Looked for again \(step 40\): no open reader, post or Suunto page shows a file of that export's sleep/.test(M.GUIDE) &&
+    /its JSON, NDJSON and GPX files are never opened, only counted\.\nIf you have one, its nights are not read yet\./.test(M.GUIDE),
+    'the guide (step 40) says Suunto\'s export was looked for again, what is never opened, and that a Suunto wearer\'s nights are not read yet');
+  const brief40 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Suunto reopened \(step 40\)/.test(brief40) && /What was searched\./.test(brief40) && /What has been seen\./.test(brief40) && /What has not been seen\./.test(brief40) &&
+    /Rejected:/.test(brief40) && /Reopen when/.test(brief40) && /Suunto reopened \(step 40\) keeps no state and forks none/.test(brief40) &&
+    /^40\. Suunto reopened[^\n]*\*\*Decided and shipped 2026-12-10: still not read\*\*/m.test(brief40) && /^41\. /m.test(brief40) && !/^42\. /m.test(brief40),
+    'BRIEF.md says what was searched, seen and not, what was rejected, when to reopen, marks step 40 decided and names step 41');
+  const page40 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status40 = (page40.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 40 decided: Suunto is still not read\./.test(status40) && /steps-method: hour-split unchanged/.test(status40) &&
+    /第四十步已定/.test(page40) && /Next: /.test(status40) && /下一步：/.test(page40) &&
+    /<li data-en="Suunto reopened[^"]*Decided: still not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page40) &&
+    status40.indexOf('Step 40 decided') < status40.indexOf('Step 39 decided'),
+    'ROADMAP and STATUS mark step 40 decided (still not read), in both languages, and name step 41: ' + status40.slice(0, 160));
+  fs.rmSync(t40, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
