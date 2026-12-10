@@ -4101,8 +4101,8 @@ function googleFitChecks(Mx, dir) {
     ['the account not passed as the owner\'s', "const raw = accountRaw('googlefit', dir, other), laneOf = new Map();", "const raw = Object.assign(accountRaw('googlefit', dir, other), { account: false }), laneOf = new Map();"],
     ['a clock read as UTC', "+ c[3] + off) : wallToUtc(", "+ c[3] + 'Z') : wallToUtc("],
     ['sleep sessions never found', 'else if (GF_SLEEP.test(e.name)) found.googleFitSleep.push(f);', ''],
-    ['a lone file not routed', 'if (files.googleFitDay.length + files.googleFitSleep.length) return [parseGoogleFit(p, files, tz)];', ''],
-    ['a Google Fit Takeout skipped', 'if (files.googleFitDay.length + files.googleFitSleep.length) out.push(parseGoogleFit(p, files, tz, other())); // step 34', ''],
+    ['a lone file not routed', 'if (files.googleFitDay.length + files.googleFitSleep.length + files.googleFitSeg.length) return [parseGoogleFit(p, files, tz)];', ''],
+    ['a Google Fit Takeout skipped', 'if (files.googleFitDay.length + files.googleFitSleep.length + files.googleFitSeg.length) out.push(parseGoogleFit(p, files, tz, other())); // step 34, 36', ''],
   ];
   const src34 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
   const missing = muts.filter(([, from]) => !src34.includes(from)).map(m => m[0]);
@@ -4121,8 +4121,8 @@ function googleFitChecks(Mx, dir) {
     'BRIEF.md says whether a Google Fit Takeout is worth it beside Health Connect and Fitbit, what it holds and on what evidence, which clock, what is read and never, the name clashes, the source rule, counting once, rough edges, marks step 34 shipped and names step 35');
   const page34 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status34 = (page34.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
   ok(/Step 34 shipped: Google Fit\./.test(status34) && /at takeout\.google\.com choose Fit only/.test(status34) && /Google Fit marks no nap, so a sleep under 3 hours is never a night/.test(status34) &&
-    /steps-method: hour-split/.test(status34) && !/Next: Google Fit/.test(page34) &&
-    /第三十四步已上線：Google Fit/.test(page34) && !/下一步：Google Fit/.test(page34) &&
+    /steps-method: hour-split/.test(status34) && !/Next: Google Fit(?!'s)/.test(page34) &&
+    /第三十四步已上線：Google Fit/.test(page34) && !/下一步：Google Fit(?! 之)/.test(page34) &&
     /<li data-en="Google Fit[^"]*Shipped: only Daily activity metrics[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="A Takeout in any language/.test(page34) &&
     status34.indexOf('Step 34 shipped') > 0 && status34.indexOf('Step 34 shipped') < status34.indexOf('Step 33 decided'),
     'ROADMAP and STATUS mark step 34 (Google Fit) shipped, in both languages, and name step 35: ' + status34.slice(0, 160));
@@ -4211,15 +4211,144 @@ function googleFitEsChecks(Mx, dir) {
   const brief35 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
   ok(/## A Takeout in any language \(step 35\)/.test(brief35) && /Which names change\./.test(brief35) && /What has been seen\./.test(brief35) && /jgomezsa\/googlefitstatistics/.test(brief35) &&
     /Rejected: telling a Fit `<date>\.csv` by its header shape/.test(brief35) && /A Takeout in any language \(step 35\) keeps no state/.test(brief35) &&
-    /^35\. A Takeout in any language[^\n]*\*\*Shipped 2026-12-10: English and Spanish\*\*/m.test(brief35) && /^36\. /m.test(brief35) && !/^37\. /m.test(brief35),
+    /^35\. A Takeout in any language[^\n]*\*\*Shipped 2026-12-10: English and Spanish\*\*/m.test(brief35) && /^36\. /m.test(brief35),
     'BRIEF.md says which names change, what was seen and where, what was rejected, marks step 35 shipped and names step 36');
   const page35 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status35 = (page35.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 35 shipped: a Takeout in Spanish too\./.test(status35) && /Métricas de actividad diaria/.test(status35) && /steps-method: hour-split/.test(status35) &&
+  ok(/Step 35 shipped: a Takeout in Spanish too\./.test(status35) && status35.indexOf('Step 35 shipped') > 0 && /Métricas de actividad diaria/.test(status35) && /steps-method: hour-split/.test(status35) &&
     !/Next: a Takeout in any language/.test(page35) && /第三十五步已上線/.test(page35) && !/下一步：他語之 Takeout/.test(page35) &&
-    /<li data-en="A Takeout in any language[^"]*Shipped: English and Spanish[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page35) &&
+    /<li data-en="A Takeout in any language[^"]*Shipped: English and Spanish[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Google Fit's raw sleep/.test(page35) &&
     status35.indexOf('Step 35 shipped') < status35.indexOf('Step 34 shipped'),
     'ROADMAP and STATUS mark step 35 shipped (English and Spanish), in both languages, and name step 36: ' + status35.slice(0, 160));
   fs.rmSync(t35, { recursive: true, force: true });
+}
+// --- step 36: Google Fit's raw sleep (All Data/…com.google.sleep.segment…json) --------------------------------------------
+// Seen in a real export (pottal-portal.com, 2024): { "Data Source", "Data Points": [{ fitValue: [{ value: { intVal } }],
+// startTimeNanos, endTimeNanos, dataTypeName: "com.google.sleep.segment", … }] }, one point per line; stage ints per Fit's
+// docs (1 awake, 2 sleep, 3 out of bed, 4 light, 5 deep, 6 REM). --tz Asia/Hong_Kong. The Takeout below (a Japanese
+// account: All Data is すべてのデータ): Nov 1 a session (460, as in step 34) whose stages an app also wrote (counted once);
+// Nov 3 a night only in stages: light 14:00-17:00Z (180), awake 30, deep 17:30-19:00 (90, end as a string of digits,
+// its point over 1 MB so it crosses a read chunk), REM 19:00-21:00 (120), out of bed 21:00-21:30: 390 asleep, placed by
+// --tz; the same night in Google's derived copy: once. Nov 5 a 2-hour nap: never a night. Unreadable: a stage 9, a span
+// backwards, a 30-hour stage. Not read: a heart-rate point in the file. A heart-rate All Data file never opened.
+const TZ36 = 'Asia/Hong_Kong', NOW36 = '2026-12-01T00:00:00Z';
+function gfPoint(stage, a, b, o) {
+  o = o || {};
+  const ns = iso => String(Date.parse(iso)) + '000000';
+  return '{"fitValue":[{"value":{"intVal":' + stage + '}}],"originDataSourceId":"' + (o.pad || 'SECRETDEVICE') + '","endTimeNanos":' + (o.endStr ? JSON.stringify(ns(b)) : ns(b)) +
+    ',"dataTypeName":"' + (o.type || 'com.google.sleep.segment') + '","startTimeNanos":' + ns(a) + ',"modifiedTimeMillis":1700000000000,"rawTimestampNanos":0}';
+}
+function gfSegFile(dir, name, source, points) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), '{\n  "Data Source": "' + source + '",\n  "Data Points": [\n' + points.join(',\n') + '\n  ]\n}\n'); }
+function googleFitRawSleep(root) {
+  const fit = path.join(root, 'Takeout', 'Fit'), ad = path.join(fit, 'すべてのデータ');
+  const seg = (act, a, b) => ({ fitnessActivity: act, startTime: a, endTime: b });
+  gfSession(path.join(fit, 'All Sessions'), '2026-11-01T23_00_00+08_00_SLEEP.json', { fitnessActivity: 'sleep', startTime: '2026-11-01T15:00:00.000Z', endTime: '2026-11-01T23:00:00.000Z',
+    segment: [seg('sleep.light', '2026-11-01T15:00:00.000Z', '2026-11-01T19:00:00.000Z'), seg('sleep.awake', '2026-11-01T19:00:00.000Z', '2026-11-01T19:20:00.000Z'),
+      seg('sleep.deep', '2026-11-01T19:20:00.000Z', '2026-11-01T21:00:00.000Z'), seg('sleep.rem', '2026-11-01T21:00:00.000Z', '2026-11-01T23:00:00.000Z')] });
+  const nov3 = big => [gfPoint(4, '2026-11-03T14:00:00Z', '2026-11-03T17:00:00Z'), gfPoint(1, '2026-11-03T17:00:00Z', '2026-11-03T17:30:00Z'),
+    gfPoint(5, '2026-11-03T17:30:00Z', '2026-11-03T19:00:00Z', big ? { endStr: true, pad: 'x'.repeat(1100000) } : {}), gfPoint(6, '2026-11-03T19:00:00Z', '2026-11-03T21:00:00Z'),
+    gfPoint(3, '2026-11-03T21:00:00Z', '2026-11-03T21:30:00Z')];
+  gfSegFile(ad, 'raw_com.google.sleep.segment_com.SECRETAPP.sleep.json', 'raw:com.google.sleep.segment:com.SECRETAPP.sleep:', [
+    gfPoint(4, '2026-11-01T15:00:00Z', '2026-11-01T19:00:00Z'), gfPoint(5, '2026-11-01T19:20:00Z', '2026-11-01T21:00:00Z'), gfPoint(6, '2026-11-01T21:00:00Z', '2026-11-01T23:00:00Z')]
+    .concat(nov3(true), [gfPoint(4, '2026-11-05T05:00:00Z', '2026-11-05T07:00:00Z'), gfPoint(9, '2026-11-06T15:00:00Z', '2026-11-06T22:00:00Z'), gfPoint(4, '2026-11-08T22:00:00Z', '2026-11-08T15:00:00Z'),
+      gfPoint(2, '2026-11-10T00:00:00Z', '2026-11-11T06:00:00Z'), gfPoint(72, '2026-11-12T00:00:00Z', '2026-11-12T00:01:00Z', { type: 'com.google.heart_rate.bpm' })]));
+  gfSegFile(ad, 'derived_com.google.sleep.segment_com.google.android.gms_merged.json', 'derived:com.google.sleep.segment:com.google.android.gms:merged', nov3(false));
+  gfSegFile(ad, 'derived_com.google.heart_rate.bpm_com.google.android.gms_merge_heart_rate_bpm.json', 'SECRETHR', [gfPoint(72, '2026-11-03T15:00:00Z', '2026-11-03T15:01:00Z', { type: 'com.google.heart_rate.bpm' })]);
+  return root;
+}
+// The checks on the step 36 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function googleFitRawChecks(Mx, dir) {
+  const bad = [];
+  let raws;
+  try { raws = Mx.readHealth(dir, { tz: TZ36 }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'googlefit' && r.account === true)) bad.push('one Google Fit account export: ' + JSON.stringify(raws.map(x => [x.format, x.account])));
+  if (!(r && r.unreadable === 3 && r.notRead === 1 && r.filesNotRead === 1)) bad.push('counts: a stage 9, a backwards span and a 30-hour stage unreadable (3); a heart-rate point not read (1); the heart-rate file never opened (1): ' + JSON.stringify(r && { u: r.unreadable, n: r.notRead, f: r.filesNotRead }));
+  let g;
+  try { g = Mx.ownRecords(raws, [ME], { now: NOW36, tz: TZ36 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+  const nights = g.own.filter(x => x.kind === 'night'), at = (x, iso) => x && Date.parse(x.date) === Date.parse(iso);
+  if (!(nights.length === 2 && nights[0].mins === 460 && at(nights[0], '2026-11-01T15:00:00Z') && nights[1].mins === 390 && at(nights[1], '2026-11-03T14:00:00Z') && !nights[1].off && Date.parse(nights[1].end) === Date.parse('2026-11-03T21:00:00Z')))
+    bad.push('two nights: Nov 1 460 (a session and its stages once), Nov 3 390 from stages alone (light + deep + REM, not awake or out of bed; its derived copy once), placed by --tz; a 2-hour nap never a night: ' + JSON.stringify(nights.map(x => [x.date, x.end, x.mins, x.off])));
+  if (!(nights[1] && /^(raw|derived)_com\.google\.sleep\.segment\.json~[0-9a-f]{4}$/.test(nights[1].health))) bad.push('a stage night cites its file, without the app\'s package: ' + JSON.stringify(nights[1] && nights[1].health));
+  if (/SECRET/.test(JSON.stringify(g))) bad.push('no app package, device or other stream leaves the gate');
+  const hc = { source: 'health', format: 'health-connect', key: 'health|hc36', file: 'health_connect_export.db~0036', sources: ['Fit'], notRead: 0, inBed: 0, unreadable: 0,
+    samples: [{ k: 'sleep', src: 0, a: Date.parse('2026-11-03T14:05:00Z'), b: Date.parse('2026-11-03T20:55:00Z'), off: '+08:00', offEnd: '+08:00', v: 380, line: 7 }] };
+  let both;
+  try { both = Mx.ownRecords(raws.concat([hc]), [ME, 'Fit'], { now: NOW36, tz: TZ36 }).own.filter(x => x.kind === 'night'); } catch (e) { return bad.concat(['with Health Connect: ' + e.message]); }
+  if (!(both.length === 2 && both[1].mins >= 390 && both[1].mins <= 420)) bad.push('a stage night also in Health Connect counts once (merged, never summed): ' + JSON.stringify(both.map(x => x.mins)));
+  let alone;
+  try { alone = Mx.readHealth(path.join(dir, 'Takeout', 'Fit', 'すべてのデータ', 'derived_com.google.sleep.segment_com.google.android.gms_merged.json'), { tz: TZ36 })[0]; } catch (e) { alone = { error: e.message }; }
+  if (!(alone.format === 'googlefit' && alone.samples.length === 3)) bad.push('a sleep-stage file named alone is read as Google Fit\'s: ' + JSON.stringify(alone.error || [alone.format, alone.samples && alone.samples.length]));
+  let folder;
+  try { folder = Mx.readHealth(path.join(dir, 'Takeout', 'Fit', 'すべてのデータ'), { tz: TZ36 }); } catch (e) { folder = e.message; }
+  if (!(Array.isArray(folder) && folder.length === 1 && folder[0].format === 'googlefit' && folder[0].samples.length === 10)) bad.push('an All Data folder alone is a Google Fit export: ' + JSON.stringify(Array.isArray(folder) ? folder.map(x => [x.format, x.samples.length]) : folder).slice(0, 200));
+  return bad;
+}
+{
+  const t36 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step36-'));
+  const gd = googleFitRawSleep(path.join(t36, 'takeout_SECRETUSER'));
+  const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+  fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+  fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+  try { M.readHealth(gd, { tz: TZ36 }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+  const op = [...new Set(opened)];
+  ok(op.length === 3 && op.every(b => /_com\.google\.sleep\.segment_/.test(b) || /_SLEEP\.json$/.test(b)),
+    'google fit raw sleep: only the sleep-stage files and the session are opened; the heart-rate stream never: ' + op.join());
+  ok(M.GF_SEG.test('raw_com.google.sleep.segment_com.urbandroid.sleep.json') && M.GF_SEG.test('derived_com.google.sleep.segment_com.google.android.gms_merged.json') && M.GF_SEG.test('raw_com.google.sleep.segment.json') &&
+    !M.GF_SEG.test('derived_com.google.step_count.delta_com.google.android.gms_merge_step_deltas.json') && !M.GF_SEG.test('raw_com.google.activity.segment_x.json') &&
+    ['sleep-2026-11-02.json', 'sleep_result.json', 'sleepmodel.csv', 'sleep.csv', 'sleeps.csv', 'SLEEP_1730505600.csv', '2026-11-01T23_00_00+08_00_SLEEP.json'].every(n => !M.GF_SEG.test(n)),
+    'google fit raw sleep: the stage file names match no other reader\'s, and no other All Data stream');
+  ok(M.gfNanos(1620285780000000000) === 1620285780000 && M.gfNanos('1620285780123456789') === 1620285780123 && M.gfNanos('x') === null && M.gfNanos(0) === null &&
+    M.gfStage({ fitValue: [{ value: { intVal: 5 } }] }) === 5 && M.gfStage({ fitValue: [{ value: { intVal: 9 } }] }) === null && M.gfStage({ fitValue: [{ value: { fpVal: 5 } }] }) === null,
+    'google fit raw sleep: nanoseconds as a number or a string of digits, before 2000 refused; a stage is a documented int');
+  const bad36 = googleFitRawChecks(M, gd);
+  ok(!bad36.length, 'google fit seam (step 36): stage-only nights read at --tz, light + deep + REM asleep, a session\'s, a derived copy\'s and Health Connect\'s copy once, a nap never a night, bad points counted, a point across a read chunk whole, the package never cited: ' + bad36.join('; '));
+  const bad34again = googleFitChecks(M, googleFitTakeout(path.join(t36, 'en_SECRETUSER')));
+  ok(!bad34again.length, 'google fit (step 36): the step 34 Takeout still reads as before: ' + bad34again.join('; '));
+  const notFit = path.join(t36, 'broken', 'raw_com.google.sleep.segment_x.json');
+  fs.mkdirSync(path.dirname(notFit), { recursive: true }); fs.writeFileSync(notFit, '[{"fitValue":[]}]');
+  let broken = '';
+  try { M.readHealth(notFit, { tz: TZ36 }); } catch (e) { broken = e.message; }
+  ok(/is not a Google Fit sleep segment file \(no "Data Points" list\)\. Nothing was written\./.test(broken), 'a sleep-stage file with no "Data Points" list stops the run, said: ' + broken);
+  const said = lang => {
+    const o = path.join(t36, 'out-' + lang);
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', TZ36, '--lang', lang, '--health', gd, '--out', o, '--answers', path.join(t36, 'ans')], { encoding: 'utf8' });
+    return r.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + r.status + ' ' + r.stderr;
+  };
+  const en36 = said('en'), zh36 = said('zh');
+  ok(/\.json~[0-9a-f]{4}/.test(en36) && /\.json~[0-9a-f]{4}/.test(zh36) && !/SECRET/.test(en36 + zh36) && !/"steps-method":"(?!hour-split")/.test(en36) && /om:numbers/.test(en36),
+    'a Google Fit Takeout with raw sleep reads end to end in both languages, keeps steps-method hour-split, and leaks no app, device or folder name: ' + en36.slice(0, 200));
+  const muts = [
+    ['an awake or out-of-bed stage read as asleep', 'GF_SEG_ASLEEP = new Set([2, 4, 5, 6])', 'GF_SEG_ASLEEP = new Set([1, 2, 3, 4, 5, 6])'],
+    ['an unknown stage read', 'return Number.isInteger(v) && GF_SEG_KNOWN.has(v) ? v : null;', 'return Number.isInteger(v) ? v : null;'],
+    ['another data type read as a stage', "if (x.dataTypeName !== undefined && x.dataTypeName !== GF_SEG_TYPE) { raw.notRead++; return; } // not a sleep stage", ''],
+    ['a stage over 24 hours kept', 'if (a === null || b === null || !(b > a) || b - a > 864e5 || st === null)', 'if (a === null || b === null || !(b > a) || st === null)'],
+    ['nanoseconds as a string not read', ": typeof v === 'string' && /^\\d{1,22}$/.test(v) ? Number(BigInt(v) / 1000000n) : NaN;", ': NaN;'],
+    ['a point across a read chunk cut', "if (from >= 0) { parts.push(Buffer.from(buf.subarray(from, got))); from = 0; } // a point runs on into the next chunk", ''],
+    ['the app\'s package cited', ".replace(/^((?:raw|derived)_com\\.google\\.sleep\\.segment)[^~]*~/i, '$1.json~'); // the app's package in the name never cited", '; //'],
+    ['stage files never found', "else if (GF_SEG.test(e.name)) found.googleFitSeg.push(f); // step 36", '// step 36'],
+    ['a lone stage file not routed', 'else if (GF_SEG.test(b)) files.googleFitSeg.push(p); // step 36', '// step 36'],
+    ['a folder of stage files alone skipped', 'if (files.googleFitDay.length + files.googleFitSleep.length + files.googleFitSeg.length) out.push(', 'if (files.googleFitDay.length + files.googleFitSleep.length) out.push('],
+    ['a stage given a UTC offset, not placed by --tz', "raw.samples.push({ k: 'sleep', src: 0, a, b, v: (b - a) / 6e4, line: n, file: cite });", "raw.samples.push({ k: 'sleep', src: 0, a, b, v: (b - a) / 6e4, line: n, file: cite, off: '+00:00', offEnd: '+00:00' });"],
+  ];
+  const src36 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src36.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t36, from, to); } catch (e) { return false; } try { return !Mx || !googleFitRawChecks(Mx, gd).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'google fit seam (step 36): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/and All Data\/raw_com\.google\.sleep\.segment\*\.json \(the stages a sleep app wrote with no session: light, deep/.test(M.GUIDE) && /placed by --tz; a night also in a session counts once\)/.test(M.GUIDE) &&
+    /the rest of All Data are never read/.test(M.GUIDE),
+    'the guide (step 36) says the sleep-stage files are read, how, that a night in a session too counts once, and that the rest of All Data is never read');
+  const brief36 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Google Fit's raw sleep \(step 36\)/.test(brief36) && /Do such nights exist apart from sessions\.\*\* Yes/.test(brief36) && /What has been seen\./.test(brief36) && /pottal-portal\.com/.test(brief36) &&
+    /\*\*Streamed\*\*/.test(brief36) && /\*\*placed by `--tz`\*\*/.test(brief36) && /\*\*A nap is never a night\*\*/.test(brief36) && /Rejected as evidence: bighydro\/logbook PR 202/.test(brief36) &&
+    /Google Fit's raw sleep \(step 36\) keeps no state/.test(brief36) && /^36\. Google Fit's raw sleep[^\n]*\*\*Shipped 2026-12-10\*\*/m.test(brief36) && /^37\. Google Fit's older steps/m.test(brief36) && !/^38\. /m.test(brief36),
+    'BRIEF.md says such nights exist, what was seen and where, what is read and how, counting once, what never leaves, rough edges, marks step 36 shipped and names step 37');
+  const page36 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status36 = (page36.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 36 shipped: Google Fit's raw sleep\./.test(status36) && /raw_com\.google\.sleep\.segment\*\.json/.test(status36) && /steps-method: hour-split/.test(status36) &&
+    /Next: Google Fit's older steps/.test(status36) && !/Next: raw sleep from a Google Fit Takeout/.test(page36) && /第三十六步已上線：Google Fit 之原始睡眠/.test(page36) && /下一步：Google Fit 之舊步數/.test(page36) &&
+    /<li data-en="Google Fit's raw sleep[^"]*Shipped: All Data\/raw_com\.google\.sleep\.segment[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Google Fit's older steps[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page36) &&
+    status36.indexOf('Step 36 shipped') < status36.indexOf('Step 35 shipped'),
+    'ROADMAP and STATUS mark step 36 shipped, in both languages, and name step 37: ' + status36.slice(0, 160));
+  fs.rmSync(t36, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
