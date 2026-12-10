@@ -869,8 +869,8 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Garmin's steps/.test(page) && /<li data-en="Garmin's steps[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 23');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Garmin's hours/.test(page) && /<li data-en="Garmin's hours[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 24');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
   /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
   /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
@@ -926,15 +926,25 @@ ok(/<li data-en="Your working day, with its breaks[^"]*Shipped: working hours, f
   /第二十二步已上線：你的工作日及其間之休息/.test(page) && /work-hours: breaks-90，以首尾計之解讀於 move-meet 列為「方法已改，不作比較」/.test(page),
   'ROADMAP and STATUS mark step 22 (your working day, with its breaks) shipped, in both languages, and name step 23: ' + status);
 ok(/<li data-en="Garmin's steps[^"]*Shipped: calendarDate and totalSteps only[^"]*no hours, so left out of move-meet and said; Garmin's FIT files never opened; only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Garmin's hours/.test(page) &&
-  /Step 23 shipped: Garmin's steps/.test(status) && /UDSFile_\*\.json/.test(status) && /left out of walked hours \(move-meet\), said/.test(status) && /never opened/.test(status) && /steps-method: hour-split\) and no earlier reading loses its comparison/.test(status) && /Next: Garmin's hours/.test(status) &&
-  /第二十三步已上線：Garmin 之步數/.test(page) && /此步只增來源：步數計法不變/.test(page) && /下一步：Garmin 之逐小時/.test(page) && !/Next: Garmin's steps/.test(page),
+  /Step 23 shipped: Garmin's steps/.test(status) && /UDSFile_\*\.json/.test(status) && /left out of walked hours \(move-meet\), said/.test(status) && /never opened/.test(status) && /steps-method: hour-split\) and no earlier reading loses its comparison/.test(status) &&
+  /第二十三步已上線：Garmin 之步數/.test(page) && /此步只增來源：步數計法不變/.test(page) && !/Next: Garmin's steps/.test(page),
   'ROADMAP and STATUS mark step 23 (Garmin\'s steps) shipped, in both languages, and name step 24: ' + status);
+ok(/<li data-en="Garmin's hours[^"]*Shipped: the zip read one entry at a time with Node's zlib, each FIT file's type first, only monitoring files decoded \(activity files and their GPS routes never\)[^"]*Garmin's day total the check \(hours kept when under 250 short\); only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Samsung Health/.test(page) &&
+  /Step 24 shipped: Garmin's hours/.test(status) && /UploadedFiles_\*\.zip/.test(status) && /stop at their type and are never decoded/.test(status) && /less than 250 steps/.test(status) && /Next: Samsung Health/.test(status) && !/Next: Garmin's hours/.test(page) &&
+  /第二十四步已上線：Garmin 之逐小時/.test(page) && /活動檔（你的運動及其 GPS 路線）只讀類型，從不解碼/.test(page) && /下一步：Samsung Health/.test(page) && !/下一步：Garmin 之逐小時/.test(page),
+  'ROADMAP and STATUS mark step 24 (Garmin\'s hours) shipped, in both languages, and name step 25: ' + status);
+ok(/## Garmin's hours \(step 24\)/.test(brief14) && /What the FIT files hold/.test(brief14) && /Is it worth it\./.test(brief14) && /What is read, and what never is/.test(brief14) && /never decoded/.test(brief14) &&
+  /From running counts to hours/.test(brief14) && /A day with both a UDSFile total and FIT hours/.test(brief14) && /`MOVE_STEPS`/.test(brief14) && /Only a source is added/.test(brief14) &&
+  /24\. Garmin's hours[^\n]*Shipped/.test(brief14) && /^25\. Samsung Health/m.test(brief14) && /Garmin's hours \(step 24\) keeps no state/.test(brief14),
+  'BRIEF.md says what the FIT files hold, why reading them is worth it, what is never decoded, how counts become hours, how a day with both counts, marks step 24 shipped and names step 25');
 ok(/## Garmin's steps \(step 23\)/.test(brief14) && /Where a Garmin export keeps steps/.test(brief14) && /DI-Connect-Aggregator\/UDSFile_/.test(brief14) && /UploadedFiles_\*\.zip/.test(brief14) && /What is not read, and why/.test(brief14) &&
   /Only a source is added/.test(brief14) && /`steps-method` stays `hour-split`/.test(brief14) && /community readers/.test(brief14) &&
   /23\. Garmin's steps[^\n]*Shipped/.test(brief14) && /^24\. Garmin's hours/m.test(brief14) && /Garmin's steps \(step 23\) keeps no state/.test(brief14),
   'BRIEF.md says where a Garmin export keeps steps, which file is read and why, what is not read, that only a source is added, marks step 23 shipped and names step 24');
-ok(/UDSFile_\*\.json/.test(M.GUIDE) && /calendarDate and totalSteps only/.test(M.GUIDE) && /binary FIT files inside UploadedFiles_\*\.zip: never opened/.test(M.GUIDE) && /A day Oura or Garmin counted only as a total has no hours/.test(M.GUIDE),
-  'the guide names the Garmin file read for steps, the two fields, that its FIT files are never opened, and that a Garmin day has no hours');
+ok(/UDSFile_\*\.json/.test(M.GUIDE) && /calendarDate and totalSteps only/.test(M.GUIDE) && /monitoring FIT files inside UploadedFiles_\*\.zip/.test(M.GUIDE) && /A day Oura or Garmin counted only as a total \(Garmin: no FIT hours\) has no hours/.test(M.GUIDE),
+  'the guide names the Garmin file read for steps, the two fields, the FIT files read for hours (step 24), and that a Garmin day without them has no hours');
+ok(/Activity FIT files \(your workouts and their GPS routes\)/.test(M.GUIDE) && /stop at their type and are never decoded/.test(M.GUIDE) && /only monitoring files are decoded past it/.test(M.GUIDE) && /less than 250 steps/.test(M.GUIDE) && /refused, counted, and said/.test(M.GUIDE),
+  'the guide (step 24) says only monitoring FIT files are decoded, activity files and their routes never, a broken file is refused and said, and how the hours are checked');
 ok(/## Your working day, with its breaks \(step 22\)/.test(brief14) && /What the mirror sees of a working day/.test(brief14) && /The cut: 90 minutes, fixed/.test(brief14) && /owner's own median gap/.test(brief14) &&
   /What rests on working hours/.test(brief14) && /`focus-blocks` counts solo calendar blocks/.test(brief14) && /"work-hours":"breaks-90"/.test(brief14) && /separate word from `steps-method`/.test(brief14) &&
   /22\. Your working day, with its breaks[^\n]*Shipped/.test(brief14) && /^23\. Garmin's steps/m.test(brief14) && /Your working day, with its breaks \(step 22\) keeps no state/.test(brief14),
@@ -1018,13 +1028,14 @@ ok(/## More of your own words \(step 8\)/.test(brief) && /Order of cost/.test(br
 // Shipped == tested: the file a stranger downloads (served from this repo) must be the file these tests ran,
 // and the hash they check it against (mirror.js.sha256 and the page) must be that file's hash.
 const crypto = require('crypto');
+const zlib = require('zlib');
 const shipped = fs.readFileSync(path.join(__dirname, 'mirror.js'));
 const sha = crypto.createHash('sha256').update(shipped).digest('hex');
 const shaFile = fs.existsSync(path.join(__dirname, 'mirror.js.sha256')) ? fs.readFileSync(path.join(__dirname, 'mirror.js.sha256'), 'utf8') : '';
 ok(shaFile === sha + '  mirror.js\n', 'mirror.js.sha256 is the SHA-256 of the tested mirror.js (expected "' + sha + '  mirror.js")');
 ok(new RegExp('<code id="sha256">' + sha + '</code>').test(page), 'page prints the SHA-256 of the tested mirror.js (' + sha + ')');
 ok(require.resolve('./mirror.js') === path.join(__dirname, 'mirror.js') && shipped.equals(fs.readFileSync(require.resolve('./mirror.js'))), 'the tested module is the shipped file');
-ok(!fs.existsSync(path.join(__dirname, 'package.json')) && !/\brequire\(['"](?!fs['"]|os['"]|path['"]|crypto['"]|child_process['"]|node:sqlite['"])/.test(src), 'mirror.js needs nothing but Node built-ins (no package, no install step; node:sqlite is built into Node 22.13+, step 18)');
+ok(!fs.existsSync(path.join(__dirname, 'package.json')) && !/\brequire\(['"](?!fs['"]|os['"]|path['"]|crypto['"]|child_process['"]|zlib['"]|node:sqlite['"])/.test(src), 'mirror.js needs nothing but Node built-ins (no package, no install step; node:sqlite is built into Node 22.13+, step 18; zlib for the Garmin zip, step 24)');
 const runCmd = (/<pre class="cmd" id="run-cmd"><code>([\s\S]*?)<\/code><\/pre>/.exec(page) || [])[1] || '';
 ok(/^curl -fsSLO https:\/\/openmirror\.dawnstudio\.app\/mirror\.js$/m.test(runCmd) && /^curl -fsSLO https:\/\/openmirror\.dawnstudio\.app\/mirror\.js\.sha256$/m.test(runCmd) &&
    /^shasum -a 256 -c mirror\.js\.sha256$/m.test(runCmd) && /^node mirror\.js$/m.test(runCmd) && /^node mirror\.js --me \S+/m.test(runCmd), 'page "Run it yourself" carries the exact commands: download, checksum, first run, run');
@@ -2301,8 +2312,8 @@ function moveChecks(Mx) {
   ok(keys(withH) === keys(without) && !without.claims.some(k => /move-meet/.test(k.id)), 'step 20 adds move-meet only: every other line, id and key is the same with or without hours');
   const t20 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step20-'));
   const muts = [
-    ['no hours leave the gate', 'if (d.hours.size && steps === hourMerged)', 'if (false)'],
-    ['a day-only day given hours', 'if (d.hours.size && steps === hourMerged)', 'if (d.hours.size)'],
+    ['no hours leave the gate', 'if (d.hours.size && (steps === hourMerged || selfChecked))', 'if (false)'],
+    ['a day-only day given hours', 'if (d.hours.size && (steps === hourMerged || selfChecked))', 'if (d.hours.size)'],
     ['hours summed across devices', 'hours[hr] = Math.round(Math.max(...h.values()));', 'hours[hr] = [...h.values()].reduce((p, q) => p + q, 0);'],
     ['any step is a walked hour', 'if (r.hours[h] >= MOVE_STEPS) moving++;', 'if (r.hours[h] > 0) moving++;'],
     ['every meeting day crowded', 'w.meets.length >= CROWDED ?', 'w.meets.length >= 1 ?'],
@@ -2534,7 +2545,7 @@ function breakChecks(Mx) {
 // (no step day); Nov 10: a { retro: false } stub; Nov 11: totalSteps null; then a bad date and a string count (both
 // unreadable, counted). Nov 12 is a day an Apple phone also counted by the hour (1,000): Garmin's 9,000 total wins
 // and carries no hours. Nov 13: the phone's 3,000 by the hour beats Garmin's 2,000: hours kept. Every other file
-// (heart rate, a profile, the uploaded FIT zip) is never opened.
+// (heart rate, a profile) is never opened; the uploaded FIT zip here is not a zip, so it is opened and refused (step 24).
 const TZ23 = 'Pacific/Auckland', NOW23 = '2026-12-01T00:00:00Z';
 function garminExport(root) {
   const ag = path.join(root, 'DI_CONNECT', 'DI-Connect-Aggregator'), we = path.join(root, 'DI_CONNECT', 'DI-Connect-Wellness');
@@ -2572,7 +2583,7 @@ function garminChecks(Mx, dir) {
   try { raws = Mx.readHealth(dir, { tz: TZ23 }); } catch (e) { return ['read: ' + e.message]; }
   const r = raws[0];
   if (!(raws.length === 1 && r.format === 'garmin' && r.account === true && r.sources.join() === 'Garmin account')) bad.push('one Garmin account export: ' + JSON.stringify(raws.map(x => x.format)));
-  if (!(r.unreadable === 2 && r.filesNotRead === 3)) bad.push('counts: a bad date and a string count unreadable (2); heart rate, profile and the FIT zip never opened (3): ' + JSON.stringify({ u: r.unreadable, f: r.filesNotRead }));
+  if (!(r.unreadable === 2 && r.filesNotRead === 2 && r.fitRefused === 1)) bad.push('counts: a bad date and a string count unreadable (2); heart rate and profile never opened (2); the FIT zip that is not a zip refused (1, step 24): ' + JSON.stringify({ u: r.unreadable, f: r.filesNotRead, z: r.fitRefused }));
   let g;
   try { g = Mx.ownRecords(raws.concat([garminPhone()]), [ME, 'Phone'], { now: NOW23, tz: TZ23 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
   const st = g.own.filter(x => x.kind === 'steps'), on = d => st.find(x => Mx.localParts(x.date, TZ23).day === '2026-11-' + String(d).padStart(2, '0'));
@@ -2607,8 +2618,8 @@ function garminChecks(Mx, dir) {
   fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
   fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
   try { M.readHealth(gd, { tz: TZ23 }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
-  ok(opened.sort().join() === '2026-11-01_2026-11-30_123456789_sleepData.json,UDSFile_2026-11-01_2026-11-30_123456789.json',
-    'garmin: only sleepData and UDSFile are opened; heart rate, profile and the uploaded FIT zip never: ' + opened.join());
+  ok(opened.sort().join() === '2026-11-01_2026-11-30_123456789_sleepData.json,UDSFile_2026-11-01_2026-11-30_123456789.json,UploadedFiles_0-_Part1.zip',
+    'garmin: only sleepData, UDSFile and (step 24) the uploaded FIT zip are opened; heart rate and profile never: ' + opened.join());
   const bad23 = garminChecks(M, gd);
   ok(!bad23.length, 'garmin steps seam (step 23): UDSFile day totals, older date forms, no hours, competing with the hour-merged day, masked cites, method unchanged: ' + bad23.join('; '));
   // Unchanged: an export with no Garmin steps reads exactly as before (an Apple day by the hour, its line and key).
@@ -2617,7 +2628,7 @@ function garminChecks(Mx, dir) {
   const muts = [
     ['UDSFile never found', "else if (GARMIN_STEPS.test(e.name)) found.garminSteps.push(f);", ''],
     ['UDSFile never read', "for (const f of files.garminSteps || [])", 'for (const f of [])'],
-    ['a day total given hours', "file: cite, day: true }); // a day total: no hour to merge by (step 19)\n    });\n  }\n  return raw;\n}\n// ---- how you rest, from Android", "file: cite }); // a day total: no hour to merge by (step 19)\n    });\n  }\n  return raw;\n}\n// ---- how you rest, from Android"],
+    ['a day total given hours', "file: cite, day: true }); // a day total: no hour to merge by (step 19)\n    });\n  }\n  if ((files.garminFit", "file: cite }); // a day total: no hour to merge by (step 19)\n    });\n  }\n  if ((files.garminFit"],
     ['a date read at UTC midnight', "const a = wallToUtc({ y: day.y, mo: day.mo, d: day.d, h: 12, mi: 0, s: 0 }, tz);", 'const a = Date.UTC(day.y, day.mo - 1, day.d);'],
     ['the object form not read', "typeof v === 'object' ? v.date || '' : v || ''", "typeof v === 'object' ? '' : v || ''"],
     ['the older US date not read', "} else if ((m = GARMIN_DAY_US.exec(t)) && MONTHS.includes(m[1])) {", '} else if (false) {'],
@@ -2627,12 +2638,193 @@ function garminChecks(Mx, dir) {
     ['a 0 kept as a step day', "      if (!v) return;\n      const a = wallToUtc({ y: day.y", "      const a = wallToUtc({ y: day.y"],
     ['tz not passed in a folder', "out.push(parseGarmin(p, files, tz, other()))", "out.push(parseGarmin(p, files, undefined, other()))"],
     ['a lone UDSFile not routed', "else if (GARMIN_STEPS.test(b)) files.garminSteps.push(p);", ''],
-    ['a steps-only export skipped', "if (files.garminSleep.length + files.garminSteps.length) out.push", "if (files.garminSleep.length) out.push"],
+    ['a steps-only export skipped', "if (files.garminSleep.length + files.garminSteps.length + files.garminFit.length) out.push", "if (files.garminSleep.length + files.garminFit.length) out.push"],
   ];
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t23, from, to); } catch (e) { return false; } try { return !Mx || !garminChecks(Mx, gd).length; } catch (e) { return false; } }).map(m => m[0]);
   const missing = muts.filter(([, from]) => !fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8').includes(from)).map(m => m[0]);
   ok(!survived.length && !missing.length, 'garmin steps seam (step 23): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
   fs.rmSync(t23, { recursive: true, force: true });
+}
+
+// --- step 24: Garmin's hours (the watch's monitoring FIT files, inside UploadedFiles_*.zip) ------------------------
+// A FIT writer and a zip writer of the test's own (Garmin's FIT protocol: 14-byte header, definition then data messages,
+// CRC-16 over header and data; the zip: local headers, central directory, end record, CRC-32), so the reader is checked
+// against bytes laid out by the published formats, not by itself. Hong Kong, the watch at +08:00 (monitoring_info).
+// File A (monitoring_b), Nov 2: walking 100 by 08:00 (from midnight: 12.5 an hour), sedentary 50 at 09:00 (not steps,
+// but an interval's start), walking 700 at 09:30 (600 in 09:00–09:30), 1000 at 10:15 (300: 200 in hour 9, 100 in 10),
+// running 400 at 10:30 (its first of the day: since 10:15), walking 1250 at 11:00 written as timestamp_16 (250 since
+// 10:30), 1300 at 11:00:20 written with a compressed time header (50 in hour 11). Nov 2: 1700, hours 9 = 800,
+// 10 = 750. Nov 3: walking 300 at 08:00 (a new day: from midnight), 2300 at 08:30 (2000 in hour 8).
+// File B repeats Nov 3 (an overlapping upload): counted once. File C (big-endian, no monitoring_info: --tz), Nov 5:
+// walking 1000 at 12:00. An activity file (type 4) whose body is not FIT at all: its type only, never decoded. A
+// monitoring file with a broken CRC: refused. A text entry: never opened. File A is stored, the rest deflated.
+// UDSFile: Nov 2 1700 (= the hours), Nov 3 2400 (hours 2300: 100 short, under 250: hours kept, the day 2400),
+// Nov 4 5000 (no FIT: no hours), Nov 5 3000 (hours 1000: 2000 short: the total alone, no hours).
+const TZ24 = 'Asia/Hong_Kong', NOW24 = '2026-12-01T00:00:00Z';
+const fitT = iso => (Date.parse(iso) - 631065600000) / 1000;
+function fitCrc16(b) { // CRC-16/ARC, bit by bit (not the reader's nibble table)
+  let c = 0;
+  for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xA001 : c >>> 1; }
+  return c;
+}
+// recs: { num, fields: [[number, size, value]], big?, compressed?: FIT seconds }; the file_id comes first.
+function fitBytes(type, recs, opts) {
+  opts = opts || {};
+  const parts = [];
+  const def = (local, num, fields, big) => {
+    const b = Buffer.alloc(6 + 3 * fields.length);
+    b[0] = 0x40 | local; b[2] = big ? 1 : 0; if (big) b.writeUInt16BE(num, 3); else b.writeUInt16LE(num, 3); b[5] = fields.length;
+    fields.forEach(([fn, sz], k) => { b[6 + 3 * k] = fn; b[7 + 3 * k] = sz; b[8 + 3 * k] = sz === 1 ? 0x02 : sz === 2 ? 0x84 : 0x86; });
+    parts.push(b);
+  };
+  const data = (hdr, fields, big) => {
+    const b = Buffer.alloc(1 + fields.reduce((a, f) => a + f[1], 0));
+    b[0] = hdr;
+    let j = 1;
+    for (const [, sz, v] of fields) { if (sz === 1) b[j] = v; else if (sz === 2) { if (big) b.writeUInt16BE(v, j); else b.writeUInt16LE(v, j); } else if (big) b.writeUInt32BE(v, j); else b.writeUInt32LE(v, j); j += sz; }
+    parts.push(b);
+  };
+  [{ num: 0, fields: [[0, 1, type], [1, 2, 1], [4, 4, fitT('2026-11-01T00:00:00Z')]] }].concat(recs).forEach(r => {
+    if (r.compressed !== undefined) { def(1, r.num, r.fields, r.big); data(0x80 | (1 << 5) | (r.compressed & 0x1F), r.fields, r.big); return; }
+    def(0, r.num, r.fields, r.big); data(0, r.fields, r.big);
+  });
+  let body = Buffer.concat(parts);
+  if (opts.tail) body = Buffer.concat([body, opts.tail]);
+  const h = Buffer.alloc(14);
+  h[0] = 14; h[1] = 0x20; h.writeUInt16LE(2132, 2); h.writeUInt32LE(body.length, 4); h.write('.FIT', 8, 'latin1'); h.writeUInt16LE(fitCrc16(h.subarray(0, 12)), 12);
+  const all = Buffer.concat([h, body]), crc = Buffer.alloc(2);
+  crc.writeUInt16LE(fitCrc16(all) ^ (opts.badCrc ? 0xFFFF : 0), 0);
+  return Buffer.concat([all, crc]);
+}
+const mon = (iso, act, cum, extra) => ({ num: 55, fields: [[253, 4, fitT(iso)], [5, 1, act], [3, 4, cum]].concat(extra || []) });
+const info = iso => ({ num: 103, fields: [[253, 4, fitT(iso)], [0, 4, fitT(iso) + 8 * 3600]] });
+function crc32(b) { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xEDB88320 : c >>> 1; } return ~c >>> 0; }
+function zipBytes(entries) { // [{ name, data, stored? }]
+  const locals = [], central = [];
+  let off = 0;
+  for (const e of entries) {
+    const name = Buffer.from(e.name), body = e.stored ? e.data : zlib.deflateRawSync(e.data), crc = crc32(e.data);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(e.stored ? 0 : 8, 8); lh.writeUInt32LE(crc, 14);
+    lh.writeUInt32LE(body.length, 18); lh.writeUInt32LE(e.data.length, 22); lh.writeUInt16LE(name.length, 26);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(e.stored ? 0 : 8, 10); ch.writeUInt32LE(crc, 16);
+    ch.writeUInt32LE(body.length, 20); ch.writeUInt32LE(e.data.length, 24); ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(off, 42);
+    locals.push(lh, name, body); central.push(ch, name);
+    off += 30 + name.length + body.length;
+  }
+  const cd = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat(locals.concat([cd, end]));
+}
+function garminFitExport(root) {
+  const up = path.join(root, 'DI_CONNECT', 'DI-Connect-Uploaded-Files'), ag = path.join(root, 'DI_CONNECT', 'DI-Connect-Aggregator');
+  [up, ag].forEach(d => fs.mkdirSync(d, { recursive: true }));
+  const h = (d, hms) => '2026-11-0' + d + 'T' + hms + '+08:00';
+  const nov3 = [mon(h(3, '08:00:00'), 6, 300), mon(h(3, '08:30:00'), 6, 2300)];
+  const a = fitBytes(32, [info(h(2, '00:00:00')), mon(h(2, '08:00:00'), 6, 100), mon(h(2, '09:00:00'), 8, 50), mon(h(2, '09:30:00'), 6, 700),
+    mon(h(2, '10:15:00'), 6, 1000), mon(h(2, '10:30:00'), 1, 400),
+    { num: 55, fields: [[26, 2, fitT(h(2, '11:00:00')) & 0xFFFF], [5, 1, 6], [3, 4, 1250], [27, 1, 61]] },
+    { num: 55, compressed: fitT(h(2, '11:00:20')), fields: [[5, 1, 6], [3, 4, 1300]] }].concat(nov3));
+  const b = fitBytes(32, [info(h(3, '00:00:00'))].concat(nov3));
+  const c = fitBytes(32, [Object.assign(mon(h(5, '12:00:00'), 6, 1000), { big: true })]);
+  const act = fitBytes(4, [], { tail: Buffer.from('SECRET-GPS route 22.3,114.1 not a FIT message at all') });
+  const bad = fitBytes(32, [info(h(2, '00:00:00')), mon(h(2, '20:00:00'), 6, 99999)], { badCrc: true });
+  fs.writeFileSync(path.join(up, 'UploadedFiles_0-_Part1.zip'), zipBytes([
+    { name: 'me@example.com_111111111.fit', data: a, stored: true }, { name: 'me@example.com_222222222.fit', data: b },
+    { name: 'me@example.com_333333333.fit', data: act }, { name: 'me@example.com_444444444.fit', data: c },
+    { name: 'me@example.com_555555555.fit', data: bad }, { name: 'readme.txt', data: Buffer.from('SECRET-TXT') }]));
+  fs.writeFileSync(path.join(ag, 'UDSFile_2026-11-01_2026-11-30_123456789.json'), JSON.stringify([
+    { calendarDate: '2026-11-02', totalSteps: 1700 }, { calendarDate: '2026-11-03', totalSteps: 2400 },
+    { calendarDate: '2026-11-04', totalSteps: 5000 }, { calendarDate: '2026-11-05', totalSteps: 3000 }]));
+  return { root, a, c };
+}
+// The checks on the step 24 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function fitChecks(Mx, fx) {
+  const bad = [];
+  if (Mx.fitCrc(Buffer.from('123456789'), 9) !== 0xBB3D) bad.push('FIT CRC-16 of "123456789" is 0xBB3D (CRC-16/ARC)');
+  let raws;
+  try { raws = Mx.readHealth(fx.root, { tz: TZ24 }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'garmin' && r.account === true)) bad.push('one Garmin account export: ' + JSON.stringify(raws.map(x => x.format)));
+  if (!(r.fitRead === 3 && r.fitOther === 1 && r.fitRefused === 1 && r.filesNotRead === 1)) bad.push('counts: 3 monitoring files read, 1 activity file by its type only, 1 broken file refused, 1 text entry never opened: ' + JSON.stringify({ read: r.fitRead, other: r.fitOther, refused: r.fitRefused, notRead: r.filesNotRead }));
+  let g;
+  try { g = Mx.ownRecords(raws, [ME], { now: NOW24, tz: TZ24 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+  const st = g.own.filter(x => x.kind === 'steps'), on = d => st.find(x => Mx.localParts(x.date, TZ24).day === '2026-11-0' + d);
+  const got = {};
+  st.forEach(x => { got[+Mx.localParts(x.date, TZ24).day.slice(8)] = x.steps; });
+  if (JSON.stringify(got) !== JSON.stringify({ 2: 1700, 3: 2400, 4: 5000, 5: 3000 })) bad.push('step days: ' + JSON.stringify(got));
+  const h2 = (on(2) || {}).hours, h3 = (on(3) || {}).hours;
+  if (!(Array.isArray(h2) && h2[0] === 13 && h2[7] === 13 && h2[8] === 0 && h2[9] === 800 && h2[10] === 750 && h2[11] === 50 && h2[12] === 0)) bad.push('Nov 2 hours: since midnight, an interval from the record before it (any type), timestamp_16, a compressed time, running beside walking: ' + JSON.stringify(h2));
+  if (!(Array.isArray(h3) && h3[8] === 2000 && h3[0] === 38 && on(3).steps === 2400)) bad.push('Nov 3: a new day starts from 0 at midnight, an overlapping upload counted once, hours 100 short of the day total (under 250) kept: ' + JSON.stringify(h3));
+  if (!(on(4) && !('hours' in on(4)))) bad.push('Nov 4: a UDSFile day with no FIT file has no hours');
+  if (!(on(5) && !('hours' in on(5)))) bad.push('Nov 5: hours 2000 short of the day total: the total alone, no hours: ' + JSON.stringify(on(5)));
+  if (!(on(2) && on(2).off === '+08:00')) bad.push('the watch\'s own offset (monitoring_info) carries to the day: ' + JSON.stringify(on(2)));
+  if (!(on(2) && /^UploadedFiles_0-_Part1\.zip~[0-9a-f]{4}\/@…_@…\.fit$/.test(on(2).health))) bad.push('a FIT day cites the zip and its entry, email and account number masked: ' + (on(2) || {}).health);
+  const js = JSON.stringify(g);
+  if (/SECRET|example\.com|111111111/.test(js)) bad.push('no route, text, email or account number leaves the gate');
+  let one;
+  try { one = Mx.readHealth(path.join(fx.root, 'DI_CONNECT', 'DI-Connect-Uploaded-Files', 'UploadedFiles_0-_Part1.zip'), { tz: TZ24 }); } catch (e) { one = [{ error: e.message }]; }
+  if (!(one.length === 1 && one[0].format === 'garmin' && one[0].fitRead === 3)) bad.push('an UploadedFiles zip named alone is read: ' + JSON.stringify(one.map(x => x.error || x.fitRead)));
+  const loose = path.join(path.dirname(fx.root), 'loose', 'watch.fit'); // beside the export, not in it
+  fs.mkdirSync(path.dirname(loose), { recursive: true }); fs.writeFileSync(loose, fx.c);
+  let lr;
+  try { lr = Mx.readHealth(loose, { tz: TZ24 }); } catch (e) { lr = [{ error: e.message }]; }
+  if (!(lr.length === 1 && lr[0].fitRead === 1 && Math.round(lr[0].samples.reduce((s, x) => s + x.v, 0)) === 1000 && lr[0].samples.every(x => !x.off))) bad.push('an unzipped .fit is read; with no monitoring_info, no offset of its own (--tz): ' + JSON.stringify(lr.map(x => x.error || x.samples.length)));
+  let rd;
+  try { rd = Mx.read(st, { tz: TZ24, now: NOW24 }); } catch (e) { return bad.concat(['read threw: ' + e.message]); }
+  if (Mx.numbersOf(rd)['steps-method'] !== 'hour-split') bad.push('only a source is added: steps-method stays hour-split');
+  return bad;
+}
+{
+  const t24 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step24-'));
+  const fx = garminFitExport(path.join(t24, 'garmin'));
+  const bad24 = fitChecks(M, fx);
+  ok(!bad24.length, 'garmin hours seam (step 24): monitoring FIT files in the uploaded zip read with no dependency, activity files stopped at their type, running counts to hours at the watch\'s offset, checked against the day total: ' + bad24.join('; '));
+  // The decoder refuses what it cannot read, and says so (an Error), never a guess.
+  const refuses = (b, whole) => { try { M.fitDecode(b, whole, () => false); return false; } catch (e) { return true; } };
+  ok(refuses(Buffer.from('not a fit file at all'), true) && refuses(fitBytes(32, [], { badCrc: true }), true) && !refuses(fitBytes(32, []), true) &&
+    refuses(fitBytes(32, [mon('2026-11-02T00:00:00Z', 6, 1)]).subarray(0, 40), true) && M.fitType(fitBytes(4, [], { tail: Buffer.from('junk') })) === 4,
+    'FIT decoder: refuses a non-FIT file, a bad CRC and a cut file; reads an activity file\'s type from its head without decoding the rest');
+  // Unchanged: a Garmin export with no FIT files reads as step 23 did (day totals, no hours).
+  const plain = path.join(t24, 'plain', 'DI_CONNECT', 'DI-Connect-Aggregator');
+  fs.mkdirSync(plain, { recursive: true }); fs.writeFileSync(path.join(plain, 'UDSFile_x.json'), JSON.stringify([{ calendarDate: '2026-11-02', totalSteps: 1700 }]));
+  const pr = M.ownRecords(M.readHealth(path.join(t24, 'plain'), { tz: TZ24 }), [ME], { now: NOW24, tz: TZ24 }).own.filter(x => x.kind === 'steps');
+  ok(pr.length === 1 && pr[0].steps === 1700 && !('hours' in pr[0]), 'without FIT files, a Garmin day is a day total with no hours, as in step 23');
+  // A refused file is said in the reading, never silent, in both languages; nothing of the route or the account leaks.
+  const said = lang => {
+    const o = path.join(t24, 'out-' + lang);
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', TZ24, '--lang', lang, '--health', fx.root, '--out', o, '--answers', path.join(t24, 'ans')], { encoding: 'utf8' });
+    return r.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + r.status + ' ' + r.stderr;
+  };
+  const en24 = said('en'), zh24 = said('zh');
+  ok(/Garmin FIT files: 3 monitoring files read for their steps, 1 others \(activities and their GPS routes and the rest\) read for their file type only, never decoded, and 1 refused as unreadable/.test(en24) &&
+    /Garmin FIT 檔：3 個 monitoring 檔讀其步數，其他 1 個（活動及其 GPS 路線等）只讀檔案類型、從不解碼，1 個無法讀取而拒讀/.test(zh24) && !/SECRET|111111111|example\.com_/.test(en24 + zh24),
+    'the reading says how many FIT files were read, stopped at their type and refused, in both languages, and leaks nothing: ' + (en24.match(/Garmin FIT[^\n)]*/) || [en24.slice(0, 200)])[0]);
+  const muts = [
+    ['the uploaded zip never found', "else if (GARMIN_UPLOADS.test(e.name) || GARMIN_FIT.test(e.name)) found.garminFit.push(f);", ''],
+    ['FIT hours never read', "if ((files.garminFit || []).length) garminFitHours(files.garminFit, raw, tz);", ''],
+    ['every FIT file decoded, not only monitoring', "if (!FIT_MONITORING.has(type)) { raw.fitOther++; return; }", 'if (false) { raw.fitOther++; return; }'],
+    ['CRC not checked', "if (fitCrc(buf, end) !== buf.readUInt16LE(end)) throw", 'if (false) throw'],
+    ['timestamp_16 read as a full time', "ts = last + ((vals.get(26) - (last & 0xFFFF)) & 0xFFFF);", 'ts = vals.get(26);'],
+    ['compressed time ignored', "ts = last + (((h & 0x1F) - (last & 0x1F)) & 0x1F);", 'ts = last;'],
+    ['big-endian read as little', "const le = buf[i + 1] === 0,", 'const le = true,'],
+    ['the watch\'s offset not read', "if (num === 103 && ts !== null && v.has(0))", 'if (false)'],
+    ['the daily restart ignored', "same && p.cum >= before.cum ? p.cum - before.cum : p.cum", 'before ? p.cum - before.cum : p.cum'],
+    ['an interval spread from midnight', "a = prevT !== null && prevT >= midnight ? prevT : midnight;", 'a = midnight;'],
+    ['an interval from its own type only', "if (p.t !== seenT) { prevT = seenT; seenT = p.t; }", 'if (FIT_STEP_TYPES.has(p.act) && p.t !== seenT) { prevT = seenT; seenT = p.t; }'],
+    ['sedentary counted as steps', "FIT_STEP_TYPES = new Set([1, 6])", 'FIT_STEP_TYPES = new Set([1, 6, 8])'],
+    ['running not counted', "FIT_STEP_TYPES = new Set([1, 6])", 'FIT_STEP_TYPES = new Set([6])'],
+    ['a stored entry inflated', "if (x.method === 0) return b;", ''],
+    ['hours never checked against the own total', "if (d.hours.size && (steps === hourMerged || selfChecked)) {", 'if (d.hours.size && steps === hourMerged) {'],
+    ['any shortfall kept', "&& steps - hourMerged < MOVE_STEPS;", ';'],
+    ['a lone zip refused', "&& !GARMIN_UPLOADS.test(path.basename(p))) throw", ') throw'],
+  ];
+  const src24 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src24.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t24, from, to); } catch (e) { return false; } try { return !Mx || !fitChecks(Mx, fx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'garmin hours seam (step 24): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  fs.rmSync(t24, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');

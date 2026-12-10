@@ -81,8 +81,12 @@
  * counted first-last (steps 20–21) is named "method changed: not compared" for move-meet. Ids and keys are unchanged.
  * Garmin's steps (step 23): a Garmin export's daily summaries (UDSFile_*.json: calendarDate, totalSteps) are read as
  * day totals, as Oura's are: a day total competes with the whole hour-merged day and has no hours (left out of
- * move-meet, said). Garmin's finer steps live only in binary FIT files inside a second zip: never opened. Only a
- * source is added: steps-method stays hour-split and no earlier reading is named "method changed".
+ * move-meet, said). Only a source is added: steps-method stays hour-split and no earlier reading is named "method changed".
+ * Garmin's hours (step 24): the watch's monitoring FIT files (inside the export's UploadedFiles_*.zip, or loose *.fit)
+ * are read with no dependency: the zip one entry at a time (Node's zlib), each FIT file's type first; only monitoring
+ * files are decoded past it (activity files and their GPS routes never). Running counts per activity type become steps
+ * per interval, spread over their hours (step 21) at the file's own offset, so a Garmin day has hours for move-meet. The
+ * account stays one source; its own day total is the check (hours kept when they fall under it by less than 250).
  *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
@@ -122,6 +126,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { execFileSync } = require('child_process');
 
 const KINDS = ['observation', 'interpretation'];
@@ -1045,12 +1050,13 @@ function parseHealth(file) {
 //   "YYYY-MM-DD", or in older exports { date: "YYYY-MM-DD…" | "Mon D, YYYY …" }) and totalSteps (that day's count):
 //   a day total only, read as that day in --tz, as Oura's is. Its other fields (heart rate, stress, Body Battery,
 //   calories, SpO2) stay unread in the parsed record. A day with no totalSteps (null; a `{ "retro": false }` stub) is no
-//   step day. Garmin's only finer steps are its monitoring FIT files, binary and inside a second zip
-//   (DI-Connect-Uploaded-Files/UploadedFiles_*.zip): never opened, so a Garmin day has no hours (left out of move-meet).
-//   Fields per community readers of real exports (no Garmin document); a file without them reads as unreadable, counted.
+//   step day. Fields per community readers of real exports (no Garmin document); a file without them reads as
+//   unreadable, counted. Garmin's finer steps are its monitoring FIT files (step 24, below).
+// - Garmin `UploadedFiles_*.zip` (DI-Connect-Uploaded-Files; step 24), or `*.fit` files already unzipped: see fitFile.
 // Never opened: every other file (heart rate, HRV, SpO2, calories, weight, exercise and its GPS, profile, menstrual
-// health, the uploaded FIT files and their zip, and the rest): counted.
+// health, and the rest): counted.
 const FITBIT_SLEEP = /^sleep-\d{4}-\d\d-\d\d\.json$/i, FITBIT_STEPS = /^steps-\d{4}-\d\d-\d\d\.json$/i, GARMIN_SLEEP = /(^|_)sleepData\.json$/i;
+const GARMIN_UPLOADS = /^UploadedFiles_[\w.-]*\.zip$/i, GARMIN_FIT = /\.fit$/i;
 const GARMIN_STEPS = /^UDSFile_[\w.-]*\.json$/i, GARMIN_DAY = /^(\d{4})-(\d\d)-(\d\d)(?![\d])/, GARMIN_DAY_US = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\b/;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // A Garmin calendarDate → { y, mo, d } or null: "2024-01-31", { date: "2024-01-31" }, { date: "Jan 31, 2024 12:00:00 AM" }.
@@ -1081,7 +1087,7 @@ function healthCiteName(f) {
 }
 // Walks a folder by name only (no file is opened here), never following a link; returns the files each reader takes.
 function accountFiles(dir) {
-  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], ouraSleep: [], ouraSteps: [], hc: [], other: 0 };
+  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], hc: [], other: 0 };
   const walk = (d, depth) => {
     if (depth > 8) return;
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : 1)) {
@@ -1092,6 +1098,7 @@ function accountFiles(dir) {
       else if (FITBIT_STEPS.test(e.name)) found.fitbitSteps.push(f);
       else if (GARMIN_SLEEP.test(e.name)) found.garminSleep.push(f);
       else if (GARMIN_STEPS.test(e.name)) found.garminSteps.push(f);
+      else if (GARMIN_UPLOADS.test(e.name) || GARMIN_FIT.test(e.name)) found.garminFit.push(f);
       else if (OURA_SLEEP.test(e.name)) found.ouraSleep.push(f);
       else if (OURA_STEPS.test(e.name)) found.ouraSteps.push(f);
       else if (HC_DB.test(e.name)) found.hc.push(f);
@@ -1111,7 +1118,7 @@ function healthJson(f, what) { // one file, whole: these are an account's 30-day
 }
 function accountRaw(kind, dir, other) {
   return { source: 'health', format: kind, account: true, key: 'health|' + kind + '|' + fs.realpathSync(dir), samples: [], sources: [{ fitbit: 'Fitbit account', garmin: 'Garmin account', oura: 'Oura account' }[kind]],
-    notRead: 0, inBed: 0, unreadable: 0, filesNotRead: other || 0, file: kind };
+    notRead: 0, inBed: 0, unreadable: 0, filesNotRead: other || 0, file: kind, fitRead: 0, fitOther: 0, fitRefused: 0 };
 }
 // One CSV row: cells split at the delimiter; a quote opens a quoted cell only at the cell's start ("" is a quote), so a
 // JSON cell Oura writes unquoted (`{"score": 87}`) stays whole.
@@ -1200,6 +1207,199 @@ function parseFitbit(dir, files, tz, other) {
   }
   return raw;
 }
+// ---- Garmin's hours (step 24): the watch's monitoring FIT files ----------------------------------------------------------
+// Garmin's export keeps the files the watch uploaded, as they synced, inside a second zip
+// (DI_CONNECT/DI-Connect-Uploaded-Files/UploadedFiles_*.zip). They are FIT files: Garmin's binary format, published in its
+// FIT SDK (protocol and profile). Read here with no dependency:
+// - The zip: its central directory is read from the end of the file, then one entry at a time, by offset: stored or
+//   deflated (Node's own zlib); never the whole zip in memory. An encrypted entry, another compression method, or an
+//   entry over 64 MB is refused, counted.
+// - Each FIT file's type first (file_id, message 0, field 0; the first message of every FIT file), from at most its first
+//   4 KB. Only monitoring files (monitoring_a 15, monitoring_daily 28, monitoring_b 32) are decoded past it. Every other
+//   FIT file (an activity, with its GPS route, a course, settings) stops at its type: never decoded. Counted.
+// - A monitoring file is decoded whole, its CRC checked (FIT's CRC-16), and only these are taken: monitoring (55):
+//   timestamp (253) or timestamp_16 (26), cycles (3), activity_type (5) or current_activity_type_intensity (24, low 5
+//   bits); monitoring_info (103): timestamp and local_timestamp (0), whose difference is the watch's own UTC offset.
+//   Heart rate, stress, calories, distance and every other field are skipped by size, never used. A file that breaks
+//   the format (bad header or CRC, a message with no definition, a relative timestamp) is refused whole, counted.
+// - cycles is a running count per activity type; for walking (6) and running (1) it is steps (the SDK's `steps`
+//   subfield). The count starts again each local day: a record's steps are the rise since the last record of its type
+//   on the same local day (a fall, or a new day, starts again from 0 at midnight). The watch writes a record at the end
+//   of each interval, labelled with that interval's activity, so the rise is spread (step 21) over the time since the
+//   record before it, of any type (none earlier that day: since midnight), and summed per UTC quarter hour at the
+//   file's offset (none: --tz). Field numbers per Garmin's FIT SDK
+//   profile; the daily restart and timestamp_16 rule per open readers (fitparse, GarminDB), not a Garmin sentence.
+const FIT_EPOCH = 631065600000, FIT_ENTRY_MAX = 64 * 1024 * 1024, FIT_HEAD = 4096, FIT_MONITORING = new Set([15, 28, 32]), FIT_STEP_TYPES = new Set([1, 6]);
+const FIT_CRC = [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400];
+function fitCrc(b, end) {
+  let c = 0;
+  for (let i = 0; i < end; i++) {
+    let t = FIT_CRC[c & 0xF]; c = ((c >> 4) & 0x0FFF) ^ t ^ FIT_CRC[b[i] & 0xF];
+    t = FIT_CRC[c & 0xF]; c = ((c >> 4) & 0x0FFF) ^ t ^ FIT_CRC[(b[i] >> 4) & 0xF];
+  }
+  return c;
+}
+// Decodes one FIT file (a Buffer). onMsg(global message number, fields Map(number → unsigned value), resolved FIT
+// seconds or null, record index) may return true to stop. whole: false for a file's head only (no CRC, may end early).
+// Throws on anything it cannot read; the caller counts the file refused.
+function fitDecode(buf, whole, onMsg) {
+  if (buf.length < 12 || (buf[0] !== 12 && buf[0] !== 14) || buf.toString('latin1', 8, 12) !== '.FIT') throw new Error('not a FIT file (no .FIT header)');
+  const hs = buf[0], end = hs + buf.readUInt32LE(4);
+  if (whole) {
+    if (buf.length < end + 2) throw new Error('FIT file shorter than its header says');
+    if (fitCrc(buf, end) !== buf.readUInt16LE(end)) throw new Error('FIT CRC does not match');
+  }
+  const defs = new Map(), lim = Math.min(end, buf.length);
+  let i = hs, last = null, rec = 0;
+  while (i < lim) {
+    const h = buf[i++];
+    if (h & 0x40 && !(h & 0x80)) { // a definition message
+      if (i + 5 > lim) { if (whole) throw new Error('FIT definition cut short'); return; }
+      if (buf[i + 1] > 1) throw new Error('FIT architecture byte ' + buf[i + 1]);
+      const le = buf[i + 1] === 0, num = le ? buf.readUInt16LE(i + 2) : buf.readUInt16BE(i + 2), n = buf[i + 4];
+      i += 5;
+      const fields = [];
+      for (let k = 0; k < n; k++, i += 3) fields.push([buf[i], buf[i + 1]]);
+      let size = fields.reduce((a, f) => a + f[1], 0);
+      if (h & 0x20) { const dn = buf[i++]; for (let k = 0; k < dn; k++, i += 3) size += buf[i + 1]; } // developer fields: skipped by size
+      if (i > lim) { if (whole) throw new Error('FIT definition cut short'); return; }
+      defs.set(h & 0x0F, { le, num, fields, size });
+      continue;
+    }
+    const d = defs.get(h & 0x80 ? (h >> 5) & 0x03 : h & 0x0F);
+    if (!d) throw new Error('FIT message with no definition');
+    if (i + d.size > lim) { if (whole) throw new Error('FIT message cut short'); return; }
+    const vals = new Map();
+    let j = i;
+    for (const [fn, sz] of d.fields) {
+      const v = sz === 1 ? buf[j] : sz === 2 ? (d.le ? buf.readUInt16LE(j) : buf.readUInt16BE(j)) : sz === 4 ? (d.le ? buf.readUInt32LE(j) : buf.readUInt32BE(j)) : null;
+      if (v !== null && v !== (sz === 1 ? 0xFF : sz === 2 ? 0xFFFF : 0xFFFFFFFF)) vals.set(fn, v); // FIT's invalid value is no value
+      j += sz;
+    }
+    i += d.size; rec++;
+    let ts = null;
+    if (vals.has(253)) { ts = vals.get(253); if (ts < 0x10000000) throw new Error('FIT time relative to power-on, not a date'); last = ts; }
+    else if (h & 0x80) { if (last === null) throw new Error('FIT compressed time with no earlier time'); ts = last + (((h & 0x1F) - (last & 0x1F)) & 0x1F); last = ts; }
+    else if (d.num === 55 && vals.has(26)) { if (last === null) throw new Error('FIT timestamp_16 with no earlier time'); ts = last + ((vals.get(26) - (last & 0xFFFF)) & 0xFFFF); last = ts; }
+    if (onMsg(d.num, vals, ts, rec)) return;
+  }
+}
+// One FIT file's type (file_id.type) from its head, or null when it has none.
+function fitType(head) {
+  let type = null;
+  fitDecode(head, false, (num, v) => { if (num !== 0) return false; type = v.has(0) ? v.get(0) : null; return true; });
+  return type;
+}
+// A monitoring file → { off: seconds east of UTC or null, points: [{ t: ms, act, cum, rec }] }: every record with a
+// count (cycles), of any activity type: walking and running give steps, the others mark when an interval began.
+function fitMonitoring(buf) {
+  const points = [];
+  let off = null;
+  fitDecode(buf, true, (num, v, ts, rec) => {
+    if (num === 103 && ts !== null && v.has(0)) { const o = v.get(0) - ts; if (Math.abs(o) <= 14 * 3600 && o % 900 === 0) off = o; }
+    if (num !== 55 || ts === null || !v.has(3)) return false;
+    const act = v.has(5) ? v.get(5) : v.has(24) ? v.get(24) & 0x1F : null;
+    points.push({ t: FIT_EPOCH + ts * 1000, act, cum: v.get(3), rec });
+    return false;
+  });
+  return { off, points };
+}
+// The zip's entries, from its central directory (zip64 too), read from the end of the file by offset.
+function zipEntries(fd, size) {
+  const tail = Buffer.alloc(Math.min(size, 65557));
+  fs.readSync(fd, tail, 0, tail.length, size - tail.length);
+  let e = -1;
+  for (let k = tail.length - 22; k >= 0; k--) if (tail.readUInt32LE(k) === 0x06054b50) { e = k; break; }
+  if (e < 0) throw new Error('not a zip (no central directory)');
+  let count = tail.readUInt16LE(e + 10), cdSize = tail.readUInt32LE(e + 12), cdOff = tail.readUInt32LE(e + 16);
+  if ((count === 0xFFFF || cdSize === 0xFFFFFFFF || cdOff === 0xFFFFFFFF) && e >= 20 && tail.readUInt32LE(e - 20) === 0x07064b50) {
+    const z = Buffer.alloc(56);
+    fs.readSync(fd, z, 0, 56, Number(tail.readBigUInt64LE(e - 12)));
+    if (z.readUInt32LE(0) !== 0x06064b50) throw new Error('zip64 directory not found');
+    count = Number(z.readBigUInt64LE(32)); cdSize = Number(z.readBigUInt64LE(40)); cdOff = Number(z.readBigUInt64LE(48));
+  }
+  if (cdOff + cdSize > size || cdSize > FIT_ENTRY_MAX) throw new Error('zip central directory out of bounds');
+  const cd = Buffer.alloc(cdSize), out = [];
+  fs.readSync(fd, cd, 0, cdSize, cdOff);
+  for (let k = 0, n = 0; n < count && k + 46 <= cd.length; n++) {
+    if (cd.readUInt32LE(k) !== 0x02014b50) throw new Error('zip central directory broken');
+    const nl = cd.readUInt16LE(k + 28), xl = cd.readUInt16LE(k + 30), cl = cd.readUInt16LE(k + 32);
+    const x = { name: cd.toString('utf8', k + 46, k + 46 + nl), flags: cd.readUInt16LE(k + 8), method: cd.readUInt16LE(k + 10), csize: cd.readUInt32LE(k + 20), usize: cd.readUInt32LE(k + 24), off: cd.readUInt32LE(k + 42) };
+    for (let p = k + 46 + nl, q = p + xl; p + 4 <= q;) { // zip64 extra: the 0xFFFFFFFF fields, in order
+      const id = cd.readUInt16LE(p), len = cd.readUInt16LE(p + 2);
+      if (id === 1) { let r = p + 4; for (const f of ['usize', 'csize', 'off']) if (x[f] === 0xFFFFFFFF && r + 8 <= p + 4 + len) { x[f] = Number(cd.readBigUInt64LE(r)); r += 8; } }
+      p += 4 + len;
+    }
+    out.push(x);
+    k += 46 + nl + xl + cl;
+  }
+  return out;
+}
+// One entry's bytes: whole, or (head) its first FIT_HEAD compressed bytes inflated as far as they go.
+function zipRead(fd, x, head) {
+  if (x.flags & 1) throw new Error('encrypted zip entry');
+  if (x.method !== 0 && x.method !== 8) throw new Error('zip compression method ' + x.method);
+  if (!head && (x.csize > FIT_ENTRY_MAX || x.usize > FIT_ENTRY_MAX)) throw new Error('zip entry over 64 MB');
+  const lh = Buffer.alloc(30);
+  fs.readSync(fd, lh, 0, 30, x.off);
+  if (lh.readUInt32LE(0) !== 0x04034b50) throw new Error('zip local header not found');
+  const n = head ? Math.min(x.csize, FIT_HEAD) : x.csize, b = Buffer.alloc(n);
+  fs.readSync(fd, b, 0, n, x.off + 30 + lh.readUInt16LE(26) + lh.readUInt16LE(28));
+  if (x.method === 0) return b;
+  return zlib.inflateRawSync(b, head ? { finishFlush: zlib.constants.Z_SYNC_FLUSH, maxOutputLength: FIT_ENTRY_MAX } : { maxOutputLength: FIT_ENTRY_MAX }); // never past 64 MB, whatever the entry claims
+}
+// Every FIT file among the Garmin files given (UploadedFiles zips and loose .fit): its type first, then, for a monitoring
+// file only, its points. Adds per-quarter step samples to raw; counts the files read, other and refused.
+function garminFitHours(fitFiles, raw, tz) {
+  const all = []; // every record with a count, each carrying its file's offset and cite
+  const take = (cite, head, whole) => {
+    let type;
+    try { type = fitType(head()); } catch (e) { raw.fitRefused++; return; }
+    if (!FIT_MONITORING.has(type)) { raw.fitOther++; return; } // an activity (and its GPS route) or any other file: its type only
+    let m;
+    try { m = fitMonitoring(whole()); } catch (e) { raw.fitRefused++; return; }
+    raw.fitRead++;
+    for (const p of m.points) { p.off = m.off; p.file = cite; all.push(p); }
+  };
+  for (const f of fitFiles) {
+    const size = fs.statSync(f).size, cite = healthCiteName(f), fd = fs.openSync(f, 'r');
+    try {
+      if (GARMIN_FIT.test(f)) { // already unzipped
+        if (size > FIT_ENTRY_MAX) { raw.fitRefused++; continue; }
+        const head = Buffer.alloc(Math.min(size, FIT_HEAD));
+        fs.readSync(fd, head, 0, head.length, 0);
+        take(cite, () => head, () => { const b = Buffer.alloc(size); fs.readSync(fd, b, 0, size, 0); return b; });
+        continue;
+      }
+      let entries;
+      try { entries = zipEntries(fd, size); } catch (e) { raw.fitRefused++; continue; } // a zip it cannot read: refused, counted
+      for (const x of entries) {
+        if (x.name.endsWith('/')) continue;
+        if (!GARMIN_FIT.test(x.name)) { raw.filesNotRead++; continue; }
+        const ec = cite + '/' + path.basename(x.name).replace(/[^\s_@\/]+@[^\s_\/]+/g, '@…').replace(/(^|[^\d-])\d{6,}(?![\d-])/g, '$1@…');
+        take(ec, () => zipRead(fd, x, true), () => zipRead(fd, x, false));
+      }
+    } finally { fs.closeSync(fd); }
+  }
+  const quarters = new Map(), last = new Map(); // activity type → its last record
+  all.sort((p, q) => p.t - q.t || p.act - q.act);
+  let prevT = null, seenT = null; // the same record uploaded twice rises by 0 the second time: counted once
+  for (const p of all) {
+    if (p.t !== seenT) { prevT = seenT; seenT = p.t; } // the latest earlier time of any record
+    const sh = (p.off !== null ? p.off / 60 : offsetAt(p.t, tz)) * 6e4, midnight = Math.floor((p.t + sh) / 864e5) * 864e5 - sh;
+    const before = last.get(p.act), same = before && before.t >= midnight; // the count runs within one local day
+    last.set(p.act, p);
+    if (!FIT_STEP_TYPES.has(p.act)) continue;
+    const v = same && p.cum >= before.cum ? p.cum - before.cum : p.cum, a = prevT !== null && prevT >= midnight ? prevT : midnight;
+    if (!(v > 0)) continue;
+    const off = p.off !== null ? hcOffset(p.off) : null;
+    for (const q of quarterPieces(a, p.t, v)) { // step 21: an interval is spread over its span pro rata
+      const k = (off || '') + '|' + q.q, t = quarters.get(k);
+      if (t) t.v += q.v; else quarters.set(k, Object.assign({ k: 'steps', src: 0, a: q.a, b: q.a, v: q.v, line: p.rec, file: p.file }, off ? { off, offEnd: off } : {}));
+    }
+  }
+  quarters.forEach(t => raw.samples.push(t));
+}
 function parseGarmin(dir, files, tz, other) {
   const raw = accountRaw('garmin', dir, other);
   for (const f of files.garminSleep) {
@@ -1224,6 +1424,7 @@ function parseGarmin(dir, files, tz, other) {
       raw.samples.push({ k: 'steps', src: 0, a, b: a, v, line: i + 1, file: cite, day: true }); // a day total: no hour to merge by (step 19)
     });
   }
+  if ((files.garminFit || []).length) garminFitHours(files.garminFit, raw, tz); // step 24: the watch's hours
   return raw;
 }
 // ---- how you rest, from Android (step 18): Health Connect's own export --------------------------------------------------
@@ -1311,15 +1512,16 @@ function parseHealthConnect(f) {
 function readHealth(p, opts) {
   const tz = (opts && opts.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (!fs.existsSync(p)) throw new Error('--health: ' + p + ' does not exist. Nothing was written.');
-  if (/\.(zip|tgz|tar|tar\.gz)$/i.test(p)) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the folder it writes (apple_health_export, Takeout, your Garmin or Oura export, or the folder holding health_connect_export.db) or a file in it. Nothing was written.');
+  if (/\.(zip|tgz|tar|tar\.gz)$/i.test(p) && !GARMIN_UPLOADS.test(path.basename(p))) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the folder it writes (apple_health_export, Takeout, your Garmin or Oura export, or the folder holding health_connect_export.db) or a file in it. Nothing was written.');
   if (!fs.statSync(p).isDirectory()) { // a single file named by the person
-    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], ouraSleep: [], ouraSteps: [] };
+    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [] };
     if (FITBIT_SLEEP.test(b)) files.fitbitSleep.push(p); else if (FITBIT_STEPS.test(b)) files.fitbitSteps.push(p); else if (GARMIN_SLEEP.test(b)) files.garminSleep.push(p);
     else if (GARMIN_STEPS.test(b)) files.garminSteps.push(p);
+    else if (GARMIN_UPLOADS.test(b) || GARMIN_FIT.test(b)) files.garminFit.push(p);
     else if (OURA_SLEEP.test(b)) files.ouraSleep.push(p); else if (OURA_STEPS.test(b)) files.ouraSteps.push(p);
     else if (HC_DB.test(b) || /\.db$/i.test(b)) return [parseHealthConnect(p)];
     else return [parseHealth(p)];
-    return files.garminSleep.length + files.garminSteps.length ? [parseGarmin(p, files, tz)] : files.ouraSleep.length + files.ouraSteps.length ? [parseOura(p, files, tz)] : [parseFitbit(p, files, tz)];
+    return files.garminSleep.length + files.garminSteps.length + files.garminFit.length ? [parseGarmin(p, files, tz)] : files.ouraSleep.length + files.ouraSteps.length ? [parseOura(p, files, tz)] : [parseFitbit(p, files, tz)];
   }
   const out = [];
   const apple = [path.join(p, 'export.xml'), path.join(p, 'apple_health_export', 'export.xml')].find(x => fs.existsSync(x));
@@ -1327,7 +1529,7 @@ function readHealth(p, opts) {
   const files = accountFiles(p), fit = files.fitbitSleep.length + files.fitbitSteps.length;
   const other = () => out.length ? 0 : files.other; // the files never opened are counted once, on the first export read
   if (fit) out.push(parseFitbit(p, files, tz, other()));
-  if (files.garminSleep.length + files.garminSteps.length) out.push(parseGarmin(p, files, tz, other()));
+  if (files.garminSleep.length + files.garminSteps.length + files.garminFit.length) out.push(parseGarmin(p, files, tz, other()));
   if (files.ouraSleep.length + files.ouraSteps.length) out.push(parseOura(p, files, tz, other()));
   for (const f of files.hc) out.push(parseHealthConnect(f));
   if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json (Google Takeout), no Garmin *_sleepData.json or UDSFile_*.json, no Oura sleepmodel.csv or dailyactivity.csv, no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
@@ -1379,6 +1581,7 @@ function ownHealth(rs, me, drop, nowMs, tz) {
   for (const r of rs) {
     const mine = r.sources.map(s => !!r.account || meNames.has(healthNorm(s)));
     drop.exports++; drop.notRead += r.notRead; drop.inBed += r.inBed; drop.unreadable += r.unreadable; drop.filesNotRead += r.filesNotRead || 0;
+    drop.fitRead += r.fitRead || 0; drop.fitOther += r.fitOther || 0; drop.fitRefused += r.fitRefused || 0; // step 24
     let passed = 0;
     for (const x of r.samples) {
       const src = base + x.src, file = x.file || r.file;
@@ -1427,9 +1630,13 @@ function ownHealth(rs, me, drop, nowMs, tz) {
     const hourMerged = steps;
     for (const [, v] of d.daily) steps = Math.max(steps, v);       // a day-only total competes with the whole day
     // Step 20: the day's hour profile (the same hour-merged counts, one per local hour) leaves the gate only when those
-    // hours are the day's count. A day whose count is a day-only total (Oura, Garmin) has no hours: none, never guessed.
+    // hours are the day's count. A day whose count is a day-only total (Oura, Garmin without its FIT hours) has no hours: none, never guessed.
+    // Step 24: a source that gives both its own hours and its own day total (Garmin: FIT hours and UDSFile) checks its
+    // hours against its total: they stand when they fall short of it by less than one walked hour's line (MOVE_STEPS),
+    // so no walked hour can be wholly missing from them; a bigger gap (a FIT file not uploaded) leaves the day without.
+    const selfChecked = [...d.daily].some(([s, v]) => v === steps && [...d.hours.values()].some(h => h.has(s))) && steps - hourMerged < MOVE_STEPS;
     let hours = null;
-    if (d.hours.size && steps === hourMerged) { hours = new Array(24).fill(0); for (const [hr, h] of d.hours) hours[hr] = Math.round(Math.max(...h.values())); }
+    if (d.hours.size && (steps === hourMerged || selfChecked)) { hours = new Array(24).fill(0); for (const [hr, h] of d.hours) hours[hr] = Math.round(Math.max(...h.values())); }
     out.push(Object.assign({ source: 'health', kind: 'steps', health: best.file, line: best.line, date: at(best.a, best.off), steps: Math.round(steps) }, best.off ? { off: best.off } : {}, hours ? { hours } : {}));
   }
   return out;
@@ -1444,7 +1651,7 @@ function ownRecords(records, ownerEmails, opts) {
   let others = 0, eventsDropped = 0;
   const notesDropped = { passages: 0, emails: 0 };
   const chatDrop = { chats: 0, messages: 0, media: 0, system: 0, chatsWithoutYou: 0, ambiguous: 0, told: 0, peopleIds: new Set() };
-  const healthDrop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0 };
+  const healthDrop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
   const nowMs = opts && opts.now ? Date.parse(opts.now) : Date.now();
   const healthRaws = [];
   const names = new Set(); // every @name in the owner's notes: used only inside the gate, never returned
@@ -2403,7 +2610,7 @@ function render(reading, meta) {
     if (notes) src.push('你自己的筆記（' + notes + ' 則，讀自你指定的資料夾' +
       (nd ? '；consent gate 剔除引述或貼上段落 ' + nd.passages + ' 段、電郵地址 ' + nd.emails + ' 個，並只計人數 ' + nd.people + ' 人，從不具名' : '') + '）');
     if (rest) src.push('你自己的健康匯出檔（' + (reading.nights || 0) + ' 晚睡眠、' + (reading.days || 0) + ' 日步數' +
-      (hd ? '；consent gate 剔除你未以 --me 指明之 ' + hd.sources + ' 個來源的紀錄 ' + hd.records + ' 筆，只計數目，從不具名；其他類別紀錄 ' + hd.notRead + ' 筆（心率、體能訓練及路線、臨床紀錄等）從不讀取；臥床或清醒時段 ' + hd.inBed + ' 筆不算睡眠；少於 3 h 之睡眠 ' + hd.naps + ' 段不算一晚' + (hd.filesNotRead ? '；帳戶匯出檔中其他 ' + hd.filesNotRead + ' 個檔案（心率、卡路里、運動及其 GPS、個人資料等）從不開啟' : '') : '') + '）');
+      (hd ? '；consent gate 剔除你未以 --me 指明之 ' + hd.sources + ' 個來源的紀錄 ' + hd.records + ' 筆，只計數目，從不具名；其他類別紀錄 ' + hd.notRead + ' 筆（心率、體能訓練及路線、臨床紀錄等）從不讀取；臥床或清醒時段 ' + hd.inBed + ' 筆不算睡眠；少於 3 h 之睡眠 ' + hd.naps + ' 段不算一晚' + (hd.filesNotRead ? '；帳戶匯出檔中其他 ' + hd.filesNotRead + ' 個檔案（心率、卡路里、運動及其 GPS、個人資料等）從不開啟' : '') + (hd.fitRead + hd.fitOther + hd.fitRefused ? '；Garmin FIT 檔：' + hd.fitRead + ' 個 monitoring 檔讀其步數，其他 ' + hd.fitOther + ' 個（活動及其 GPS 路線等）只讀檔案類型、從不解碼，' + hd.fitRefused + ' 個無法讀取而拒讀' : '') : '') + '）');
   } else {
     if (commits || (!events && !notes && !msgs && !rest)) src.push('your own git commits (' + commits + ' records' +
       (meta.othersDropped ? '; ' + meta.othersDropped + ' commits by other people were dropped at the consent gate' : '') + ')');
@@ -2414,7 +2621,7 @@ function render(reading, meta) {
     if (notes) src.push('your own notes (' + notes + ' entries, read in the folder you named' +
       (nd ? '; at the consent gate ' + nd.passages + ' quoted or pasted passages and ' + nd.emails + ' email addresses were dropped, and ' + nd.people + ' people were counted, never named' : '') + ')');
     if (rest) src.push('your own health export (' + (reading.nights || 0) + ' nights of sleep and ' + (reading.days || 0) + ' days of steps' +
-      (hd ? '; at the consent gate ' + hd.records + ' records from ' + hd.sources + ' source' + (hd.sources === 1 ? '' : 's') + ' you did not name with --me were dropped and counted, never named; ' + hd.notRead + ' records of other kinds (heart rate, workouts and routes, clinical records and the rest) were never read; ' + hd.inBed + ' in-bed or awake spans are not sleep; ' + hd.naps + ' sleeps under 3 h were not read as nights' + (hd.filesNotRead ? '; ' + hd.filesNotRead + ' other files in the account export (heart rate, calories, exercise and its GPS, profile and the rest) were never opened' : '') : '') + ')');
+      (hd ? '; at the consent gate ' + hd.records + ' records from ' + hd.sources + ' source' + (hd.sources === 1 ? '' : 's') + ' you did not name with --me were dropped and counted, never named; ' + hd.notRead + ' records of other kinds (heart rate, workouts and routes, clinical records and the rest) were never read; ' + hd.inBed + ' in-bed or awake spans are not sleep; ' + hd.naps + ' sleeps under 3 h were not read as nights' + (hd.filesNotRead ? '; ' + hd.filesNotRead + ' other files in the account export (heart rate, calories, exercise and its GPS, profile and the rest) were never opened' : '') + (hd.fitRead + hd.fitOther + hd.fitRefused ? '; Garmin FIT files: ' + hd.fitRead + ' monitoring files read for their steps, ' + hd.fitOther + ' others (activities and their GPS routes and the rest) read for their file type only, never decoded, and ' + hd.fitRefused + ' refused as unreadable' : '') : '') + ')');
   }
   const compared = reading.compare && reading.compare.prev && !reading.compare.prev.problem;
   const careOn = reading.care && (notes || msgs);
@@ -2710,7 +2917,7 @@ const GUIDE = [
   '                      routes and clinical records are never read; export_cda.xml is never opened.',
   '                      Also a Fitbit export (Google Takeout: the folder with sleep-*.json and',
   '                      steps-*.json) or a Garmin export (the folder with *_sleepData.json and',
-  '                      UDSFile_*.json): a whole',
+  '                      UDSFile_*.json, and its UploadedFiles_*.zip of FIT files): a whole',
   '                      account is one person\'s, so every sleep and step record in it is read as yours.',
   '                      Also an Oura export (the folder with sleepmodel.csv and dailyactivity.csv) or',
   '                      Android\'s Health Connect export (the folder with health_connect_export.db; name',
@@ -2769,7 +2976,12 @@ const GUIDE = [
   'heart rate, GPS, profile and every other file are never opened. Fitbit sleep times carry no zone (read',
   'in --tz, moved by a journey); Fitbit steps and Garmin sleep are UTC instants. Garmin steps come from',
   'its daily summaries (UDSFile: calendarDate and totalSteps only), a day total each, read in --tz: no',
-  'hours. Its per-interval steps sit only in binary FIT files inside UploadedFiles_*.zip: never opened.',
+  'hours by themselves. Its hours come from the watch\'s monitoring FIT files inside UploadedFiles_*.zip',
+  '(or *.fit files you unzipped), read with no dependency, one entry at a time: each file\'s type first,',
+  'and only monitoring files are decoded past it. Activity FIT files (your workouts and their GPS routes)',
+  'stop at their type and are never decoded; a file that breaks the format is refused, counted, and said.',
+  'Walking and running counts become steps per interval, at the watch\'s own UTC offset. The hours stand',
+  'when they fall short of Garmin\'s own day total by less than 250 steps; otherwise the total counts alone.',
   '',
   'Oura and Android: Oura exports from its Membership Hub (Export data); unzip it and pass the folder. Only',
   'sleepmodel.csv (each sleep at the ring\'s own UTC offset) and dailyactivity.csv (steps per day) are opened.',
@@ -2791,7 +3003,7 @@ const GUIDE = [
   'When you move: with --health and your calendar (and commits), the rest facet reads in which of your',
   'working hours (your first meeting or commit of a day to your last) you walked 250+ steps, on days with',
   'four or more meetings against your other working days (move-meet). The hours stay inside the run: only',
-  'the two shares reach a reading. A day Oura or Garmin counted only as a total has no hours: left out, and said.',
+  'the two shares reach a reading. A day Oura or Garmin counted only as a total (Garmin: no FIT hours) has no hours: left out, and said.',
   'A break is not a working hour: a gap of 90+ minutes with no meeting and no commit (a lunch, an errand)',
   'cuts every hour wholly inside it. A reading says this method (work-hours: breaks-90, step 22); one that',
   'counted first to last is named "method changed: not compared" for move-meet.',
@@ -2899,7 +3111,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { kindSource, workingHours, BREAK_MIN, WORK_METHOD, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { fitCrc, fitDecode, fitType, fitMonitoring, zipEntries, garminFitHours, FIT_EPOCH, kindSource, workingHours, BREAK_MIN, WORK_METHOD, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }
