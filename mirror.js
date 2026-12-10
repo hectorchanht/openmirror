@@ -87,6 +87,11 @@
  * files are decoded past it (activity files and their GPS routes never). Running counts per activity type become steps
  * per interval, spread over their hours (step 21) at the file's own offset, so a Garmin day has hours for move-meet. The
  * account stays one source; its own day total is the check (hours kept when they fall under it by less than 250).
+ * Samsung Health (step 25): its own export (Download personal data: a folder of CSVs) is read for three files only:
+ * pedometer_step_count (steps per interval, per device, at each row's own offset, spread over their hours), sleep
+ * (sessions) and sleep_stage (awake stages taken off their session). A whole account is one person's (it passes), and
+ * its devices stay separate sources inside it, so a phone and a watch merge by the hour, never summed. A night or a walk
+ * that also came through Health Connect counts once. Only a source added: steps-method stays hour-split.
  *
  * Change over time (step 7): each reading ends with `## what moved`, comparing the numbers behind each kind of line
  * (claim id) with the owner's last reading in the same folder (or `--since <reading>`): moved past a stated threshold,
@@ -118,7 +123,7 @@
  * SHA-256 (mirror.js.sha256, also printed on the public page), check it, run it. `node mirror.js` with no
  * arguments prints a short guide (sources, flags, where output goes); without --me nothing is opened.
  *
- * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|data.json|folder> ...] [--health <export.xml|Takeout|Garmin or Oura folder|health_connect_export.db> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
+ * No dependencies. `node mirror.js --me <email|name> [--me ...] [--ics <file.ics> ...] [--notes <folder> ...] [--chat <export.txt|result.json|sent.mbox|data.json|folder> ...] [--health <export.xml|Takeout|Garmin, Oura or Samsung Health folder|health_connect_export.db> ...] [--answers <dir>] [--since <reading>] [--care <file>] [--lang en|zh] [--window <days>] [--date-order dmy|mdy|ymd] [<repo> ...]`
  *                  `node mirror.js answer <reading file> [--answers <dir>]`   `node mirror.js care [--care <file>]`
  */
 'use strict';
@@ -1087,7 +1092,7 @@ function healthCiteName(f) {
 }
 // Walks a folder by name only (no file is opened here), never following a link; returns the files each reader takes.
 function accountFiles(dir) {
-  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], hc: [], other: 0 };
+  const found = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], hc: [], other: 0 };
   const walk = (d, depth) => {
     if (depth > 8) return;
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((x, y) => x.name < y.name ? -1 : 1)) {
@@ -1102,6 +1107,9 @@ function accountFiles(dir) {
       else if (OURA_SLEEP.test(e.name)) found.ouraSleep.push(f);
       else if (OURA_STEPS.test(e.name)) found.ouraSteps.push(f);
       else if (HC_DB.test(e.name)) found.hc.push(f);
+      else if (SH_STEPS.test(e.name)) found.samsungSteps.push(f);
+      else if (SH_SLEEP.test(e.name)) found.samsungSleep.push(f);
+      else if (SH_STAGE.test(e.name)) found.samsungStage.push(f);
       else found.other++;
     }
   };
@@ -1117,7 +1125,7 @@ function healthJson(f, what) { // one file, whole: these are an account's 30-day
   return a;
 }
 function accountRaw(kind, dir, other) {
-  return { source: 'health', format: kind, account: true, key: 'health|' + kind + '|' + fs.realpathSync(dir), samples: [], sources: [{ fitbit: 'Fitbit account', garmin: 'Garmin account', oura: 'Oura account' }[kind]],
+  return { source: 'health', format: kind, account: true, key: 'health|' + kind + '|' + fs.realpathSync(dir), samples: [], sources: [{ fitbit: 'Fitbit account', garmin: 'Garmin account', oura: 'Oura account', samsung: 'Samsung Health account' }[kind]],
     notRead: 0, inBed: 0, unreadable: 0, filesNotRead: other || 0, file: kind, fitRead: 0, fitOther: 0, fitRefused: 0 };
 }
 // One CSV row: cells split at the delimiter; a quote opens a quoted cell only at the cell's start ("" is a quote), so a
@@ -1178,6 +1186,108 @@ function parseOura(dir, files, tz, other) {
       const a = wallToUtc({ y: +m[1], mo: +m[2], d: +m[3], h: 12, mi: 0, s: 0 }, tz); // a date with no clock: that day, at noon in --tz
       raw.samples.push({ k: 'steps', src: 0, a, b: a, v, line: n, file: cite, day: true }); // a day total: no hour to merge by (step 19)
     });
+  }
+  return raw;
+}
+// ---- Samsung Health (step 25): its own export, Settings → Download personal data ----------------------------------------
+// Samsung Health writes a folder (samsunghealth_<name>_<time>/) of CSV files, one per data type, named
+// <type>.<time>.csv; each starts with a metadata line (`<type>,<schema no.>,<version>`), then the header. Column names
+// may carry the type's prefix (com.samsung.health.step_count.start_time) or not; a column is matched by the name after
+// its last dot. A row may end in a trailing comma. Samsung publishes no data dictionary for the export: the files and
+// columns below are the ones open-source readers of real exports read (samsung-health-mcp, TX-Method-App, a 2022 pandas
+// walkthrough, nostalgia), with Samsung's SDK names (HealthConstants.StepCount, Sleep, SleepStage) for their meaning.
+// - com.samsung.shealth.tracker.pedometer_step_count.<time>.csv: start_time, end_time (UTC, "YYYY-MM-DD HH:MM:SS.sss"),
+//   time_offset ("UTC+0800": the phone's or watch's own offset: read at it, as an Apple record is), count, deviceuuid
+//   (which of the account's devices counted it). Spread over its span pro rata and summed per device per UTC quarter
+//   hour inside the reader (step 21), as Health Connect's are, so years of minute rows are held as quarter sums.
+// - com.samsung.shealth.sleep.<time>.csv (or com.samsung.health.sleep): start_time, end_time, time_offset, deviceuuid,
+//   datauuid. A session is all asleep less its awake stages in sleep_stage, when that file has any for it.
+// - com.samsung.health.sleep_stage.<time>.csv (or com.samsung.shealth.sleep_stage): start_time, end_time, stage
+//   (40001 awake, 40002 light, 40003 deep, 40004 REM), sleep_id (the session's datauuid). Only awake minutes are kept,
+//   per session id, to take them off that session; read before the sessions.
+// Never opened: step_daily_trend and pedometer_day_summary (Samsung's own day totals: the rows above already hold every
+// device's steps, and the hour-merged day is counted from them), heart rate, stress, exercise and its GPS (`jsons/`,
+// `files/`), weight, the profile and the rest: counted. Two of the account's devices (a phone and a Galaxy Watch) are two
+// sources inside the one account: both pass (the account rule), an hour both counted takes the higher count, never the
+// sum (step 19), and their nights merge (overlaps counted once).
+const SH_STEPS = /^com\.samsung\.shealth\.tracker\.pedometer_step_count(\.[\w-]+)?\.csv$/i;
+const SH_SLEEP = /^com\.samsung\.s?health\.sleep(\.\d[\w-]*)?\.csv$/i, SH_STAGE = /^com\.samsung\.s?health\.sleep_stage(\.\d[\w-]*)?\.csv$/i;
+const SH_TIME = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:?\d\d)?$/, SH_OFF = /^(?:UTC|GMT)?\s*([+-])(\d\d):?(\d\d)$/i, SH_AWAKE = 40001;
+function samsungOffset(v) { // "UTC+0800" → '+08:00'; null when the row carries none
+  const m = SH_OFF.exec(String(v || '').trim());
+  return m && +m[2] <= 18 && +m[3] < 60 ? m[1] + m[2] + ':' + m[3] : null;
+}
+function samsungTime(v) { // a UTC instant: "2026-11-03 15:41:05.000" (no zone: UTC), an ISO time with its own zone, or epoch ms
+  v = String(v || '').trim();
+  if (/^\d{12,14}$/.test(v)) return Number(v);
+  const m = SH_TIME.exec(v);
+  if (!m) return null;
+  const z = !m[4] || m[4] === 'Z' ? 'Z' : m[4].length === 5 ? m[4].slice(0, 3) + ':' + m[4].slice(3) : m[4], ms = Date.parse(m[1] + 'T' + m[2] + (m[3] || '') + z);
+  return isNaN(ms) ? null : ms;
+}
+// Streams one Samsung Health CSV (never whole): the metadata line, then the header; onRow(cells by column name, lineNo).
+function samsungRows(f, need, onRow) {
+  const size = fs.statSync(f).size;
+  if (size > HEALTH_FILE_MAX) throw new Error('--health: ' + path.basename(f) + ' is ' + Math.round(size / 1e6) + ' MB, larger than any Samsung Health export file. Nothing was written.');
+  let cols = null;
+  eachLine(f, (line, n) => {
+    if (!cols) {
+      const c = csvCells(line.replace(/^\uFEFF/, ''), ',').map(x => x.trim().toLowerCase().replace(/^.*\./, ''));
+      const miss = need.filter(x => !c.includes(x));
+      if (!miss.length) { cols = c; return; }
+      if (n === 1) return; // the metadata line (`<type>,<schema no.>,<version>`): the header is the next line
+      throw new Error('--health: ' + path.basename(f) + ' is not a Samsung Health export file this mirror can read (no ' + miss.join(', ') + ' column). Nothing was written.');
+    }
+    if (!line.trim()) return;
+    const cells = csvCells(line, ',');
+    if (cells.length === cols.length + 1 && cells[cells.length - 1].trim() === '') cells.pop(); // a trailing comma
+    if (cells.length !== cols.length) { onRow(null, n); return; }
+    const row = {};
+    cols.forEach((x, i) => { if (x && !(x in row)) row[x] = cells[i].trim(); });
+    onRow(row, n);
+  });
+  if (!cols) throw new Error('--health: ' + path.basename(f) + ' is not a Samsung Health export file this mirror can read (no header with ' + need.join(', ') + '). Nothing was written.');
+}
+function parseSamsung(dir, files, tz, other) {
+  const raw = accountRaw('samsung', dir, other), devIx = new Map();
+  raw.sources = []; // one per device of the account (deviceuuid), each the owner's (the account rule): merged by the hour, never summed
+  const dev = id => { id = id || ''; if (!devIx.has(id)) { devIx.set(id, raw.sources.length); raw.sources.push('Samsung Health account'); } return devIx.get(id); };
+  const awake = new Map(); // sleep session id → awake minutes in it (only ids and minutes)
+  for (const f of files.samsungStage || []) {
+    samsungRows(f, ['start_time', 'end_time', 'stage', 'sleep_id'], x => {
+      if (!x) { raw.unreadable++; return; }
+      if (Number(x.stage) !== SH_AWAKE || !x.sleep_id) return;
+      const a = samsungTime(x.start_time), b = samsungTime(x.end_time);
+      if (a === null || b === null || !(b >= a)) { raw.unreadable++; return; }
+      awake.set(x.sleep_id, (awake.get(x.sleep_id) || 0) + (b - a) / 6e4);
+    });
+  }
+  for (const f of files.samsungSleep || []) {
+    const cite = healthCiteName(f);
+    samsungRows(f, ['start_time', 'end_time'], (x, n) => {
+      if (!x) { raw.unreadable++; return; }
+      const a = samsungTime(x.start_time), b = samsungTime(x.end_time);
+      if (a === null || b === null || !(b >= a)) { raw.unreadable++; return; }
+      const v = Math.max(0, (b - a) / 6e4 - (x.datauuid ? awake.get(x.datauuid) || 0 : 0));
+      if (!v) { raw.inBed++; return; } // a session awake throughout is time in bed, not sleep
+      const off = samsungOffset(x.time_offset);
+      raw.samples.push(Object.assign({ k: 'sleep', src: dev(x.deviceuuid), a, b, v, line: n, file: cite }, off ? { off, offEnd: off } : {}));
+    });
+  }
+  for (const f of files.samsungSteps || []) {
+    const cite = healthCiteName(f), quarters = new Map();
+    samsungRows(f, ['start_time', 'count'], (x, n) => {
+      if (!x) { raw.unreadable++; return; }
+      const a = samsungTime(x.start_time), e = x.end_time ? samsungTime(x.end_time) : a, v = x.count === '' ? NaN : Number(x.count);
+      if (a === null || e === null || !(e >= a) || !(v >= 0) || !isFinite(v)) { raw.unreadable++; return; }
+      if (!v) return;
+      const s = dev(x.deviceuuid), off = samsungOffset(x.time_offset);
+      for (const p of quarterPieces(a, e, v)) { // step 21: a row spanning quarters is spread over them pro rata
+        const qk = s + '|' + (off || '') + '|' + p.q, t = quarters.get(qk);
+        if (t) { t.v += p.v; if (p.a < t.a) { t.a = p.a; t.b = p.a; t.line = n; } } else quarters.set(qk, Object.assign({ k: 'steps', src: s, a: p.a, b: p.a, v: p.v, line: n, file: cite }, off ? { off, offEnd: off } : {}));
+      }
+    });
+    quarters.forEach(t => raw.samples.push(t));
   }
   return raw;
 }
@@ -1514,13 +1624,15 @@ function readHealth(p, opts) {
   if (!fs.existsSync(p)) throw new Error('--health: ' + p + ' does not exist. Nothing was written.');
   if (/\.(zip|tgz|tar|tar\.gz)$/i.test(p) && !GARMIN_UPLOADS.test(path.basename(p))) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the folder it writes (apple_health_export, Takeout, your Garmin or Oura export, or the folder holding health_connect_export.db) or a file in it. Nothing was written.');
   if (!fs.statSync(p).isDirectory()) { // a single file named by the person
-    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [] };
+    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [] };
     if (FITBIT_SLEEP.test(b)) files.fitbitSleep.push(p); else if (FITBIT_STEPS.test(b)) files.fitbitSteps.push(p); else if (GARMIN_SLEEP.test(b)) files.garminSleep.push(p);
     else if (GARMIN_STEPS.test(b)) files.garminSteps.push(p);
     else if (GARMIN_UPLOADS.test(b) || GARMIN_FIT.test(b)) files.garminFit.push(p);
     else if (OURA_SLEEP.test(b)) files.ouraSleep.push(p); else if (OURA_STEPS.test(b)) files.ouraSteps.push(p);
+    else if (SH_STEPS.test(b)) files.samsungSteps.push(p); else if (SH_SLEEP.test(b)) files.samsungSleep.push(p); else if (SH_STAGE.test(b)) files.samsungStage.push(p);
     else if (HC_DB.test(b) || /\.db$/i.test(b)) return [parseHealthConnect(p)];
     else return [parseHealth(p)];
+    if (files.samsungSteps.length + files.samsungSleep.length + files.samsungStage.length) return [parseSamsung(p, files, tz)];
     return files.garminSleep.length + files.garminSteps.length + files.garminFit.length ? [parseGarmin(p, files, tz)] : files.ouraSleep.length + files.ouraSteps.length ? [parseOura(p, files, tz)] : [parseFitbit(p, files, tz)];
   }
   const out = [];
@@ -1531,8 +1643,9 @@ function readHealth(p, opts) {
   if (fit) out.push(parseFitbit(p, files, tz, other()));
   if (files.garminSleep.length + files.garminSteps.length + files.garminFit.length) out.push(parseGarmin(p, files, tz, other()));
   if (files.ouraSleep.length + files.ouraSteps.length) out.push(parseOura(p, files, tz, other()));
+  if (files.samsungSteps.length + files.samsungSleep.length) out.push(parseSamsung(p, files, tz, other())); // step 25
   for (const f of files.hc) out.push(parseHealthConnect(f));
-  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json (Google Takeout), no Garmin *_sleepData.json or UDSFile_*.json, no Oura sleepmodel.csv or dailyactivity.csv, no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
+  if (!out.length) throw new Error('--health: no health export in ' + p + ': no Apple Health export.xml, no Fitbit sleep-*.json or steps-*.json (Google Takeout), no Garmin *_sleepData.json or UDSFile_*.json, no Oura sleepmodel.csv or dailyactivity.csv, no Samsung Health com.samsung.shealth.tracker.pedometer_step_count.*.csv or com.samsung.shealth.sleep.*.csv, no Health Connect health_connect_export.db (export_cda.xml and other files are never read). Nothing was written.');
   return out;
 }
 // Consent gate for a health export. A record passes only when its source (the device or app the export names,
@@ -2919,6 +3032,8 @@ const GUIDE = [
   '                      steps-*.json) or a Garmin export (the folder with *_sleepData.json and',
   '                      UDSFile_*.json, and its UploadedFiles_*.zip of FIT files): a whole',
   '                      account is one person\'s, so every sleep and step record in it is read as yours.',
+  '                      Also a Samsung Health export (the samsunghealth_* folder from Settings,',
+  '                      Download personal data): a whole account, read as yours.',
   '                      Also an Oura export (the folder with sleepmodel.csv and dailyactivity.csv) or',
   '                      Android\'s Health Connect export (the folder with health_connect_export.db; name',
   '                      each app that writes your sleep or steps with --me; needs Node 22.13 or later)',
@@ -2990,6 +3105,15 @@ const GUIDE = [
   '(Node 22.13 or later), only sleep sessions and steps are read, and only from apps you name with --me:',
   '  sqlite3 health_connect_export.db "select app_name, package_name from application_info_table"',
   'Google Fit is not read: its data moves into Health Connect.',
+  '',
+  'Samsung Health (Galaxy Watch, Samsung phone): in the app, Settings, Download personal data; copy the',
+  'samsunghealth_* folder it writes to your computer and pass it: --health ~/Downloads/samsunghealth_you_2026.',
+  'Only com.samsung.shealth.tracker.pedometer_step_count.*.csv (steps per interval, per device, at the',
+  'device\'s own UTC offset), com.samsung.shealth.sleep.*.csv (your sleep sessions) and sleep_stage.*.csv',
+  '(only its awake stages, taken off their session) are opened, one file at a time; heart rate, exercise',
+  'and its GPS, weight, your profile, Samsung\'s own day totals and every other file are never opened.',
+  'Your phone and your watch count the same walk: each hour takes the higher device, never the sum. If',
+  'Samsung Health also syncs to Health Connect and you pass both, a night or a walk in both counts once.',
   '',
   'Steps from two of your devices: a phone and a watch count the same walk, so their steps are never added.',
   'Each hour of a day takes the higher device\'s count, and the day adds the hours up: a phone left on the',
@@ -3084,7 +3208,7 @@ function main(argv) {
   if (healths.length) {
     // No silent breakage: a health export with no record from a source you named means --me does not name your devices.
     if (!own.some(r => r.source === 'health') && all.some(r => r.source === 'health' && r.account) && !all.some(r => r.source === 'health' && !r.account))
-      throw new Error('the health export holds no sleep (3 h or more asleep) or step record that could be read, up to now: ' + healthDropped.unreadable + ' record(s) could not be read. Pass the unzipped folder that holds sleep-*.json and steps-*.json (Fitbit), *_sleepData.json or UDSFile_*.json (Garmin) or sleepmodel.csv and dailyactivity.csv (Oura). Nothing was written.');
+      throw new Error('the health export holds no sleep (3 h or more asleep) or step record that could be read, up to now: ' + healthDropped.unreadable + ' record(s) could not be read. Pass the unzipped folder that holds sleep-*.json and steps-*.json (Fitbit), *_sleepData.json or UDSFile_*.json (Garmin), sleepmodel.csv and dailyactivity.csv (Oura) or com.samsung.shealth.*.csv (Samsung Health). Nothing was written.');
     if (!own.some(r => r.source === 'health')) throw new Error('none of the sleep or step records in the health export comes from a source you named: pass --me with each of your own devices and apps exactly as the export names them (its sourceName), e.g. --me "Your Name\'s Apple Watch" --me "Your Name\'s iPhone". To list the names in your export: grep -o \'sourceName="[^"]*"\' export.xml | sort | uniq -c' +
       (all.some(r => r.format === 'health-connect') ? '. For Health Connect, name each app that wrote your sleep or steps, e.g. --me "Samsung Health"; to list them: sqlite3 health_connect_export.db "select app_name, package_name from application_info_table"' : '') + '. Nothing was written.');
     if (healthDropped.unreadable) console.error('health export: ' + healthDropped.unreadable + ' sleep or step record(s) could not be read (no start, end or count where the export puts them) and were skipped');
@@ -3111,7 +3235,7 @@ function main(argv) {
   return file;
 }
 
-module.exports = { fitCrc, fitDecode, fitType, fitMonitoring, zipEntries, garminFitHours, FIT_EPOCH, kindSource, workingHours, BREAK_MIN, WORK_METHOD, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
+module.exports = { fitCrc, fitDecode, fitType, fitMonitoring, zipEntries, garminFitHours, FIT_EPOCH, kindSource, workingHours, BREAK_MIN, WORK_METHOD, parseHealth, readHealth, parseFitbit, parseGarmin, parseOura, parseSamsung, samsungTime, samsungOffset, parseHealthConnect, csvCells, hcOffset, accountFiles, healthCiteName, ownHealth, eachLine, restClaims, parseIMessage, parseSignal, imsgBody, parseAny, placeRecords, zoneLabel, localParts, offsetAt, main, GUIDE, LANGS, FACET_ZH, CARE_BUILTIN, CARE_DEFAULT, CARE_TEMPLATE, careMatcher, parseCareList, careList, loadCare, careMain, MEASURES, numbersOf, readingNumbers, previousReading, changeClaims, windowClaims, windowDays, writeReading, readingOrder, WINDOW_DAYS, WINDOW_MIN, WINDOW_MIN_DAYS, WINDOW_MAX_DAYS, WINDOW_NEEDS, DATE_ORDERS, parseNotes, readNotes, noteFiles, ownNote, parseChat, parseTelegram, parseMbox, mailOwnWords, readChats, ownChat, CHAT_GAP, ownRecords, read, claimProblems, render, safeOutDir, safeAnswersDir, insideGitTree, gitLog, parseICS, icsEvents, ownsEvent,
   claimKey, loadAnswers, saveAnswers, parseAnswers, mergeAnswers, learn, KINDS, FACETS, ANSWERS, HOLD_AFTER };
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(1); }

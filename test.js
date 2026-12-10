@@ -869,8 +869,8 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Garmin's hours/.test(page) && /<li data-en="Garmin's hours[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 24');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Samsung Health/.test(page) && /<li data-en="Samsung Health[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 25');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
   /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
   /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
@@ -930,9 +930,20 @@ ok(/<li data-en="Garmin's steps[^"]*Shipped: calendarDate and totalSteps only[^"
   /第二十三步已上線：Garmin 之步數/.test(page) && /此步只增來源：步數計法不變/.test(page) && !/Next: Garmin's steps/.test(page),
   'ROADMAP and STATUS mark step 23 (Garmin\'s steps) shipped, in both languages, and name step 24: ' + status);
 ok(/<li data-en="Garmin's hours[^"]*Shipped: the zip read one entry at a time with Node's zlib, each FIT file's type first, only monitoring files decoded \(activity files and their GPS routes never\)[^"]*Garmin's day total the check \(hours kept when under 250 short\); only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Samsung Health/.test(page) &&
-  /Step 24 shipped: Garmin's hours/.test(status) && /UploadedFiles_\*\.zip/.test(status) && /stop at their type and are never decoded/.test(status) && /less than 250 steps/.test(status) && /Next: Samsung Health/.test(status) && !/Next: Garmin's hours/.test(page) &&
-  /第二十四步已上線：Garmin 之逐小時/.test(page) && /活動檔（你的運動及其 GPS 路線）只讀類型，從不解碼/.test(page) && /下一步：Samsung Health/.test(page) && !/下一步：Garmin 之逐小時/.test(page),
+  /Step 24 shipped: Garmin's hours/.test(status) && /UploadedFiles_\*\.zip/.test(status) && /stop at their type and are never decoded/.test(status) && /less than 250 steps/.test(status) && !/Next: Garmin's hours/.test(page) &&
+  /第二十四步已上線：Garmin 之逐小時/.test(page) && /活動檔（你的運動及其 GPS 路線）只讀類型，從不解碼/.test(page) && !/下一步：Garmin 之逐小時/.test(page),
   'ROADMAP and STATUS mark step 24 (Garmin\'s hours) shipped, in both languages, and name step 25: ' + status);
+ok(/<li data-en="Samsung Health[^"]*Shipped: only pedometer_step_count, sleep and the awake rows of sleep_stage read; a whole account passes, its devices kept apart[^"]*once beside Health Connect; only a source added, steps-method unchanged\."[^>]*>[^<]*<\/li>\s*<li data-en="Withings/.test(page) &&
+  /Step 25 shipped: Samsung Health/.test(status) && /Download personal data/.test(status) && /never added/.test(status) && /counts once/.test(status) && /Samsung's own day totals never are/.test(status) && /Next: Withings/.test(status) && !/Next: Samsung Health/.test(page) &&
+  /第二十五步已上線：Samsung Health/.test(page) && /同一晚或同一次步行只計一次/.test(page) && /下一步：Withings/.test(page) && !/下一步：Samsung Health/.test(page),
+  'ROADMAP and STATUS mark step 25 (Samsung Health) shipped, in both languages, and name step 26: ' + status);
+ok(/## Samsung Health \(step 25\)/.test(brief14) && /Is it worth it, beside Health Connect\./.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) && /What is read, and what never is/.test(brief14) &&
+  /the account rule, with devices kept apart/.test(brief14) && /Two exports of one night or one walk count once/.test(brief14) && /`steps-method` stays `hour-split`/.test(brief14) && /are \*\*not\*\* read/.test(brief14) &&
+  /25\. Samsung Health[^\n]*Shipped/.test(brief14) && /^26\. Withings/m.test(brief14) && /Samsung Health \(step 25\) keeps no state/.test(brief14),
+  'BRIEF.md says whether Samsung\'s export is worth it beside Health Connect, which files hold what, what is read and never, the source rule and why, counting once, marks step 25 shipped and names step 26');
+ok(/Samsung Health \(Galaxy Watch, Samsung phone\)/.test(M.GUIDE) && /Download personal data/.test(M.GUIDE) && /com\.samsung\.shealth\.tracker\.pedometer_step_count\.\*\.csv/.test(M.GUIDE) && /Samsung's own day totals and every other file are never opened/.test(M.GUIDE) &&
+  /each hour takes the higher device, never the sum/.test(M.GUIDE) && /a night or a walk in both counts once/.test(M.GUIDE),
+  'the guide (step 25) says how to export Samsung Health, the files read, what is never opened, and that devices and Health Connect count once');
 ok(/## Garmin's hours \(step 24\)/.test(brief14) && /What the FIT files hold/.test(brief14) && /Is it worth it\./.test(brief14) && /What is read, and what never is/.test(brief14) && /never decoded/.test(brief14) &&
   /From running counts to hours/.test(brief14) && /A day with both a UDSFile total and FIT hours/.test(brief14) && /`MOVE_STEPS`/.test(brief14) && /Only a source is added/.test(brief14) &&
   /24\. Garmin's hours[^\n]*Shipped/.test(brief14) && /^25\. Samsung Health/m.test(brief14) && /Garmin's hours \(step 24\) keeps no state/.test(brief14),
@@ -2825,6 +2836,149 @@ function fitChecks(Mx, fx) {
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t24, from, to); } catch (e) { return false; } try { return !Mx || !fitChecks(Mx, fx).length; } catch (e) { return false; } }).map(m => m[0]);
   ok(!survived.length && !missing.length, 'garmin hours seam (step 24): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
   fs.rmSync(t24, { recursive: true, force: true });
+}
+
+// --- step 25: Samsung Health (its own export: a folder of CSVs, Download personal data) ------------------------------
+// A Samsung Health export of one account with two devices, a phone (P) and a Galaxy Watch (W). Times are UTC with a
+// separate time_offset, as open readers of real exports read them; --tz is Europe/London (UTC+0 in November), so a row
+// read at its own offset (+09:00 Seoul, −05:00 New York) and a row placed in --tz land on different hours.
+// Steps: Nov 2 the phone 01:55–02:05 UTC (600, half in 10:00 and half in 11:00 Seoul) and the watch 02:00–03:00 UTC
+// (1,000, all 11:00): hour 11 takes the watch's 1,000, never 1,300: the day is 300 + 1,000. A row 14:50–15:10 UTC on
+// Nov 3 crosses Seoul's midnight: 200 on each day. Nov 5 15:00 UTC at −05:00 is 10:00 on Nov 5 in New York, not Nov 6
+// in Seoul. Nov 7 has no time_offset: placed by --tz. A 0 count is no step; a bad time, a bad count and a row with too
+// many cells are unreadable; a row after now is never counted. Sleep: one night 14:00–22:00 UTC (+09:00) with 30 min
+// awake (two awake stages; a light stage is still sleep) is 450 min; a 20-min session awake throughout is time in bed.
+// Heart rate, Samsung's day totals (step_daily_trend) and a jsons/ file are never opened.
+const TZ25 = 'Europe/London', NOW25 = '2026-12-01T00:00:00Z';
+function samsungExport(root) {
+  fs.mkdirSync(path.join(root, 'jsons', 'com.samsung.shealth.exercise'), { recursive: true });
+  const T = '20261201120000', P = 'aaaaaaaa-phone-uuid-SECRET', W = 'bbbbbbbb-watch-uuid-SECRET';
+  const st = 'com.samsung.health.step_count.';
+  fs.writeFileSync(path.join(root, 'com.samsung.shealth.tracker.pedometer_step_count.' + T + '.csv'), [
+    'com.samsung.shealth.tracker.pedometer_step_count,6312001,3',
+    ['source', st + 'speed', st + 'time_offset', st + 'deviceuuid', st + 'count', st + 'start_time', st + 'end_time', st + 'pkg_name', st + 'datauuid'].join(','),
+    '0,1.2,UTC+0900,' + P + ',600,2026-11-02 01:55:00.000,2026-11-02 02:05:00.000,com.sec.android.app.shealth,d1,',
+    '0,1.3,UTC+0900,' + W + ',1000,2026-11-02 02:00:00.000,2026-11-02 03:00:00.000,com.sec.android.app.shealth,d2,',
+    '0,1.1,UTC+0900,' + W + ',400,2026-11-03 14:50:00.000,2026-11-03 15:10:00.000,com.sec.android.app.shealth,d3,',
+    '0,1.1,UTC-0500,' + W + ',700,2026-11-05 15:00:00.000,2026-11-05 15:10:00.000,com.sec.android.app.shealth,d4,',
+    '0,1.1,,' + W + ',500,2026-11-07 12:00:00.000,2026-11-07 12:10:00.000,com.sec.android.app.shealth,d5,',
+    '0,1.1,UTC+0900,' + W + ',0,2026-11-08 12:00:00.000,2026-11-08 12:10:00.000,com.sec.android.app.shealth,d6,',
+    '0,1.1,UTC+0900,' + W + ',300,yesterday,2026-11-09 12:10:00.000,com.sec.android.app.shealth,d7,',
+    '0,1.1,UTC+0900,' + W + ',lots,2026-11-09 12:00:00.000,2026-11-09 12:10:00.000,com.sec.android.app.shealth,d8,',
+    '0,1.1,UTC+0900,' + W + ',300,2026-11-09 12:00:00.000,2026-11-09 12:10:00.000,com.sec.android.app.shealth,d9,x,y',
+    '0,1.1,UTC+0900,' + W + ',900,2026-12-25 12:00:00.000,2026-12-25 12:10:00.000,com.sec.android.app.shealth,d10,',
+    ''].join('\n'));
+  const sl = 'com.samsung.health.sleep.';
+  fs.writeFileSync(path.join(root, 'com.samsung.shealth.sleep.' + T + '.csv'), [
+    'com.samsung.shealth.sleep,6312001,7',
+    [sl + 'start_time', sl + 'end_time', sl + 'time_offset', sl + 'deviceuuid', sl + 'datauuid', 'efficiency', sl + 'comment'].join(','),
+    '2026-11-01 14:00:00.000,2026-11-01 22:00:00.000,UTC+0900,' + W + ',s1,91,"SECRET, a note"',
+    '2026-11-03 05:00:00.000,2026-11-03 05:20:00.000,UTC+0900,' + W + ',s2,10,',
+    ''].join('\n'));
+  fs.writeFileSync(path.join(root, 'com.samsung.health.sleep_stage.' + T + '.csv'), [
+    'com.samsung.health.sleep_stage,6312001,2',
+    'start_time,sleep_id,stage,time_offset,end_time,datauuid,',
+    '2026-11-01 15:00:00.000,s1,40001,UTC+0900,2026-11-01 15:20:00.000,g1,',
+    '2026-11-01 15:20:00.000,s1,40002,UTC+0900,2026-11-01 16:20:00.000,g2,',
+    '2026-11-01 20:00:00.000,s1,40001,UTC+0900,2026-11-01 20:10:00.000,g3,',
+    '2026-11-03 05:00:00.000,s2,40001,UTC+0900,2026-11-03 05:20:00.000,g4,',
+    ''].join('\n'));
+  fs.writeFileSync(path.join(root, 'com.samsung.shealth.tracker.heart_rate.' + T + '.csv'), 'com.samsung.shealth.tracker.heart_rate,1,1\nSECRET-HR\n');
+  fs.writeFileSync(path.join(root, 'com.samsung.shealth.step_daily_trend.' + T + '.csv'), 'com.samsung.shealth.step_daily_trend,1,1\nSECRET-TREND\n');
+  fs.writeFileSync(path.join(root, 'jsons', 'com.samsung.shealth.exercise', 'route.json'), '{"SECRET":"GPS"}');
+  return root;
+}
+function samsungHC() { // the same watch's night and walk, also synced to Health Connect by Samsung Health
+  return { source: 'health', format: 'health-connect', key: 'health|hc25', file: 'health_connect_export.db~0025', sources: ['Samsung Health'], notRead: 0, inBed: 0, unreadable: 0,
+    samples: [{ k: 'sleep', src: 0, a: Date.parse('2026-11-01T14:05:00Z'), b: Date.parse('2026-11-01T21:55:00Z'), off: '+09:00', offEnd: '+09:00', v: 470, line: 3 },
+      { k: 'steps', src: 0, a: Date.parse('2026-11-02T02:00:00Z'), b: Date.parse('2026-11-02T03:00:00Z'), off: '+09:00', offEnd: '+09:00', v: 1000, line: 4 }] };
+}
+// The checks on the step 25 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function samsungChecks(Mx, dir) {
+  const bad = [];
+  let raws;
+  try { raws = Mx.readHealth(dir, { tz: TZ25 }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'samsung' && r.account === true && r.sources.length === 2 && r.sources.every(s => s === 'Samsung Health account'))) bad.push('one Samsung Health account export, two devices: ' + JSON.stringify(raws.map(x => [x.format, x.sources])));
+  if (!(r.unreadable === 3 && r.inBed === 1 && r.filesNotRead === 3)) bad.push('counts: a bad time, a bad count and a long row unreadable (3); an all-awake session in bed (1); heart rate, day totals, a jsons file never opened (3): ' + JSON.stringify({ u: r.unreadable, b: r.inBed, f: r.filesNotRead }));
+  let g;
+  try { g = Mx.ownRecords(raws, [ME], { now: NOW25, tz: TZ25 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+  const st = g.own.filter(x => x.kind === 'steps'), on = d => st.find(x => x.date.slice(0, 10) === '2026-11-' + String(d).padStart(2, '0'));
+  const got = {};
+  st.forEach(x => { got[+x.date.slice(8, 10)] = x.steps; });
+  if (JSON.stringify(got) !== JSON.stringify({ 2: 1300, 3: 200, 4: 200, 5: 700, 7: 500 })) bad.push('step days: phone and watch merged by the hour (never summed), a row across midnight split, each at its own offset, never a 0, a bad row or a future one: ' + JSON.stringify(got));
+  if (!(on(2) && on(2).hours && on(2).hours[10] === 300 && on(2).hours[11] === 1000 && /\+09:00$/.test(on(2).date))) bad.push('Nov 2 by the hour at the device\'s +09:00 (300 at 10, 1000 at 11): ' + JSON.stringify(on(2)));
+  if (!(on(5) && on(5).hours && on(5).hours[10] === 700 && /-05:00$/.test(on(5).date))) bad.push('a row at −05:00 is read at its own offset: ' + JSON.stringify(on(5)));
+  if (!(on(7) && on(7).hours && on(7).hours[12] === 500)) bad.push('a row with no offset is placed by --tz: ' + JSON.stringify(on(7)));
+  if (!(on(2) && /^com\.samsung\.shealth\.tracker\.pedometer_step_count\.@…\.csv~[0-9a-f]{4}$/.test(on(2).health) && on(2).line === 4)) bad.push('a Samsung step day cites its file and the line of the device that counted most: ' + JSON.stringify(on(2) && [on(2).health, on(2).line]));
+  const nights = g.own.filter(x => x.kind === 'night');
+  if (!(nights.length === 1 && nights[0].mins === 450 && nights[0].date === '2026-11-01T23:00:00+09:00' && /^com\.samsung\.shealth\.sleep\.@…\.csv~[0-9a-f]{4}$/.test(nights[0].health) && nights[0].line === 3)) bad.push('one night of 450 min (480 less 30 awake; light is sleep) at +09:00, cited by line: ' + JSON.stringify(nights));
+  if (/SECRET|uuid|tester/.test(JSON.stringify(g))) bad.push('no device id, comment or folder name leaves the gate');
+  // Samsung Health also syncs to Health Connect: the same night and walk, passed twice, count once.
+  let both;
+  try { both = Mx.ownRecords(raws.concat([samsungHC()]), [ME, 'Samsung Health'], { now: NOW25, tz: TZ25 }).own; } catch (e) { return bad.concat(['with Health Connect: ' + e.message]); }
+  const n2 = both.find(x => x.kind === 'steps' && x.date.slice(0, 10) === '2026-11-02'), bn = both.filter(x => x.kind === 'night');
+  if (!(n2 && n2.steps === 1300 && bn.length === 1 && bn[0].mins === 450)) bad.push('a night and a walk in both Samsung\'s export and Health Connect count once: ' + JSON.stringify([n2 && n2.steps, bn.map(x => x.mins)]));
+  let one;
+  try { one = Mx.readHealth(path.join(dir, 'com.samsung.shealth.tracker.pedometer_step_count.20261201120000.csv'), { tz: TZ25 }); } catch (e) { one = [{ error: e.message }]; }
+  if (!(one.length === 1 && one[0].format === 'samsung' && one[0].samples.filter(x => x.k === 'steps').length > 0)) bad.push('one step file named alone is read as Samsung Health: ' + JSON.stringify(one.map(x => x.error || x.format)));
+  let rd;
+  try { rd = Mx.read(st, { tz: TZ25, now: NOW25 }); } catch (e) { return bad.concat(['read threw: ' + e.message]); }
+  if (Mx.numbersOf(rd)['steps-method'] !== 'hour-split') bad.push('only a source is added: steps-method stays hour-split');
+  return bad;
+}
+{
+  const t25 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step25-'));
+  const sd = samsungExport(path.join(t25, 'samsunghealth_tester_20261201120000'));
+  const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+  fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+  fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+  try { M.readHealth(sd, { tz: TZ25 }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+  ok(opened.sort().join() === 'com.samsung.health.sleep_stage.20261201120000.csv,com.samsung.shealth.sleep.20261201120000.csv,com.samsung.shealth.tracker.pedometer_step_count.20261201120000.csv',
+    'samsung: only pedometer_step_count, sleep and sleep_stage are opened, once each; heart rate, step_daily_trend and jsons never: ' + opened.join());
+  const bad25 = samsungChecks(M, sd);
+  ok(!bad25.length, 'samsung health seam (step 25): steps per device merged by the hour at each row\'s offset, sleep less awake stages, once beside Health Connect, masked cites, method unchanged: ' + bad25.join('; '));
+  ok(M.samsungTime('2026-11-02 01:55:00.000') === Date.parse('2026-11-02T01:55:00Z') && M.samsungTime('2026-11-02T10:55:00+09:00') === Date.parse('2026-11-02T01:55:00Z') &&
+    M.samsungTime('1762048500000') === 1762048500000 && M.samsungTime('2/11/2026') === null && M.samsungOffset('UTC+0900') === '+09:00' && M.samsungOffset('UTC-05:30') === '-05:30' && M.samsungOffset('') === null && M.samsungOffset('UTC+9900') === null,
+    'samsung time and offset: a bare time is UTC, an own zone is kept, epoch ms read; UTC±HHMM (and ±HH:MM) only');
+  // A file named like Samsung's without the columns stops the run, naming the column; nothing is guessed.
+  const odd = path.join(t25, 'odd'); fs.mkdirSync(odd);
+  fs.writeFileSync(path.join(odd, 'com.samsung.shealth.tracker.pedometer_step_count.1.csv'), 'com.samsung.shealth.tracker.pedometer_step_count,1,1\nwhen,steps\n1,2\n');
+  let msg = '';
+  try { M.readHealth(odd, { tz: TZ25 }); } catch (e) { msg = e.message; }
+  ok(/not a Samsung Health export file this mirror can read \(no start_time, count column\)/.test(msg) && /Nothing was written/.test(msg), 'a Samsung-named file without its columns stops the run and names them: ' + msg);
+  // The whole run, both languages: it reads, and no device id, comment or account folder leaks into a reading.
+  const said = lang => {
+    const o = path.join(t25, 'out-' + lang);
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', TZ25, '--lang', lang, '--health', sd, '--out', o, '--answers', path.join(t25, 'ans')], { encoding: 'utf8' });
+    return r.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + r.status + ' ' + r.stderr;
+  };
+  const en25 = said('en'), zh25 = said('zh');
+  ok(/pedometer_step_count\.@…\.csv~[0-9a-f]{4}/.test(en25) && /pedometer_step_count\.@…\.csv~[0-9a-f]{4}/.test(zh25) && !/SECRET|uuid|tester/.test(en25 + zh25),
+    'a Samsung Health export reads end to end in both languages, cites its files, and leaks no device id, comment or folder name: ' + en25.slice(0, 200));
+  const muts = [
+    ['phone and watch one source (summed)', "const s = dev(x.deviceuuid), off = samsungOffset(x.time_offset);", "const s = dev(''), off = samsungOffset(x.time_offset);"],
+    ['a step row\'s offset ignored', "const s = dev(x.deviceuuid), off = samsungOffset(x.time_offset);", "const s = dev(x.deviceuuid), off = null;"],
+    ['a sleep row\'s offset ignored', "if (!v) { raw.inBed++; return; } // a session awake throughout is time in bed, not sleep\n      const off = samsungOffset(x.time_offset);", "if (!v) { raw.inBed++; return; } // a session awake throughout is time in bed, not sleep\n      const off = null;"],
+    ['a bare time read as local, not UTC', "const z = !m[4] || m[4] === 'Z' ? 'Z'", "const z = !m[4] ? '+09:00' : m[4] === 'Z' ? 'Z'"],
+    ['the metadata line not skipped', "if (n === 1) return; // the metadata line", "// the metadata line"],
+    ['a prefixed column not matched', ".map(x => x.trim().toLowerCase().replace(/^.*\\./, ''));", ".map(x => x.trim().toLowerCase());"],
+    ['a trailing comma not tolerated', "if (cells.length === cols.length + 1 && cells[cells.length - 1].trim() === '') cells.pop(); // a trailing comma", ''],
+    ['awake stages not taken off', "- (x.datauuid ? awake.get(x.datauuid) || 0 : 0)", '- 0'],
+    ['every stage taken off, not only awake', "if (Number(x.stage) !== SH_AWAKE || !x.sleep_id) return;", 'if (!x.sleep_id) return;'],
+    ['sleep_stage never found', "else if (SH_STAGE.test(e.name)) found.samsungStage.push(f);", ''],
+    ['a row placed whole in its first quarter', "for (const p of quarterPieces(a, e, v)) { // step 21: a row spanning", "for (const p of quarterPieces(a, a, v)) { // step 21: a row spanning"],
+    ['step files never found', "else if (SH_STEPS.test(e.name)) found.samsungSteps.push(f);", ''],
+    ['the account not passed as the owner\'s', "const raw = accountRaw('samsung', dir, other), devIx", "const raw = Object.assign(accountRaw('samsung', dir, other), { account: false }), devIx"],
+    ['a lone file not routed', "if (files.samsungSteps.length + files.samsungSleep.length + files.samsungStage.length) return [parseSamsung(p, files, tz)];", ''],
+    ['a Samsung folder skipped', "if (files.samsungSteps.length + files.samsungSleep.length) out.push(parseSamsung(p, files, tz, other())); // step 25", ''],
+    ['a 0 count kept as a record', "      if (!v) return;\n      const s = dev(x.deviceuuid)", "      const s = dev(x.deviceuuid)"],
+  ];
+  const src25 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src25.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t25, from, to); } catch (e) { return false; } try { return !Mx || !samsungChecks(Mx, sd).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'samsung health seam (step 25): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  fs.rmSync(t25, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
