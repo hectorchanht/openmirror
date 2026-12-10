@@ -869,8 +869,8 @@ ok(/<li data-en="Your reading in your own language[^"]*Shipped[^"]*--lang zh/.te
   'ROADMAP and STATUS mark step 11 (your reading in your own language) shipped: ' + status);
 ok(/<li data-en="Your whole calendar[^"]*Shipped/.test(page) && /Step 13 shipped: your whole calendar/.test(status) && /Monthly and yearly repeating events/.test(status) && /names that part/.test(status),
   'ROADMAP and STATUS mark step 13 (your whole calendar) shipped: ' + status);
-ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Xiaomi Mi Fitness/.test(page) && /<li data-en="Xiaomi Mi Fitness[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
-  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 30');
+ok(/Next: /.test(status) && /<ol id="roadmap">[\s\S]*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) && !/<li data-en="(?![^"]*Shipped)[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Whoop/.test(page) && /<li data-en="Whoop[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="(?![^"]*Shipped)/.test(page),
+  'STATUS names the next step, and ROADMAP lists it (not yet shipped) after step 31');
 ok(/<li data-en="How you rest, from Oura and Android[^"]*Shipped[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Steps counted once across devices[^"]*Shipped: each hour takes the higher device's count[^"]*method changed: not compared[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="When you move/.test(page) &&
   /Step 19 shipped: steps counted once across devices/.test(status) && /steps-method: hour-max/.test(status) && /method changed: not compared/.test(status) && /Step 20 shipped: when you move/.test(status) &&
   /第十九步已上線：步數跨裝置只計一次/.test(page) && /方法已改，不作比較/.test(page) && /第二十步已上線：你何時走動/.test(page) && /two of your devices merged hour by hour, never added/.test(page) && /兩部裝置之步數逐小時合併，從不相加/.test(page),
@@ -992,8 +992,8 @@ ok(/## Polar Flow \(step 29\)/.test(brief14) && /Is it worth it, beside Apple He
   'BRIEF.md says whether Polar\'s export is worth it beside Apple Health and Health Connect, which files hold what and on what evidence, which clock, what is read and never, the source rule and why, counting once, rough edges, marks step 29 shipped and names step 30');
 ok(/<li data-en="Xiaomi Mi Fitness[^"]*Shipped: only hlth_center_fitness_data\.csv read, row by row[^"]*a nap never a night[^"]*a whole Xiaomi account passes; the band and the phone kept apart as two devices merged by the hour, a minute in two copies of the export once[^"]*once beside Apple Health or Health Connect; only a source added, steps-method unchanged\."/.test(page) &&
   /Step 30 shipped: Xiaomi Mi Fitness/.test(status) && /Manage your data, Mi Fitness/.test(status) && /never added/.test(status) && /a minute in two copies of the export counts once/.test(status) && /Heart rate, SpO2, stress and weight rows are never parsed/.test(status) &&
-  /at its own timezone when the row has one, else placed by your --tz/.test(status) && /Next: Whoop/.test(status) && !/Next: Xiaomi/.test(page) && /Samsung Health, Withings, Zepp, Huawei Health, Polar Flow and Mi Fitness exports/.test(status) &&
-  /第三十步已上線：小米運動健康 Mi Fitness/.test(page) && /同一分鐘見於兩份匯出只計一次/.test(page) && /下一步：Whoop/.test(page) && !/下一步：小米/.test(page) && /<li data-en="Whoop[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) &&
+  /at its own timezone when the row has one, else placed by your --tz/.test(status) && !/Next: Xiaomi/.test(page) && /Samsung Health, Withings, Zepp, Huawei Health, Polar Flow, Mi Fitness and Whoop exports/.test(status) &&
+  /第三十步已上線：小米運動健康 Mi Fitness/.test(page) && /同一分鐘見於兩份匯出只計一次/.test(page) && !/下一步：小米/.test(page) &&
   status.indexOf('Step 30 shipped') < status.indexOf('Step 29 shipped'),
   'ROADMAP and STATUS mark step 30 (Xiaomi Mi Fitness) shipped, in both languages, and name step 31: ' + status);
 ok(/## Xiaomi Mi Fitness \(step 30\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
@@ -1005,6 +1005,21 @@ ok(/## Xiaomi Mi Fitness \(step 30\)/.test(brief14) && /Is it worth it, beside A
 ok(/Xiaomi Mi Fitness \(Xiaomi Smart Band 7 and later, Xiaomi and Redmi watches\): sign in at account\.xiaomi\.com,/.test(M.GUIDE) && /Only \*_hlth_center_fitness_data\.csv is read, row by row/.test(M.GUIDE) && /a nap is never a night/.test(M.GUIDE) &&
   /day totals, workouts and routes, device names and your profile are never opened/.test(M.GUIDE) && /If Mi Fitness also syncs to/.test(M.GUIDE) && /Also a Xiaomi Mi Fitness export/.test(M.GUIDE),
   'the guide (step 30) says how to export Mi Fitness, the file read, what is never opened, and that a synced copy counts once');
+ok(/<li data-en="Whoop[^"]*Shipped: only sleeps\.csv read, row by row[^"]*a nap never a night\); the export holds no steps; a whole Whoop account passes, a sleep in two copies once; physiological_cycles\.csv, workouts and the journal never opened; once beside Apple Health or Health Connect; only a source added, steps-method unchanged\."/.test(page) &&
+  /Step 31 shipped: Whoop/.test(status) && /More, App Settings, Data Export/.test(status) && /A sleep Whoop marks as a nap is never a night/.test(status) && /Whoop's export holds no steps/.test(status) &&
+  /at the cycle's own timezone \(else placed by your --tz\)/.test(status) && /Next: Coros/.test(status) && !/Next: Whoop/.test(page) && /Polar Flow, Mi Fitness and Whoop exports/.test(status) &&
+  /第三十一步已上線：Whoop/.test(page) && /Whoop 匯出檔不載步數/.test(page) && /下一步：Coros/.test(page) && !/下一步：Whoop/.test(page) && /<li data-en="Coros[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page) &&
+  status.indexOf('Step 31 shipped') < status.indexOf('Step 30 shipped'),
+  'ROADMAP and STATUS mark step 31 (Whoop) shipped, in both languages, and name step 32: ' + status);
+ok(/## Whoop \(step 31\)/.test(brief14) && /Is it worth it, beside Apple Health and Health Connect\./.test(brief14) && /What the export holds/.test(brief14) && /Which files hold sleep and steps, and what each gives/.test(brief14) &&
+  /What is read, and what never is/.test(brief14) && /A bare `sleeps\.csv` is told by its first line/.test(brief14) && /the account rule/.test(brief14) && /Two exports of one night count once/.test(brief14) &&
+  /whoop_rem\.py/.test(brief14) && /\*\*wall times with no zone\*\*/.test(brief14) && /\*\*Cycle timezone\*\*/.test(brief14) && /Steps: \*\*none\*\*/.test(brief14) && /\*\*never a night\*\*/.test(brief14) &&
+  /a second copy of what `sleeps\.csv` already holds/.test(brief14) && /No real Whoop export has been seen here/.test(brief14) &&
+  /31\. Whoop[^\n]*Shipped/.test(brief14) && /^32\. Coros/m.test(brief14) && /Whoop \(step 31\) keeps no state/.test(brief14),
+  'BRIEF.md says whether Whoop\'s export is worth it beside Apple Health and Health Connect, which file holds what and on what evidence, which clock, what is read and never, the name clash, the source rule, counting once, rough edges, marks step 31 shipped and names step 32');
+ok(/Whoop \(the strap\): in the app, More, App Settings, Data Export;/.test(M.GUIDE) && /Only sleeps\.csv is read, row by row/.test(M.GUIDE) && /Whoop's export holds no steps/.test(M.GUIDE) &&
+  /workouts and your journal are never opened/.test(M.GUIDE) && /If Whoop also syncs to Apple/.test(M.GUIDE) && /Also a Whoop export/.test(M.GUIDE),
+  'the guide (step 31) says how to export Whoop, the file read, what is never opened, and that a synced copy counts once');
 ok(/Polar Flow \(Polar watches\): sign in at account\.polar\.com, Download your data/.test(M.GUIDE) && /Only activity-<date>-<id>\.json \(your steps/.test(M.GUIDE) && /sleep_result\.json \(each night/.test(M.GUIDE) &&
   /training sessions and their routes, heart rate \(247ohr\),/.test(M.GUIDE) && /If Polar also syncs to/.test(M.GUIDE) && /Also a Polar Flow export/.test(M.GUIDE),
   'the guide (step 29) says how to export Polar Flow, the files read, what is never opened, and that a synced copy counts once');
@@ -3737,6 +3752,126 @@ function miChecks(Mx, dir) {
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t30, from, to); } catch (e) { return false; } try { return !Mx || !miChecks(Mx, md).length; } catch (e) { return false; } }).map(m => m[0]);
   ok(!survived.length && !missing.length, 'mi fitness seam (step 30): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
   fs.rmSync(t30, { recursive: true, force: true });
+}
+
+// --- step 31: Whoop (its own export: the app → More → App Settings → Data Export) -----------------------------------
+// CSV files: physiological_cycles.csv, sleeps.csv, workouts.csv, journal_entries.csv. Only sleeps.csv is read, its
+// columns as the open reader (mimoo's gist) reads them in order. --tz is Asia/Hong_Kong. Rows: Nov 1 23:00 – Nov 2 07:00
+// at UTC+08:00, 440 asleep; Nov 3 23:00 – Nov 4 05:00 at UTC+02:00 (away), asleep blank, light 240 + deep 90 + REM 30:
+// 360; Nov 7 23:30 – Nov 8 07:00 with no timezone (placed by --tz), 400; a 4-hour nap (Nap true), never a night; a night
+// asleep 0 (time in bed); an onset "x", a Nap "maybe" and a 32-hour span (unreadable). A second copy of the export (an older download)
+// repeats Nov 1: once. A notes/sleeps.csv that is not Whoop's (its first line has no Sleep onset) is never read past its
+// first line. physiological_cycles.csv repeats the main sleeps with heart rate: never opened.
+const TZ31 = 'Asia/Hong_Kong', NOW31 = '2026-12-01T00:00:00Z';
+const WH_HEAD = ['Cycle start time', 'Cycle end time', 'Cycle timezone', 'Sleep onset', 'Wake onset', 'Sleep performance %', 'Respiratory rate (rpm)', 'Asleep duration (min)', 'In bed duration (min)',
+  'Light sleep duration (min)', 'Deep (SWS) duration (min)', 'REM duration (min)', 'Awake duration (min)', 'Sleep need (min)', 'Sleep debt (min)', 'Sleep efficiency %', 'Sleep consistency %', 'Nap'];
+function whoopRow(start, tzv, onset, wake, asleep, light, deep, rem, nap, inBed) {
+  return [start, '', tzv, onset, wake, 'SECRETPERF', 14.2, asleep, inBed === undefined ? 480 : inBed, light, deep, rem, 40, 500, 60, 91, 77, nap].join(',');
+}
+function whoopExport(root) {
+  fs.mkdirSync(root, { recursive: true });
+  const rows = [WH_HEAD.join(','),
+    whoopRow('2026-11-01 07:30:00', 'UTC+08:00', '2026-11-01 23:00:00', '2026-11-02 07:00:00', 440, 250, 100, 90, 'false'),
+    whoopRow('2026-11-03 07:30:00', 'UTC+02:00', '2026-11-03 23:00:00', '2026-11-04 05:00:00', '', 240, 90, 30, 'false', 360),
+    whoopRow('2026-11-05 07:30:00', 'UTC+08:00', '2026-11-05 13:00:00', '2026-11-05 17:00:00', 240, 200, 20, 20, 'true', 240),
+    whoopRow('2026-11-06 07:30:00', 'UTC+08:00', '2026-11-06 23:00:00', '2026-11-06 23:30:00', 0, 0, 0, 0, 'false', 30),
+    whoopRow('2026-11-07 07:30:00', '', '2026-11-07 23:30:00', '2026-11-08 07:00:00', 400, 260, 80, 60, 'false', 450),
+    whoopRow('2026-11-09 07:30:00', 'UTC+08:00', 'x', '2026-11-10 07:00:00', 400, 260, 80, 60, 'false'),
+    whoopRow('2026-11-10 07:30:00', 'UTC+08:00', '2026-11-10 23:00:00', '2026-11-11 07:00:00', 400, 260, 80, 60, 'maybe'),
+    whoopRow('2026-11-12 07:30:00', 'UTC+08:00', '2026-11-12 23:00:00', '2026-11-14 07:00:00', 400, 260, 80, 60, 'false')];
+  fs.writeFileSync(path.join(root, 'sleeps.csv'), '﻿' + rows.join('\r\n') + '\r\n');
+  fs.mkdirSync(path.join(root, 'older'));
+  fs.writeFileSync(path.join(root, 'older', 'sleeps.csv'), [WH_HEAD.join(','), whoopRow('2026-11-01 07:30:00', 'UTC+08:00', '2026-11-01 23:00:00', '2026-11-02 07:00:00', 440, 250, 100, 90, 'false')].join('\n') + '\n');
+  fs.mkdirSync(path.join(root, 'notes'));
+  fs.writeFileSync(path.join(root, 'notes', 'sleeps.csv'), 'date,hours\n2026-11-01,SECRET\n');
+  fs.writeFileSync(path.join(root, 'physiological_cycles.csv'), 'Cycle start time,Cycle end time,Cycle timezone,Recovery score %,Resting heart rate (bpm),Heart rate variability (ms),Sleep onset,Wake onset,Asleep duration (min)\n2026-11-01 07:30:00,,UTC+08:00,SECRET,SECRETRHR,SECRETHRV,2026-11-01 23:00:00,2026-11-02 07:00:00,440\n');
+  fs.writeFileSync(path.join(root, 'workouts.csv'), 'SECRET\n');
+  fs.writeFileSync(path.join(root, 'journal_entries.csv'), 'SECRET\n');
+  return root;
+}
+function whoopHC() { // the same night, also in Apple Health (Whoop writes there when the owner turns it on)
+  return { source: 'health', format: 'health-connect', key: 'health|hc31', file: 'export.xml~0031', sources: ['WHOOP'], notRead: 0, inBed: 0, unreadable: 0,
+    samples: [{ k: 'sleep', src: 0, a: Date.parse('2026-11-01T15:05:00Z'), b: Date.parse('2026-11-01T22:55:00Z'), off: '+08:00', offEnd: '+08:00', v: 430, line: 3 }] };
+}
+// The checks on the step 31 seams; returns what failed (a mutant of mirror.js must fail at least one).
+function whoopChecks(Mx, dir) {
+  const bad = [];
+  let raws;
+  try { raws = Mx.readHealth(dir, { tz: TZ31 }); } catch (e) { return ['read: ' + e.message]; }
+  const r = raws[0];
+  if (!(raws.length === 1 && r.format === 'whoop' && r.account === true && r.sources.length === 1 && r.sources[0] === 'Whoop account')) bad.push('one Whoop account export: ' + JSON.stringify(raws.map(x => [x.format, x.account, x.sources])));
+  if (!(r.unreadable === 3 && r.inBed === 1 && r.notRead === 1 && r.filesNotRead === 4)) bad.push('counts: an onset "x", a Nap "maybe" and a 32-hour sleep unreadable (3); a night asleep 0 in bed (1); a nap never read (1); four other files never read (4): ' + JSON.stringify({ u: r.unreadable, b: r.inBed, n: r.notRead, f: r.filesNotRead }));
+  if (!r.samples.every(x => x.k === 'sleep')) bad.push('the export holds no steps');
+  let g;
+  try { g = Mx.ownRecords(raws, [ME], { now: NOW31, tz: TZ31 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+  const nights = g.own.filter(x => x.kind === 'night');
+  const at = (x, iso) => x && Date.parse(x.date) === Date.parse(iso);
+  if (!(nights.length === 3 && nights[0].mins === 440 && at(nights[0], '2026-11-01T15:00:00Z') && Date.parse(nights[0].end) === Date.parse('2026-11-01T23:00:00Z') && nights[0].off === '+08:00' &&
+    nights[1].mins === 360 && nights[1].off === '+02:00' && at(nights[1], '2026-11-03T21:00:00Z') &&
+    nights[2].mins === 400 && at(nights[2], '2026-11-07T15:30:00Z')))
+    bad.push('three nights: 440 at its +08:00 (its second copy once), 360 from light + deep + REM at its own +02:00, 400 placed by --tz; a nap never a night: ' + JSON.stringify(nights.map(x => [x.date, x.end, x.mins, x.off, x.health, x.line])));
+  if (!(nights[0] && /^sleeps\.csv~[0-9a-f]{4}$/.test(nights[0].health))) bad.push('a Whoop night cites its file: ' + JSON.stringify(nights[0] && nights[0].health));
+  if (/SECRET/.test(JSON.stringify(g))) bad.push('no performance score, heart rate, cycle, workout or journal leaves the gate');
+  let both;
+  try { both = Mx.ownRecords(raws.concat([whoopHC()]), [ME, 'WHOOP'], { now: NOW31, tz: TZ31 }).own; } catch (e) { return bad.concat(['with Apple Health: ' + e.message]); }
+  const bn = both.filter(x => x.kind === 'night');
+  if (!(bn.length === 3 && bn[0].mins === 440)) bad.push('a night in both Whoop\'s export and Apple Health counts once: ' + JSON.stringify(bn.map(x => x.mins)));
+  let one;
+  try { one = Mx.readHealth(path.join(dir, 'older', 'sleeps.csv'), { tz: TZ31 })[0]; } catch (e) { one = { error: e.message }; }
+  if (!(one.format === 'whoop' && one.samples.length === 1)) bad.push('a Whoop sleeps.csv named alone is read as Whoop\'s: ' + JSON.stringify(one.error || one.format));
+  return bad;
+}
+{
+  const t31 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step31-'));
+  const wd = whoopExport(path.join(t31, 'my_whoop_data_SECRETUSER'));
+  const opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+  fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+  fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+  try { M.readHealth(wd, { tz: TZ31 }); } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+  ok([...new Set(opened)].join() === 'sleeps.csv', 'whoop: only sleeps.csv is opened; physiological_cycles, workouts and the journal never: ' + [...new Set(opened)].join());
+  ok(!/^(sleepmodel|sleep)(_[\d_-]+)?\.csv$/i.test('sleeps.csv') && !/^sleep(_\d+)?\.csv$/i.test('sleeps.csv') && !/^sleep\.csv$/i.test('sleeps.csv'),
+    'whoop: sleeps.csv matches none of Oura\'s, Zepp\'s or Withings\' sleep file names');
+  const bad31 = whoopChecks(M, wd);
+  ok(!bad31.length, 'whoop seam (step 31): onset and wake at the cycle\'s timezone or --tz, asleep minutes or light + deep + REM, a nap never a night, a second copy once, a stranger\'s sleeps.csv never read, once beside Apple Health, cites: ' + bad31.join('; '));
+  ok(M.whoopOffset('UTC+08:00') === '+08:00' && M.whoopOffset('UTC-05:00') === '-05:00' && M.whoopOffset('+0530') === '+05:30' && M.whoopOffset('UTC-3:30') === '-03:30' && M.whoopOffset('UTC') === '+00:00' &&
+    M.whoopOffset('Z') === '+00:00' && M.whoopOffset('') === null && M.whoopOffset('America/New_York') === null && M.whoopOffset('UTC+15:00') === null,
+    'whoop timezone: UTC±hh:mm, ±hhmm, UTC or Z; a name or out of range is none');
+  ok(M.whoopTime('2026-11-01 23:00:00', '+08:00', TZ31) === Date.parse('2026-11-01T15:00:00Z') && M.whoopTime('2026-11-01 23:00:00', null, 'Europe/London') === Date.parse('2026-11-01T23:00:00Z') &&
+    M.whoopTime('2026-11-01T23:00:00-05:00', '+08:00', TZ31) === Date.parse('2026-11-02T04:00:00Z') && M.whoopTime('x', '+08:00', TZ31) === null,
+    'whoop times: a wall time at the cycle\'s offset, else --tz; a time with its own zone at it');
+  const odd = path.join(t31, 'odd'); fs.mkdirSync(odd);
+  fs.writeFileSync(path.join(odd, 'sleeps.csv'), 'Sleep onset,Wake onset,Nap\n2026-11-01 23:00:00,2026-11-02 07:00:00,false\n');
+  let msg = '';
+  try { M.readHealth(odd, { tz: TZ31 }); } catch (e) { msg = e.message; }
+  ok(/sleeps\.csv is not a Whoop export file this mirror can read \(no asleep duration column, nor light and deep\)/.test(msg) && /Nothing was written/.test(msg), 'a Whoop sleeps.csv without asleep or stage minutes stops the run: ' + msg);
+  const said = lang => {
+    const o = path.join(t31, 'out-' + lang);
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', TZ31, '--lang', lang, '--health', wd, '--out', o, '--answers', path.join(t31, 'ans')], { encoding: 'utf8' });
+    return r.status === 0 && fs.existsSync(o) ? fs.readdirSync(o).map(f => fs.readFileSync(path.join(o, f), 'utf8')).join('\n') : 'exit ' + r.status + ' ' + r.stderr;
+  };
+  const en31 = said('en'), zh31 = said('zh');
+  ok(/sleeps\.csv~[0-9a-f]{4}/.test(en31) && /sleeps\.csv~[0-9a-f]{4}/.test(zh31) && !/SECRET/.test(en31 + zh31),
+    'a Whoop export reads end to end in both languages, cites its file, and leaks no score, heart rate, folder name or other file: ' + en31.slice(0, 200));
+  const muts = [
+    ['a nap read as a night', "if (nap === 'true' || nap === '1' || nap === 'yes') { raw.notRead++; return; }", "if (false) { raw.notRead++; return; }"],
+    ['the cycle\'s timezone ignored', "const off = col['cycle timezone'] ? whoopOffset(x[col['cycle timezone']]) : null;", 'const off = null;'],
+    ['a wall time read as UTC', "(m[6] || '00') + off);\n  return isNaN(ms) ? null : ms;\n}\nconst whoopCol", "(m[6] || '00') + 'Z');\n  return isNaN(ms) ? null : ms;\n}\nconst whoopCol"],
+    ['stage minutes not read', ": m('light sleep duration') + m('deep duration') + m('rem duration');", ': 0;'],
+    ['time in bed read as asleep', "? m('asleep duration') :", "? m('in bed duration') :"],
+    ['units kept in column names', "const whoopCol = c => c.replace(/\\([^)]*\\)|%/g, ' ')", 'const whoopCol = c => c'],
+    ['a stranger\'s sleeps.csv read', 'else if (WH_SLEEP.test(e.name) && whoopSleepFile(f)) found.whoopSleep.push(f);', 'else if (WH_SLEEP.test(e.name)) found.whoopSleep.push(f);'],
+    ['a sleep over 24 hours or backwards kept', "if (a === null || b === null || !(b > a) || b - a > 864e5) { raw.unreadable++; return; }\n      const m = k", "if (a === null || b === null) { raw.unreadable++; return; }\n      const m = k"],
+    ['an unknown Nap read as a night', "if (!(nap === 'false' || nap === '0' || nap === 'no' || nap === '')) { raw.unreadable++; return; }", ''],
+    ['the account not passed as the owner\'s', "const raw = accountRaw('whoop', dir, other);", "const raw = Object.assign(accountRaw('whoop', dir, other), { account: false });"],
+    ['Whoop\'s file never found', 'else if (WH_SLEEP.test(e.name) && whoopSleepFile(f)) found.whoopSleep.push(f);', ''],
+    ['a lone file not routed', 'if (files.whoopSleep.length) return [parseWhoop(p, files, tz)];', ''],
+    ['a Whoop folder skipped', 'if (files.whoopSleep.length) out.push(parseWhoop(p, files, tz, other())); // step 31', ''],
+  ];
+  const src31 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src31.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t31, from, to); } catch (e) { return false; } try { return !Mx || !whoopChecks(Mx, wd).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'whoop seam (step 31): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  fs.rmSync(t31, { recursive: true, force: true });
 }
 
 console.log(passed + ' passed, ' + failed + ' failed');
