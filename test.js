@@ -4340,15 +4340,74 @@ function googleFitRawChecks(Mx, dir) {
   const brief36 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
   ok(/## Google Fit's raw sleep \(step 36\)/.test(brief36) && /Do such nights exist apart from sessions\.\*\* Yes/.test(brief36) && /What has been seen\./.test(brief36) && /pottal-portal\.com/.test(brief36) &&
     /\*\*Streamed\*\*/.test(brief36) && /\*\*placed by `--tz`\*\*/.test(brief36) && /\*\*A nap is never a night\*\*/.test(brief36) && /Rejected as evidence: bighydro\/logbook PR 202/.test(brief36) &&
-    /Google Fit's raw sleep \(step 36\) keeps no state/.test(brief36) && /^36\. Google Fit's raw sleep[^\n]*\*\*Shipped 2026-12-10\*\*/m.test(brief36) && /^37\. Google Fit's older steps/m.test(brief36) && !/^38\. /m.test(brief36),
+    /Google Fit's raw sleep \(step 36\) keeps no state/.test(brief36) && /^36\. Google Fit's raw sleep[^\n]*\*\*Shipped 2026-12-10\*\*/m.test(brief36) && /^37\. Google Fit's older steps/m.test(brief36),
     'BRIEF.md says such nights exist, what was seen and where, what is read and how, counting once, what never leaves, rough edges, marks step 36 shipped and names step 37');
   const page36 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status36 = (page36.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 36 shipped: Google Fit's raw sleep\./.test(status36) && /raw_com\.google\.sleep\.segment\*\.json/.test(status36) && /steps-method: hour-split/.test(status36) &&
-    /Next: Google Fit's older steps/.test(status36) && !/Next: raw sleep from a Google Fit Takeout/.test(page36) && /第三十六步已上線：Google Fit 之原始睡眠/.test(page36) && /下一步：Google Fit 之舊步數/.test(page36) &&
-    /<li data-en="Google Fit's raw sleep[^"]*Shipped: All Data\/raw_com\.google\.sleep\.segment[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Google Fit's older steps[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page36) &&
+  ok(/Step 36 shipped: Google Fit's raw sleep\./.test(status36) && status36.indexOf('Step 36 shipped') > 0 && /raw_com\.google\.sleep\.segment\*\.json/.test(status36) && /steps-method: hour-split/.test(status36) &&
+    !/Next: raw sleep from a Google Fit Takeout/.test(page36) && /第三十六步已上線：Google Fit 之原始睡眠/.test(page36) &&
+    /<li data-en="Google Fit's raw sleep[^"]*Shipped: All Data\/raw_com\.google\.sleep\.segment[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Google Fit's older steps/.test(page36) &&
     status36.indexOf('Step 36 shipped') < status36.indexOf('Step 35 shipped'),
     'ROADMAP and STATUS mark step 36 shipped, in both languages, and name step 37: ' + status36.slice(0, 160));
   fs.rmSync(t36, { recursive: true, force: true });
+}
+// --- step 37: Google Fit's older steps (decided: not read) --------------------------------------------------------------
+// All Data's merged step stream (…step_count.delta…merge_step_deltas….json, one point per line, seen in jgomezsa's real
+// export) is the same merge as Daily activity metrics, and no real export has shown a day there that the quarter-hour
+// files lack: it is never opened. A Takeout whose stream holds a walk on a day with no <date>.csv (Nov 6) and an app's raw
+// step stream gives no step day for it: no file of All Data's steps is opened, both are counted not read, and the step
+// days are still only the quarter-hour files' (Nov 2 and Nov 3).
+{
+  const t37 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step37-'));
+  const gd = googleFitTakeout(path.join(t37, 'takeout_SECRETUSER')), ad = path.join(gd, 'Takeout', 'Fit', 'All Data');
+  const ns = iso => String(Date.parse(iso)) + '000000';
+  const pt = (a, b, v) => '{"fitValue":[{"value":{"intVal":' + v + '}}],"originDataSourceId":"SECRETDEVICE","endTimeNanos":' + ns(b) + ',"dataTypeName":"com.google.step_count.delta","startTimeNanos":' + ns(a) + ',"modifiedTimeMillis":1,"rawTimestampNanos":0}';
+  const stream = src => '{\n  "Data Source": "' + src + '",\n  "Data Points": [\n' + [pt('2026-11-06T01:00:00Z', '2026-11-06T01:01:00Z', 4000), pt('2026-11-06T02:00:00Z', '2026-11-06T02:01:00Z', 3000), pt('2026-11-02T00:00:00Z', '2026-11-02T00:01:00Z', 500)].join(',\n') + '\n  ]\n}\n';
+  gfSession(ad, 'derived_com.google.step_count.delta_com.google.android.gms_merge_step_deltas.json', stream('derived:com.google.step_count.delta:com.google.android.gms:merge_step_deltas'));
+  gfSession(ad, 'raw_com.google.step_count.delta_com.SECRETAPP.json', stream('raw:com.google.step_count.delta:com.SECRETAPP'));
+  function googleFitStepStreamChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    let raws;
+    fs.openSync = function (f) { opened.push(path.basename(String(f))); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(path.basename(String(f))); return realRFS.apply(fs, arguments); };
+    try { raws = Mx.readHealth(gd, { tz: TZ34 }); } catch (e) { return ['read: ' + e.message]; } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    if (opened.some(b => /step_count/.test(b))) bad.push('an All Data step stream was opened: ' + [...new Set(opened)].filter(b => /step_count/.test(b)).join());
+    const r = raws.find(x => x.format === 'googlefit') || {};
+    if (r.filesNotRead !== 6) bad.push('the merged and the raw step streams counted not read (5 before, now 6): ' + r.filesNotRead);
+    let g;
+    try { g = Mx.ownRecords(raws, [ME], { now: NOW34, tz: TZ34 }); } catch (e) { return bad.concat(['ownRecords: ' + e.message]); }
+    const days = g.own.filter(x => x.kind === 'steps');
+    if (!(days.length === 2 && days.some(x => x.date.startsWith('2026-11-02') && x.steps === 1800) && days.some(x => x.date.startsWith('2026-11-03') && x.steps === 700)))
+      bad.push('step days only from the quarter-hour files (Nov 2 1800, Nov 3 700); no Nov 6 from the stream, nothing added to Nov 2: ' + JSON.stringify(days.map(x => [x.date, x.steps])));
+    if (/SECRET/.test(JSON.stringify(g))) bad.push('no app, device or stream name leaves the gate');
+    return bad;
+  }
+  const bad37 = googleFitStepStreamChecks(M);
+  ok(!bad37.length, 'google fit (step 37): All Data\'s merged and raw step streams are never opened, counted not read; a day only the stream holds gives no step day: ' + bad37.join('; '));
+  const muts = [
+    ['the sleep-stage name widened to the step streams', "GF_SEG = /^(raw|derived)_com\\.google\\.sleep\\.segment(_[^\\/]*)?\\.json$/i", "GF_SEG = /^(raw|derived)_com\\.google\\.(sleep\\.segment|step_count\\.delta)(_[^\\/]*)?\\.json$/i"],
+    ['the merged step stream taken by the point reader', "else if (GF_SEG.test(e.name)) found.googleFitSeg.push(f);", "else if (GF_SEG.test(e.name) || /merge_step_deltas/.test(e.name)) found.googleFitSeg.push(f);"],
+    ['the merged step stream taken as a day file', "function gfDayFile(f) { return !!gfDayLang(f); }", "function gfDayFile(f) { return !!gfDayLang(f) || /merge_step_deltas/.test(f); }"],
+  ];
+  const src37 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src37.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t37, from, to); } catch (e) { return false; } try { return !Mx || !googleFitStepStreamChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'google fit seam (step 37): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/All Data's step streams \(merge_step_deltas and each app's raw steps\) are never read: they hold the same merge/.test(M.GUIDE) &&
+    /no real Takeout has been seen with a step day there that Daily activity metrics/.test(M.GUIDE) && /it is not read yet\./.test(M.GUIDE),
+    'the guide (step 37) says All Data\'s step streams are never read, why, and that a day only they hold is not read yet');
+  const brief37 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Google Fit's older steps \(step 37\)/.test(brief37) && /Does the stream hold days the quarter-hour files lack\.\*\* Not seen, in either direction\./.test(brief37) &&
+    /jgomezsa\/googlefitstatistics/.test(brief37) && /essentially no missing days/.test(brief37) && /What it would cost\./.test(brief37) && /Reopen when/.test(brief37) &&
+    /Google Fit's older steps \(step 37\) keeps no state and forks none/.test(brief37) &&
+    /^37\. Google Fit's older steps[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief37) && /^38\. A Takeout in Japanese/m.test(brief37) && !/^39\. /m.test(brief37),
+    'BRIEF.md says whether the stream holds days the quarter-hour files lack, what was seen, what reading it would cost, when to reopen, marks step 37 decided and names step 38');
+  const page37 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status37 = (page37.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 37 decided: Google Fit's older steps are not read\./.test(status37) && /merge_step_deltas/.test(status37) && /steps-method: hour-split unchanged/.test(status37) &&
+    /Next: a Takeout in Japanese/.test(status37) && !/Next: Google Fit's older steps/.test(page37) && /第三十七步已定：不讀 Google Fit 之舊步數/.test(page37) && /下一步：日文之 Takeout/.test(page37) && !/下一步：Google Fit 之舊步數/.test(page37) &&
+    /<li data-en="Google Fit's older steps[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="A Takeout in Japanese[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page37) &&
+    status37.indexOf('Step 37 decided') < status37.indexOf('Step 36 shipped'),
+    'ROADMAP and STATUS mark step 37 decided, not read, in both languages, and name step 38: ' + status37.slice(0, 160));
+  fs.rmSync(t37, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

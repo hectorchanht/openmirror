@@ -1965,6 +1965,12 @@ function parseWhoop(dir, files, tz, other) {
 //   Every other session (walking, running, biking …: a workout) is never opened.
 // - All Data/ (each source's raw points, up to a gigabyte; the merge above already counts them once) and Activities/
 //   (each workout as TCX, with its route) are never opened: counted.
+// Step 37 (decided, not read): All Data's merged step stream (a file named …step_count.delta…merge_step_deltas….json,
+//   one point per line, seen in a real export: jgomezsa/googlefitstatistics, 2026) is never opened. It and the
+//   quarter-hour files are the same merge of the account's sources; no real export has been seen with a day in the stream
+//   that Daily activity metrics lacks (that one export's daily files had "essentially no missing days" over ~3 years),
+//   and no open reader or Google page says such a day exists. Reading it would stream hundreds of megabytes for a day no
+//   one has seen. Reopen when a real Takeout shows one.
 // Step 35: Takeout names the folders and the CSV columns in the account's language. Only names seen in a real export
 // are read, one entry per language, each with its source; a name is compared without case or accents (NFD, marks
 // dropped), as a folder name may come back decomposed (macOS) or composed. The folder rule holds for every entry: a
@@ -3976,6 +3982,9 @@ const GUIDE = [
   'Apple Health, a night or a walk in both counts once. A Takeout names its folders in your account\'s language:',
   'English and Spanish (Métricas de actividad diaria, Hora de inicio, Recuento de pasos) are read; any other',
   'language is not read yet: set your Google account to English before you ask for it.',
+  'All Data\'s step streams (merge_step_deltas and each app\'s raw steps) are never read: they hold the same merge',
+  'as Daily activity metrics, and no real Takeout has been seen with a step day there that Daily activity metrics',
+  'lacks. If yours has one (a <date>.csv missing for a day you walked), it is not read yet.',
   '',
   'Samsung Health (Galaxy Watch, Samsung phone): in the app, Settings, Download personal data; copy the',
   'samsunghealth_* folder it writes to your computer and pass it: --health ~/Downloads/samsunghealth_you_2026.',
