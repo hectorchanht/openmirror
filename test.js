@@ -4752,15 +4752,101 @@ function googleFitRawChecks(Mx, dir) {
   ok(/## Zepp's sleep minutes \(step 42\)/.test(brief42) && /What was searched\./.test(brief42) && /What has been seen\./.test(brief42) && /What has not been seen\./.test(brief42) &&
     /Does it hold a night `SLEEP` lacks\./.test(brief42) && /Does it place a night better\./.test(brief42) && /Rejected:/.test(brief42) && /Reopen when/.test(brief42) &&
     /Zepp's sleep minutes \(step 42\) keeps no state and forks none/.test(brief42) &&
-    /^42\. Zepp's sleep minutes[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief42) && /^43\. /m.test(brief42) && !/^44\. /m.test(brief42),
+    /^42\. Zepp's sleep minutes[^\n]*\*\*Decided and shipped 2026-12-10: not read\*\*/m.test(brief42) && /^43\. /m.test(brief42),
     'BRIEF.md says what was searched, seen and not, whether it adds or places a night, what was rejected, when to reopen, marks step 42 decided and names step 43');
   const page42 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status42 = (page42.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 42 decided: Zepp's sleep minutes are not read\./.test(status42) && /steps-method: hour-split unchanged/.test(status42) &&
+  ok(/Step 42 decided: Zepp's sleep minutes are not read\./.test(status42) && /steps-method: hour-split unchanged/.test(status42) &&
     /第四十二步已定/.test(page42) && /Next: /.test(status42) && !/Next: sleep minutes from Zepp/.test(page42) && !/下一步：讀 Zepp 之睡眠分鐘/.test(page42) &&
-    /<li data-en="Zepp's sleep minutes[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page42) &&
+    /<li data-en="Zepp's sleep minutes[^"]*Decided: not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Fitbit after the move to Google accounts[^"]*"[^>]*>[^<]*<\/li>/.test(page42) &&
     status42.indexOf('Step 42 decided') < status42.indexOf('Step 41 decided'),
     'ROADMAP and STATUS mark step 42 decided (not read), in both languages, and name step 43: ' + status42.slice(0, 160));
   fs.rmSync(t42, { recursive: true, force: true });
+}
+// --- step 43: Fitbit after the move to Google accounts (changed: the new CSVs read) ---------------------------------------
+// A migrated account's Takeout of 2026-11-11 holds no Global Export Data/ (jflynn99/joeflynnpm.com issue 80); its sleep is
+// Health Fitness Data_GoogleData/UserSleeps_*.csv and its steps Physical Activity_GoogleData/steps_*.csv (or Steps/ below),
+// columns as two independent readers read them (armixlabs/FitbitToGarminConverter: '2025-12-03 21:12:30+0000';
+// digital-wellbeing/universal-data-donor: steps timestamp in 'Z', a `data source` column). Built from those: an older
+// Takeout (sleep-*.json, steps-*.json) and a migrated one beside it hold the same night and the same walk: one night, the
+// hour at the higher lane, never summed. A night written at +0900 is that instant; a time with no zone is unreadable; a
+// nap is no night; minutes_asleep, never the time in bed; a steps_*.csv outside Physical Activity_GoogleData is not read.
+{
+  const t43 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step43-')), ex = path.join(t43, 'ex');
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(ex, rel)), { recursive: true }); fs.writeFileSync(path.join(ex, rel), text); };
+  put('Takeout-2025/Fitbit/Global Export Data/sleep-2026-11-01.json', JSON.stringify([{ logId: 1, startTime: '2026-11-02T23:10:00.000', endTime: '2026-11-03T06:40:00.000', minutesAsleep: 410, levels: {} }]));
+  put('Takeout-2025/Fitbit/Global Export Data/steps-2026-11-01.json', JSON.stringify([{ dateTime: '11/03/26 01:00:00', value: '500' }]));
+  const gh = 'Takeout-2026/Google Health/';
+  put(gh + 'Health Fitness Data_GoogleData/UserSleeps_2026-11-11.csv', ['sleep_id,sleep_type,sleep_start,sleep_end,start_utc_offset,end_utc_offset,minutes_asleep,minutes_awake,minutes_in_sleep_period,data_source',
+    '1,stages,2026-11-02 15:10:00+0000,2026-11-02 22:40:00+0000,+08:00,+08:00,410,40,450,Pixel Watch', // the older Takeout's night again
+    '2,stages,2026-11-04 00:00:00+0900,2026-11-04 07:30:00+0900,+08:00,+08:00,400,50,450,Pixel Watch', // written at +0900: 15:00Z
+    '3,stages,2026-11-05 15:00:00,2026-11-05 22:00:00,+08:00,+08:00,380,40,420,Pixel Watch',             // no zone: unreadable
+    '4,classic,2026-11-06 06:00:00+0000,2026-11-06 07:00:00+0000,+08:00,+08:00,55,5,60,Pixel Watch', ''].join('\n')); // a nap
+  put(gh + 'Health Fitness Data_GoogleData/UserSleepStages_2026-11-11.csv', 'sleep_id,sleep_stage_type,sleep_stage_start,sleep_stage_end\n1,DEEP,2026-11-02 15:30:00+0000,2026-11-02 16:30:00+0000\n');
+  put(gh + 'Health Fitness Data_GoogleData/UserExercises_2026-11-11.csv', 'exercise_start,exercise_end,utc_offset,activity_name\n');
+  put(gh + 'Health Fitness Data_GoogleData/UserSleeps_readme.txt', 'columns\n');
+  put(gh + 'Physical Activity_GoogleData/Steps/steps_2026-11-01.csv', ['timestamp,steps,data source', '2026-11-03T01:00:00Z,500,Pixel Watch', '2026-11-03T01:00:00Z,450,Pixel 9',
+    '2026-11-03T01:01:00Z,300,Pixel Watch', '2026-11-03 02:00:00,700,Pixel Watch', ''].join('\n')); // the last: no zone, unreadable
+  put(gh + 'Physical Activity_GoogleData/steps_all.csv', 'timestamp,steps,data source\n2026-11-03T01:00:00Z,500,Pixel Watch\n'); // the same minute again: a copy, never added
+  put(gh + 'Other/steps_2026-11-01.csv', 'timestamp,steps\n2026-11-03T03:00:00Z,9999\n'); // not Fitbit's folder: never opened
+  const noMins = path.join(t43, 'nomins', 'Health Fitness Data_GoogleData'); fs.mkdirSync(noMins, { recursive: true });
+  fs.writeFileSync(path.join(noMins, 'UserSleeps_2026-11-11.csv'), 'sleep_id,sleep_start,sleep_end,minutes_in_sleep_period\n1,2026-11-02 15:10:00+0000,2026-11-02 22:40:00+0000,450\n');
+  const TZ43 = 'Asia/Hong_Kong', NOW43 = Date.parse('2026-12-10T00:00:00Z');
+  function fitbitGoogleChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync;
+    let raws, noMinsErr = '';
+    fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(String(f)); return realRFS.apply(fs, arguments); };
+    try {
+      try { raws = Mx.readHealth(ex, { tz: TZ43 }); } catch (e) { return ['read: ' + e.message]; }
+      try { Mx.readHealth(path.join(t43, 'nomins'), { tz: TZ43 }); } catch (e) { noMinsErr = e.message; }
+    } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
+    const never = opened.filter(f => /UserSleepStages|UserExercises|readme|[\/\\]Other[\/\\]/.test(f));
+    if (never.length) bad.push('opened what is never read: ' + never.map(f => path.basename(f)).join(', '));
+    if (!(raws.length === 1 && raws[0].format === 'fitbit')) return bad.concat('one Fitbit export: ' + JSON.stringify(raws.map(x => x.format)));
+    const r = raws[0], drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    const out = Mx.ownHealth(raws, ['me@example.com'], drop, NOW43, TZ43);
+    const nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+    const want = [['2026-11-02T15:10:00.000Z', '2026-11-02T22:40:00.000Z', 410], ['2026-11-03T23:00:00+08:00', '2026-11-04T06:30:00+08:00', 400]];
+    if (JSON.stringify(nights) !== JSON.stringify(want)) bad.push('nights (one per night, at the instant and the wearer\'s offset, minutes asleep): ' + JSON.stringify(nights));
+    const steps = out.filter(x => x.kind === 'steps').map(x => [x.date.slice(0, 10), x.steps, x.hours && x.hours[9]]);
+    if (JSON.stringify(steps) !== JSON.stringify([['2026-11-03', 800, 800]])) bad.push('steps: the hour takes the higher lane, never the sum, nothing from another folder: ' + JSON.stringify(steps));
+    if (drop.unreadable !== 2) bad.push('a time with no zone is unreadable, counted (2): ' + drop.unreadable);
+    if (drop.naps !== 1) bad.push('the nap is no night (1): ' + drop.naps);
+    if (r.filesNotRead !== 4) bad.push('stages, exercises, readme and another folder\'s steps counted never opened (4): ' + r.filesNotRead);
+    if (!/UserSleeps_2026-11-11\.csv is not a Fitbit \(Google Takeout\) UserSleeps export file this mirror can read \(no minutes_asleep column\)/.test(noMinsErr)) bad.push('a UserSleeps without minutes_asleep stops the run and names it: ' + noMinsErr);
+    return bad;
+  }
+  const bad43 = fitbitGoogleChecks(M);
+  ok(!bad43.length, 'fitbit (step 43): a migrated account\'s UserSleeps and steps CSVs are read through the one gate, a night and an hour in both layouts once, zones never guessed: ' + bad43.join('; '));
+  const muts = [
+    ['time in bed read as asleep', "v = x.minutes_asleep === '' ? NaN : Number(x.minutes_asleep);", "v = Number(x.minutes_in_sleep_period);"],
+    ['a time\'s own zone ignored (read as UTC)', "const z = m[4] === 'Z' ? 'Z' : m[4].length === 5 ? m[4].slice(0, 3) + ':' + m[4].slice(3) : m[4], ms = Date.parse(m[1] + 'T' + m[2] + (m[3] || '') + z);\n  return isNaN(ms) ? null : ms;\n}\nconst fitbitStepsCsv", "const z = 'Z', ms = Date.parse(m[1] + 'T' + m[2] + (m[3] || '') + z);\n  return isNaN(ms) ? null : ms;\n}\nconst fitbitStepsCsv"],
+    ['a time with no zone guessed as UTC', "(\\.\\d+)?\\s*(Z|[+-]\\d\\d:?\\d\\d)$/;", "(\\.\\d+)?\\s*(Z|[+-]\\d\\d:?\\d\\d)?$/;"],
+    ['the wearer\'s offset dropped', 'const off = whoopOffset(x.start_utc_offset), offEnd', 'const off = null, offEnd'],
+    ['every CSV lane is steps-*.json\'s (a walk twice summed)', "if (!laneOf.has(k)) { laneOf.set(k, raw.sources.length); raw.sources.push('Fitbit account'); }\n    return laneOf.get(k);", "return 0;"],
+    ['a source\'s duplicate timestamp kept in its lane', "const k = ds + '#' + n;", "const k = ds + '#0';"],
+    ['steps_*.csv read in any folder', "FB_STEPS_CSV.test(path.basename(f)) && FB_ACTIVITY_DIR.test(path.dirname(f))", "FB_STEPS_CSV.test(path.basename(f))"],
+    ['UserSleeps not found', "else if (FB_SLEEP_CSV.test(e.name)) found.fitbitSleepCsv.push(f);", "else if (false) found.fitbitSleepCsv.push(f);"],
+    ['a night in both layouts counted twice', 'if (cur && x.a - cur.b <= NIGHT_GAP) {', 'if (cur && x.a - cur.b <= NIGHT_GAP && x.file === cur.file) {'],
+  ];
+  const src43 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src43.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t43, from, to); } catch (e) { return false; } try { return !Mx || !fitbitGoogleChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'fitbit seam (step 43): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/A Fitbit account moved to\na Google account \(step 43\) writes no sleep-\*\.json or steps-\*\.json/.test(M.GUIDE) && /UserSleeps_\*\.csv or Physical Activity_GoogleData\/steps_\*\.csv/.test(src43),
+    'the guide and the no-export message (step 43) name the migrated account\'s files');
+  const brief43 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Fitbit after the move to Google accounts \(step 43\)/.test(brief43) && /What was searched\./.test(brief43) && /What has been seen\./.test(brief43) && /What has not been seen\./.test(brief43) &&
+    /Reopen when/.test(brief43) && /Fitbit after the move to Google accounts \(step 43\) keeps no state/.test(brief43) &&
+    /^43\. Fitbit after the move to Google accounts[^\n]*\*\*Decided and shipped 2026-12-10: changed, read\*\*/m.test(brief43) && /^44\. /m.test(brief43) && !/^45\. /m.test(brief43),
+    'BRIEF.md says what was searched, seen and not, what is read, when to reopen, marks step 43 shipped and names step 44');
+  const page43 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status43 = (page43.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 43 shipped: Fitbit after the move to Google accounts\./.test(status43) && /steps-method: hour-split unchanged/.test(status43) &&
+    /第四十三步已成/.test(page43) && /Next: /.test(status43) && !/Next: Fitbit after the move/.test(page43) && !/下一步：Fitbit 遷往/.test(page43) &&
+    /<li data-en="Fitbit after the move to Google accounts[^"]*Shipped: changed, read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page43) &&
+    status43.indexOf('Step 43 shipped') < status43.indexOf('Step 42 decided'),
+    'ROADMAP and STATUS mark step 43 shipped, in both languages, and name step 44: ' + status43.slice(0, 160));
+  fs.rmSync(t43, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
