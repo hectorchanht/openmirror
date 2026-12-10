@@ -1204,13 +1204,13 @@ function accountRaw(kind, dir, other) {
 }
 // One CSV row: cells split at the delimiter; a quote opens a quoted cell only at the cell's start ("" is a quote), so a
 // JSON cell Oura writes unquoted (`{"score": 87}`) stays whole.
-function csvCells(line, d) {
+function csvCells(line, d, bs) { // bs: a quote escaped with a backslash inside a quoted cell (Zepp's, step 41) is a quote
   const out = [];
   let i = 0;
   for (;;) {
     let cell = '';
     if (line[i] === '"') {
-      for (i++; i < line.length; i++) { if (line[i] === '"') { if (line[i + 1] === '"') { cell += '"'; i++; } else { i++; break; } } else cell += line[i]; }
+      for (i++; i < line.length; i++) { if (bs && line[i] === '\\' && line[i + 1] === '"') { cell += '"'; i++; } else if (line[i] === '"') { if (line[i + 1] === '"') { cell += '"'; i++; } else { i++; break; } } else cell += line[i]; }
       const j = line.indexOf(d, i); cell += j < 0 ? line.slice(i) : line.slice(i, j); i = j < 0 ? line.length + 1 : j + 1;
     } else { const j = line.indexOf(d, i); cell = j < 0 ? line.slice(i) : line.slice(i, j); i = j < 0 ? line.length + 1 : j + 1; }
     out.push(cell);
@@ -1411,7 +1411,7 @@ function withingsSleepFile(f) { // a bare sleep.csv: Withings' when its first li
 // Streams one comma CSV (never whole), header first; onRow(cells by column name, lineNo). Needs every column in need;
 // what names the export (Withings, Zepp) in the message when a column is missing.
 function withingsRows(f, need, onRow) { return plainCsvRows(f, need, 'Withings', onRow); }
-function plainCsvRows(f, need, what, onRow) {
+function plainCsvRows(f, need, what, onRow, bs) {
   const size = fs.statSync(f).size;
   if (size > HEALTH_FILE_MAX) throw new Error('--health: ' + path.basename(f) + ' is ' + Math.round(size / 1e6) + ' MB, larger than any ' + what + ' export file. Nothing was written.');
   let cols = null;
@@ -1423,7 +1423,7 @@ function plainCsvRows(f, need, what, onRow) {
       return;
     }
     if (!line.trim()) return;
-    const cells = csvCells(line, ','), row = {};
+    const cells = csvCells(line, ',', bs), row = {};
     if (cells.length !== cols.length) { onRow(null, n); return; }
     cols.forEach((c, i) => { row[c] = cells[i].trim(); });
     onRow(row, n);
@@ -1490,6 +1490,11 @@ function parseWithings(dir, files, tz, other) {
 // two lanes counted takes the higher, never the sum (step 19). One device is exactly one lane. Never opened:
 // ACTIVITY_STAGE (walks and runs: the minutes already hold their steps), naps, HEARTRATE*, SPORT (workouts and routes),
 // BODY (weight) and USER (the profile): counted. A bare SLEEP.csv is told from Oura's and Withings' by its first line.
+// Step 41 looked for a real export again: still none shown raw, but a second reader (jimliddle/Zeitgeber, 2026, which
+// says it was checked against real exports) needs the same columns, reads ACTIVITY_MINUTE as local wall time and SLEEP's
+// start and stop as UTC (+0000), as here, and says a quote inside a quoted cell is escaped with a backslash (\"): Zepp's
+// rows are split with that rule, so a naps cell holding quotes no longer makes its night unreadable. A clock past 23:59
+// (63:54, in a 2022 Zepp Life export posted in zepp-health/rest-api #4) is unreadable, counted, never a later day.
 const ZP_SLEEP = /^sleep(_\d+)?\.csv$/i, ZP_MINUTE = /^activity_minute(_\d+)?\.csv$/i, ZP_DAY = /^activity_\d+\.csv$/i;
 const ZP_DATE = /^(\d{4})-(\d\d)-(\d\d)$/, ZP_CLOCK = /^(\d\d?):(\d\d)(?::(\d\d))?$/;
 const ZP_WHEN = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$/;
@@ -1519,7 +1524,7 @@ function parseZepp(dir, files, tz, other) {
       if (a === null || b === null || !(b >= a) || !(v >= 0) || !isFinite(v) || v > (b - a) / 6e4 + 1) { raw.unreadable++; return; }
       if (!v) { if (b > a) raw.inBed++; return; } // a day with no sleep writes zeros (no record); a span with none is time in bed
       raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: n, file: cite });
-    });
+    }, true);
   }
   for (const f of files.zeppMinute || []) {
     const cite = healthCiteName(f), quarters = new Map();
@@ -1531,7 +1536,7 @@ function parseZepp(dir, files, tz, other) {
       const s = lane('m|' + x.date + '|' + c[1].padStart(2, '0') + ':' + c[2]); // the same minute twice: a second tracker
       const ms = wallToUtc({ y: +d[1], mo: +d[2], d: +d[3], h: +c[1], mi: +c[2], s: 0 }, tz), qk = s + '|' + (ms - ms % QUARTER), q = quarters.get(qk);
       if (q) { q.v += v; if (ms < q.a) { q.a = ms; q.b = ms; q.line = n; } } else quarters.set(qk, { k: 'steps', src: s, a: ms, b: ms, v, line: n, file: cite });
-    });
+    }, true);
     quarters.forEach(q => raw.samples.push(q));
   }
   for (const f of files.zeppDay || []) {
@@ -1542,7 +1547,7 @@ function parseZepp(dir, files, tz, other) {
       if (!v) return;
       const a = wallToUtc({ y: +d[1], mo: +d[2], d: +d[3], h: 12, mi: 0, s: 0 }, tz); // a date with no clock: that day, at noon in --tz
       raw.samples.push({ k: 'steps', src: lane('d|' + x.date), a, b: a, v, line: n, file: cite, day: true }); // Zepp's day total: checks the minutes (step 24)
-    });
+    }, true);
   }
   return raw;
 }
@@ -4054,7 +4059,9 @@ const GUIDE = [
   '(ACTIVITY_STAGE), naps, heart rate, workouts (SPORT), weight (BODY), your profile (USER) and every other',
   'file are never opened. A minute written twice is two trackers counting the same walk: each hour takes',
   'the higher, never the sum. If Zepp also syncs to Apple Health or Health Connect and you pass both, a',
-  'night or a walk in both counts once.',
+  'night or a walk in both counts once. Checked again (step 41): a second reader of real exports reads the',
+  'same columns and the same clocks; a quote escaped with a backslash inside a cell is read as a quote, and a',
+  'minute past 23:59 (63:54 has been seen) is counted unreadable, never moved to a later day.',
   '',
   'Huawei Health (Huawei watches and bands; 華為運動健康): sign in to your Huawei ID\'s privacy centre, Request',
   'your data, choose Health; unzip what it sends (with the password it gives, if it asks) and pass the folder:',

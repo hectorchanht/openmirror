@@ -4619,15 +4619,85 @@ function googleFitRawChecks(Mx, dir) {
   const brief40 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
   ok(/## Suunto reopened \(step 40\)/.test(brief40) && /What was searched\./.test(brief40) && /What has been seen\./.test(brief40) && /What has not been seen\./.test(brief40) &&
     /Rejected:/.test(brief40) && /Reopen when/.test(brief40) && /Suunto reopened \(step 40\) keeps no state and forks none/.test(brief40) &&
-    /^40\. Suunto reopened[^\n]*\*\*Decided and shipped 2026-12-10: still not read\*\*/m.test(brief40) && /^41\. /m.test(brief40) && !/^42\. /m.test(brief40),
+    /^40\. Suunto reopened[^\n]*\*\*Decided and shipped 2026-12-10: still not read\*\*/m.test(brief40) && /^41\. /m.test(brief40),
     'BRIEF.md says what was searched, seen and not, what was rejected, when to reopen, marks step 40 decided and names step 41');
   const page40 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status40 = (page40.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 40 decided: Suunto is still not read\./.test(status40) && /steps-method: hour-split unchanged/.test(status40) &&
+  ok(/Step 40 decided: Suunto is still not read\./.test(status40) && /steps-method: hour-split unchanged/.test(status40) &&
     /第四十步已定/.test(page40) && /Next: /.test(status40) && /下一步：/.test(page40) &&
-    /<li data-en="Suunto reopened[^"]*Decided: still not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page40) &&
+    /<li data-en="Suunto reopened[^"]*Decided: still not read[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Zepp checked against a real export[^"]*"[^>]*>[^<]*<\/li>/.test(page40) &&
     status40.indexOf('Step 40 decided') < status40.indexOf('Step 39 decided'),
     'ROADMAP and STATUS mark step 40 decided (still not read), in both languages, and name step 41: ' + status40.slice(0, 160));
   fs.rmSync(t40, { recursive: true, force: true });
+}
+// --- step 41: a real Zepp export, looked for (decided: confirmed by a second reader; one row rule fixed) ---------------
+// No raw Zepp file is printed anywhere seen. What is seen: jimliddle/Zeitgeber (checked against real exports, it says)
+// needs date,time,steps / date,deepSleepTime,shallowSleepTime / date,steps,distance,runDistance,calories, reads the
+// minutes as local wall time and SLEEP's start and stop as UTC +0000, files with a BOM, and a quote inside a quoted cell
+// escaped with a backslash. Rows seen: Gadgetbridge's wiki (2017-07-04,13:18,11; a 2017 SLEEP row with +0000 times and
+// start = stop), zepp-health/rest-api #4 (a 2022 Zepp Life export: 00:02, 00:10, and clocks past 23:59). An export built
+// from exactly those: minutes 00:02 and 00:10 in Hong Kong fall in one quarter of 2022-06-24 16:00Z (252), 13:18 is
+// 05:18Z; 25:54, 26:02, 26:03 and 63:54 are unreadable, never a later day; the 2017 row with start = stop and 393
+// minutes asleep is unreadable; a night whose naps cell holds \" quotes is read (390), as is one with "" quotes (290).
+{
+  const t41 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step41-')), zd41 = path.join(t41, 'zepp_seen_1657462842085');
+  const put = (dirName, file, lines) => { fs.mkdirSync(path.join(zd41, dirName), { recursive: true }); fs.writeFileSync(path.join(zd41, dirName, file), lines.join('\r\n')); };
+  put('ACTIVITY_MINUTE', 'ACTIVITY_MINUTE_1657462842085.csv', ['﻿date,time,steps', '2017-07-04,13:18,11',
+    '2022-06-25,00:02,126', '2022-06-25,00:10,126', '2022-06-25,25:54,126', '2022-06-25,26:02,112', '2022-06-25,26:03,73', '2022-06-25,63:54,126', '']);
+  put('ACTIVITY', 'ACTIVITY_1657462842085.csv', ['﻿date,steps,distance,runDistance,calories', '2022-06-25,6000,4200,0,180', '']);
+  put('SLEEP', 'SLEEP_1499317099000.csv', ['﻿date,deepSleepTime,shallowSleepTime,wakeTime,start,stop',
+    '2017-07-05,45,348,0,2017-07-05 08:23:00+0000,2017-07-05 08:23:00+0000', '2017-07-06,45,348,0,2017-07-05 15:00:00+0000,2017-07-05 22:00:00+0000', '']);
+  put('SLEEP', 'SLEEP_1657462842085.csv', ['﻿date,deepSleepTime,shallowSleepTime,wakeTime,start,stop,REMTime,naps',
+    '2022-06-25,100,250,10,2022-06-24 15:30:00+0000,2022-06-24 22:00:00+0000,40,"[{\\"start\\":1656090000,\\"end\\":1656091800}]"',
+    '2022-06-27,60,200,0,2022-06-26 15:00:00+0000,2022-06-26 21:00:00+0000,30,"[{""start"":1656262800}]"', '']);
+  function zeppSeenChecks(Mx) {
+    const bad = [];
+    let raws;
+    try { raws = Mx.readHealth(zd41, { tz: 'Asia/Hong_Kong' }); } catch (e) { return ['read: ' + e.message]; }
+    const r = raws[0] || { samples: [] };
+    if (!(raws.length === 1 && r.format === 'zepp')) bad.push('one Zepp export: ' + JSON.stringify(raws.map(x => x.format)));
+    const mins = r.samples.filter(x => x.k === 'steps' && !x.day).map(x => [new Date(x.a).toISOString(), x.v]).sort();
+    if (JSON.stringify(mins) !== JSON.stringify([['2017-07-04T05:18:00.000Z', 11], ['2022-06-24T16:02:00.000Z', 252]])) bad.push('the seen minutes as wall time in --tz (00:02 HK is 16:02Z the day before), a clock past 23:59 never a later day: ' + JSON.stringify(mins));
+    const days = r.samples.filter(x => x.day).map(x => x.v);
+    if (JSON.stringify(days) !== '[6000]') bad.push('the seen day total: ' + JSON.stringify(days));
+    const nights = r.samples.filter(x => x.k === 'sleep').map(x => [new Date(x.a).toISOString(), x.v]).sort();
+    if (JSON.stringify(nights) !== JSON.stringify([['2017-07-05T15:00:00.000Z', 393], ['2022-06-24T15:30:00.000Z', 390], ['2022-06-26T15:00:00.000Z', 290]])) bad.push('the seen nights as instants, a naps cell with \\" or "" quotes no longer losing its night: ' + JSON.stringify(nights));
+    if (r.unreadable !== 5) bad.push('four clocks past 23:59 and the 2017 night with start = stop counted unreadable: ' + r.unreadable);
+    const line = 'a,"x\\"y",b';
+    if (!(JSON.stringify(Mx.csvCells(line, ',', true)) === '["a","x\\"y","b"]' && Mx.csvCells(line, ',')[1] !== 'x"y')) bad.push('only Zepp\'s rows read \\" as a quote: ' + JSON.stringify([Mx.csvCells(line, ',', true), Mx.csvCells(line, ',')]));
+    return bad;
+  }
+  const bad41 = zeppSeenChecks(M);
+  ok(!bad41.length, 'zepp (step 41): an export built from the seen headers and rows reads the minutes as wall time in --tz, nights as instants, a backslash-quoted naps cell, and counts clocks past 23:59 unreadable: ' + bad41.join('; '));
+  const muts = [
+    ['a minute column renamed', "plainCsvRows(f, ['date', 'time', 'steps'], 'Zepp'", "plainCsvRows(f, ['date', 'time', 'step'], 'Zepp'"],
+    ['a sleep column renamed', "['start', 'stop', 'deepsleeptime', 'shallowsleeptime']", "['start', 'stop', 'deepsleeptime', 'lightsleeptime']"],
+    ['a day column renamed', "plainCsvRows(f, ['date', 'steps'], 'Zepp'", "plainCsvRows(f, ['date', 'step'], 'Zepp'"],
+    ['the minute clock read as UTC', 'const ms = wallToUtc({ y: +d[1], mo: +d[2], d: +d[3], h: +c[1], mi: +c[2], s: 0 }, tz)', 'const ms = Date.UTC(+d[1], +d[2] - 1, +d[3], +c[1], +c[2])'],
+    ['a zoned start read as wall time', 'if (!m[7]) return wallToUtc(', 'if (true) return wallToUtc('],
+    ['a backslash quote never a quote', '{ if (bs && line[i] ===', '{ if (false && line[i] ==='],
+    ['Zepp\'s SLEEP split without it', "raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: n, file: cite });\n    }, true);", "raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: n, file: cite });\n    });"],
+    ['every CSV split with it', 'function csvCells(line, d, bs) {', 'function csvCells(line, d, bs = true) {'],
+    ['a clock past 23:59 rolled into a later day', '!isFinite(v) || +c[1] > 23)', '!isFinite(v))'],
+  ];
+  const src41 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing = muts.filter(([, from]) => !src41.includes(from)).map(m => m[0]);
+  const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t41, from, to); } catch (e) { return false; } try { return !Mx || !zeppSeenChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived.length && !missing.length, 'zepp seam (step 41): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
+  ok(/Checked again \(step 41\): a second reader of real exports reads the\nsame columns and the same clocks; a quote escaped with a backslash inside a cell is read as a quote, and a\nminute past 23:59 \(63:54 has been seen\) is counted unreadable, never moved to a later day\./.test(M.GUIDE),
+    'the guide (step 41) says Zepp was checked again, the backslash quote rule and a clock past 23:59');
+  const brief41 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## A real Zepp export, looked for \(step 41\)/.test(brief41) && /What was searched\./.test(brief41) && /What has been seen\./.test(brief41) && /What has not been seen\./.test(brief41) &&
+    /Where they disagree\./.test(brief41) && /jimliddle\/Zeitgeber/.test(brief41) && /zepp-health\/rest-api #4/.test(brief41) && /Reopen when/.test(brief41) &&
+    /A real Zepp export, looked for \(step 41\) keeps no state and forks none/.test(brief41) && /Step 41 checked again/.test(brief41) &&
+    /^41\. Zepp checked against a real export[^\n]*\*\*Decided and shipped 2026-12-10: confirmed by a second reader, one row rule fixed\*\*/m.test(brief41) && /^42\. Zepp's sleep minutes/m.test(brief41) && !/^43\. /m.test(brief41),
+    'BRIEF.md says what was searched, seen and not, where readers disagree, what changed, when to reopen, marks step 41 decided and names step 42');
+  const page41 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status41 = (page41.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 41 decided: Zepp checked again\./.test(status41) && /steps-method: hour-split unchanged/.test(status41) &&
+    /第四十一步已定/.test(page41) && /Next: sleep minutes from Zepp/.test(status41) && /下一步：讀 Zepp 之睡眠分鐘/.test(page41) && !/Next: a real Zepp export/.test(page41) &&
+    /<li data-en="Zepp checked against a real export[^"]*Decided: confirmed by a second reader[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="Zepp's sleep minutes[^"]*"[^>]*>[^<]*<\/li>\s*<\/ol>/.test(page41) &&
+    status41.indexOf('Step 41 decided') < status41.indexOf('Step 40 decided'),
+    'ROADMAP and STATUS mark step 41 decided, in both languages, and name step 42: ' + status41.slice(0, 160));
+  fs.rmSync(t41, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
