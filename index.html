@@ -20,9 +20,6 @@
 *{box-sizing:border-box}html,body{margin:0;padding:0}
 body{background:#0b0b10;color:#f2f0ea;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif;line-height:1.65}
 a{color:#4fc3d9;text-decoration:none}
-header,footer{max-width:960px;margin:0 auto;padding:18px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-header{border-bottom:1px solid #26262e}footer{border-top:1px solid #26262e;color:#9a97a3;font-size:14px}
-.brand{font-weight:800;letter-spacing:.04em;color:#f2f0ea}
 main{max-width:960px;margin:0 auto;padding:24px 20px 56px;min-width:0}
 h1{font-size:clamp(34px,7vw,64px);line-height:1.08;margin:28px 0 8px;overflow-wrap:anywhere}
 .name{color:#4fc3d9;font-size:clamp(15px,3vw,19px);font-weight:700;letter-spacing:.14em;text-transform:uppercase}
@@ -38,8 +35,40 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e8e
 ::selection{background:#4fc3d9;color:#0b0b10}
 button.lang:focus-visible,a:focus-visible{outline:2px solid #4fc3d9;outline-offset:3px}
 </style>  <link rel="canonical" href="https://openmirror.dawnstudio.app/">
+<!--dawn-chrome:style-->
+<style data-dawn-chrome="style" data-v="1">
+header.dawn-header[data-dawn-chrome],footer.dawn-footer[data-dawn-chrome]{box-sizing:border-box;display:block;position:relative;width:100%;max-width:none;min-height:0;margin:0;padding:14px var(--dawn-pad,20px);background:var(--dawn-bg,transparent);color:inherit;font:inherit;border:0;flex:none}
+header.dawn-header[data-dawn-chrome]{margin-bottom:var(--dawn-gap,0);border-bottom:1px solid var(--dawn-line,color-mix(in srgb,currentColor 14%,transparent))}
+header.dawn-header--fixed[data-dawn-chrome]{position:fixed;top:0;left:0;right:0;z-index:50;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+header.dawn-header--sticky[data-dawn-chrome]{position:sticky;top:0;z-index:50;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.dawn-header__inner,.dawn-footer__inner{max-width:var(--dawn-max,1080px);margin:0 auto}
+.dawn-header__inner{display:flex;align-items:center;flex-wrap:wrap;gap:10px 22px;min-height:44px}
+.dawn-header[data-dawn-chrome] .dawn-header__brand{display:inline-flex;align-items:center;gap:10px;margin-right:auto;color:inherit;font-weight:800;letter-spacing:.02em;text-decoration:none;white-space:nowrap}
+.dawn-header__brand img{width:32px;height:32px;border-radius:8px;flex:none}
+.dawn-header__nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0}
+.dawn-header[data-dawn-chrome] .dawn-header__nav a{color:inherit;opacity:.75;font-weight:600;text-decoration:none;white-space:nowrap}
+.dawn-header[data-dawn-chrome] .dawn-header__nav a:hover,.dawn-header[data-dawn-chrome] .dawn-header__nav a:focus-visible{opacity:1;color:var(--dawn-accent,inherit)}
+.dawn-header__actions{display:flex;align-items:center;gap:8px}
+@media (max-width:640px){.dawn-header__nav{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}}
+footer.dawn-footer[data-dawn-chrome]{margin-top:48px;padding-top:26px;padding-bottom:40px;border-top:1px solid var(--dawn-line,color-mix(in srgb,currentColor 14%,transparent));font-size:.875rem;line-height:1.6}
+.dawn-footer__inner{display:flex;flex-direction:column;gap:10px}
+.dawn-footer[data-dawn-chrome] p{margin:0;color:inherit}
+.dawn-footer__links,.dawn-footer__fleet{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0}
+.dawn-footer[data-dawn-chrome] a{color:inherit;opacity:.75;text-decoration:none}
+.dawn-footer[data-dawn-chrome] a:hover,.dawn-footer[data-dawn-chrome] a:focus-visible{opacity:1;color:var(--dawn-accent,inherit)}
+.dawn-footer[data-dawn-chrome] .dawn-footer__fleet a:first-child{font-weight:700;opacity:.9}
+.dawn-footer[data-dawn-chrome] .dawn-footer__legal{opacity:.6}
+</style>
+<!--/dawn-chrome:style-->
 </head><body>
-<header><a class="brand" href="https://dawnstudio.app/">DAWN STUDIO</a><nav><a href="https://dawnstudio.app/">Dawn Studio</a> &nbsp;·&nbsp; <button class="lang" id="langBtn" type="button">繁中</button></nav></header>
+<!--dawn-chrome:header-->
+<header class="dawn-header" data-dawn-chrome="header" style="--dawn-accent:#4fc3d9;--dawn-max:920px;--dawn-line:#26262e">
+  <div class="dawn-header__inner">
+    <a class="dawn-header__brand" href="/" aria-label="OpenMirror home"><img src="/favicon.svg" alt="" width="32" height="32"><span>OpenMirror</span></a>
+    <div class="dawn-header__actions"><button class="lang" id="langBtn" type="button">繁中</button></div>
+  </div>
+</header>
+<!--/dawn-chrome:header-->
 <main>
 <div class="name">OpenMirror</div>
 <h1 data-en="See yourself clearly — through your own behaviour." data-zh="透過自己嘅行為，清清楚楚睇見自己。">See yourself clearly — through your own behaviour.</h1>
@@ -87,7 +116,15 @@ node mirror.js --me you@example.com --me "Your Name" --ics ~/Downloads/calendar.
 <li data-en="Google Fit's sleep in activity segments: a night a sleep app wrote to Google Fit only as an activity segment of type sleep (com.google.activity.segment, activity 72), with neither a sleep session nor sleep-stage points, read from All Data with step 36's point reader through the same health gate, once such a file holding a sleep is seen in a real export, never guessed. Decided: not read (only the merged stream's file name is seen in a real export, never a point of it nor a night held only there; Google's guide writes a sleep as a session with stages, both read; an activity segment is Fit's guess, not a sleep record; never opened, counted, said in the guide; nothing new read, steps-method unchanged)." data-zh="Google Fit 活動片段中之睡眠：睡眠 app 僅以睡眠類活動片段（com.google.activity.segment，活動 72）寫入 Google Fit 之夜，既無睡眠 session 亦無睡眠階段點，以第三十六步之點讀取器自 All Data 讀取，經同一健康關口；惟須先於真實匯出中見含睡眠之此類檔案，從不臆測。已定：不讀（真實匯出僅見合併流之檔名，未見其任何一點，亦未見一晚僅存於此；Google 指引以 session 連階段寫入睡眠，二者已讀；活動片段乃 Fit 之推測，非睡眠記錄；從不開啟，只計數，指引已言明；無新讀之物，steps-method 不變）。">Google Fit's sleep in activity segments: a night a sleep app wrote to Google Fit only as an activity segment of type sleep (com.google.activity.segment, activity 72), with neither a sleep session nor sleep-stage points, read from All Data with step 36's point reader through the same health gate, once such a file holding a sleep is seen in a real export, never guessed. Decided: not read (only the merged stream's file name is seen in a real export, never a point of it nor a night held only there; Google's guide writes a sleep as a session with stages, both read; an activity segment is Fit's guess, not a sleep record; never opened, counted, said in the guide; nothing new read, steps-method unchanged).</li>
 <li data-en="Suunto reopened: a Suunto wearer's sleep from Suunto's own data export (sleep and wellness JSON beside workout FIT), read through the same health gate and the same rest lines, once a real file of it is seen (the owner's own, or an open reader that shows one), never guessed; Suunto writes steps, not sleep, to Apple Health, so a Suunto wearer's nights are lost until then." data-zh="重開 Suunto：自 Suunto 本身之資料匯出（運動 FIT 旁之睡眠及健康 JSON）讀 Suunto 用戶之睡眠，經同一健康關口及同一作息句；惟須先見其真實檔案（擁有者自身之檔，或顯示之開源讀取器），從不臆測；Suunto 只向 Apple Health 寫步數、不寫睡眠，故在此之前 Suunto 用戶之夜皆失。">Suunto reopened: a Suunto wearer's sleep from Suunto's own data export (sleep and wellness JSON beside workout FIT), read through the same health gate and the same rest lines, once a real file of it is seen (the owner's own, or an open reader that shows one), never guessed; Suunto writes steps, not sleep, to Apple Health, so a Suunto wearer's nights are lost until then.</li></ol>
 </main>
-<footer><span>© Dawn Studio — One human + AI, building in public.</span><span><a href="https://dawnstudio.app/">dawnstudio.app</a></span></footer>
+<!--dawn-chrome:footer-->
+<footer class="dawn-footer" data-dawn-chrome="footer" style="--dawn-accent:#4fc3d9;--dawn-max:920px;--dawn-line:#26262e">
+  <div class="dawn-footer__inner">
+    <p class="dawn-footer__product"><strong>OpenMirror</strong> · a Dawn Studio product</p>
+    <nav class="dawn-footer__fleet" aria-label="Dawn Studio"><a href="https://dawnstudio.app/">Dawn Studio</a><a href="https://dawnstudio.app/apps">Apps</a><a href="https://dawnstudio.app/games">Games</a><a href="https://dawnstudio.app/open">Open Series</a><a href="https://dawnstudio.app/blog">Blog</a><a href="https://dawnstudio.app/changelog">Changelog</a><a href="https://dawnstudio.app/privacy">Privacy</a></nav>
+    <p class="dawn-footer__legal">© 2026 Dawn Studio · Built in the open by one human + AI</p>
+  </div>
+</footer>
+<!--/dawn-chrome:footer-->
 <script>
 let zh=false;const b=document.getElementById('langBtn');
 function setLang(z,push){zh=z;b.textContent=zh?'EN':'繁中';document.documentElement.lang=zh?'zh-Hant':'en';document.querySelectorAll('[data-en]').forEach(e=>{e.textContent=zh?e.dataset.zh:e.dataset.en;});if(push){const u=new URL(location.href);if(zh)u.searchParams.set('lang','zh');else u.searchParams.delete('lang');history.replaceState(null,'',u);}}

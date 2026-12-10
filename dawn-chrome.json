@@ -1,0 +1,18 @@
+{
+  "$schema-note": "Props for the ONE shared Dawn chrome (https://dawnstudio.app/lib/dawn-chrome/v1/dawn-chrome.mjs). Edit here, then `node scripts/dawn-chrome.mjs sync`; CI runs `check`.",
+  "brand": {
+    "name": "OpenMirror",
+    "logo": "/favicon.svg",
+    "href": "/"
+  },
+  "accent": "#4fc3d9",
+  "line": "#26262e",
+  "maxWidth": "920px",
+  "header": {
+    "actions": "<button class=\"lang\" id=\"langBtn\" type=\"button\">繁中</button>"
+  },
+  "footer": {},
+  "pages": [
+    "index.html"
+  ]
+}
