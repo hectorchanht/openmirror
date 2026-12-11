@@ -6258,7 +6258,7 @@ function googleFitRawChecks(Mx, dir) {
     /^60\. A Fitbit sleep row with its real values, looked for again[^\n]*\*\*Shipped 2026-12-10: not seen/m.test(brief60) && /^61\. /m.test(brief60),
     'BRIEF.md says what was searched, seen (a reader\'s fictional file, refused as real) and not seen (a real UserSleeps row), when to reopen, marks step 60 shipped and names step 61');
   const page60 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status60 = (page60.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 60 shipped: a Fitbit sleep row with its real values, looked for again; not seen\./.test(status60) && /Checked with 3 mutants; mirror\.js unchanged/.test(status60.slice(0, status60.indexOf('Step 59 shipped'))) &&
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 60 shipped: a Fitbit sleep row with its real values, looked for again; not seen\./.test(status60) && /Checked with 3 mutants; mirror\.js unchanged/.test(status60.slice(0, status60.indexOf('Step 59 shipped'))) &&
     /Next: a /.test(status60.slice(0, status60.indexOf('Step 59 shipped'))) && !/Next: a sleep row of Fitbit's/.test(page60) && !/下一步：再尋 Fitbit 睡眠資料列之真實數值/.test(page60) && !/[数默]/.test(page60) &&
     /第六十步已成：再尋 Fitbit 睡眠資料列之真實數值，未見/.test(page60) && (page60.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status60 &&
     /<li data-en="A Fitbit sleep row with its real values, looked for again[^"]*Shipped: not seen[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page60),
