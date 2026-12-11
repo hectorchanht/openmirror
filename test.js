@@ -6011,9 +6011,83 @@ function googleFitRawChecks(Mx, dir) {
   ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 56 shipped: a Fitbit readme's own text, looked for; not seen\./.test(status56) && /Checked with 3 mutants; mirror\.js unchanged/.test(status56.slice(0, status56.indexOf('Step 55 shipped'))) && /steps-method: hour-split unchanged/.test(status56) &&
     /Next: /.test(status56.slice(0, status56.indexOf('Step 55 shipped'))) && !/Next: a Fitbit readme/.test(page56) && !/下一步：尋 Fitbit readme/.test(page56) && !/Next: a Japanese Google Fit day file/.test(page56) && !/Next: Zepp/.test(page56) && !/下一步：Zepp/.test(page56) && !/Next: Fitbit's new Takeout/.test(page56) && !/[数默]/.test(page56) &&
     /第五十六步已成：尋 Fitbit readme 原文，未見/.test(page56) && status56.indexOf('Step 56 shipped') < status56.indexOf('Step 55 shipped') && (page56.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status56 &&
-    /<li data-en="A Fitbit readme's own text, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page56),
+    /<li data-en="A Fitbit readme's own text, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page56),
     'ROADMAP and STATUS mark step 56 shipped, in both languages, and name step 57: ' + status56.slice(0, 160));
   fs.rmSync(t56, { recursive: true, force: true });
+}
+// Step 57: a second owner's Zepp sleep minutes, looked for (step 54 reopened); not seen. Searched 2026-12-10: the web
+// (SLEEP_MINUTE with date,time,stage; Zepp Life export with stage words), GitHub's unauthenticated repository search
+// (zepp export, zepp life, zepp sleep, zepp csv, zepp health, zepp data, zepp analysis, mi fit export, mifit, amazfit
+// export, amazfit sleep, mi band sleep, mi band data, zepp life data, huami export, sleep_minute) and 44 readers cloned
+// and searched for SLEEP_MINUTE. No second owner's rows are printed. Two more readers run on their owners' own real
+// exports, their real files kept out of the repo, their fixtures written for their tests, each STATE a dating other than
+// step 54 measured on aaryaman1211/HealthAnalysis (every minute a day ahead):
+// - maciej-fafula/ghc-db-manager (816e6ec, 2026-08-27; an owner in Warsaw, 2019-2026): "date = wake date (the morning
+//   date)", "Hours >=20 belong to the PREVIOUS calendar night (evening rule)": minutes after midnight not shifted.
+// - nikhil-kunapareddy/aayu (faddf81, 2026-11-15; America/New_York): minutes placed at their own date and time, no shift;
+//   "the watch often scores stages past SLEEP's recorded times".
+// Neither is a row, so neither is assumed: the shift stays measured per file (step 54). The exports below are WRITTEN FOR
+// THE TEST, one in each stated layout, so the measurement is checked on both: (a) no shift: measured as none, an
+// afternoon sleep of 3 h+ read on its own day; (b) the evening rule, for a wearer whose nights begin on both sides of
+// midnight: no one shift matches 4 in 5, so the file is counted unreadable, never placed; SLEEP's nights unchanged.
+{
+  const t57 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step57-')), TZ57 = 'Europe/Warsaw', NOW57 = Date.parse('2026-12-10T00:00:00Z');
+  const H57_SLEEP = 'date,deepSleepTime,shallowSleepTime,wakeTime,start,stop,REMTime,naps', H57_MIN = 'date,time,stage,hr,respiratory_rate';
+  const NIGHTS57 = [['2026-07-01', '22:40', 480], ['2026-07-03', '00:20', 460], ['2026-07-03', '23:10', 470], ['2026-07-05', '00:50', 450], ['2026-07-05', '21:55', 485], ['2026-07-07', '01:15', 440]]; // local start (+02:00), minutes
+  const at = (ymd, hm) => Date.parse(ymd + 'T' + hm + ':00+02:00');
+  const local = ms => { const d = new Date(ms + 2 * 36e5).toISOString(); return { ymd: d.slice(0, 10), hm: d.slice(11, 16) }; };
+  const utc = ms => new Date(ms).toISOString().slice(0, 19).replace('T', ' ') + '+0000';
+  const sleepRows = NIGHTS57.map(([ymd, hm, n]) => { const a = at(ymd, hm), b = a + n * 6e4; return local(b).ymd + ',0,' + n + ',0,' + utc(a) + ',' + utc(b) + ',0,'; });
+  const minuteRows = layout => {
+    const rows = [];
+    for (const [ymd, hm, n] of NIGHTS57) { const a = at(ymd, hm), wake = local(a + n * 6e4).ymd; for (let i = 0; i < n; i++) { const l = local(a + i * 6e4); rows.push((layout === 'own' ? l.ymd : wake) + ',' + l.hm + ',LIGHT,50,'); } }
+    if (layout === 'own') for (let i = 0; i < 210; i++) { const l = local(at('2026-07-06', '14:00') + i * 6e4); rows.push(l.ymd + ',' + l.hm + ',LIGHT,55,'); } // an afternoon sleep SLEEP lacks
+    return rows;
+  };
+  const exportOf = layout => {
+    const dir = path.join(t57, layout);
+    for (const [sub, file, lines] of [['SLEEP', 'SLEEP_1790000000001.csv', [H57_SLEEP].concat(sleepRows)], ['SLEEP_MINUTE', 'SLEEP_MINUTE_1790000000002.csv', [H57_MIN].concat(minuteRows(layout))]]) {
+      fs.mkdirSync(path.join(dir, sub), { recursive: true }); fs.writeFileSync(path.join(dir, sub, file), '﻿' + lines.join('\n') + '\n');
+    }
+    return dir;
+  };
+  const own57 = exportOf('own'), wake57 = exportOf('wake'), MINS57 = minuteRows('wake').length;
+  const sleep6 = NIGHTS57.map(([ymd, hm, n]) => { const a = at(ymd, hm); return [new Date(a).toISOString(), new Date(a + n * 6e4).toISOString(), n]; });
+  function secondOwnerChecks(Mx) {
+    const bad = [], run = dir => { const raws = Mx.readHealth(dir, { tz: TZ57 }), drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+      const out = Mx.ownHealth(raws, ['me@example.com'], drop, NOW57, TZ57); return { drop, nights: out.filter(x => x.kind === 'night').map(x => [new Date(x.date).toISOString(), new Date(x.end).toISOString(), x.mins]) }; };
+    let a, b;
+    try { a = run(own57); b = run(wake57); } catch (e) { return ['read: ' + e.message]; }
+    const wantA = sleep6.slice(0, 5).concat([['2026-07-06T12:00:00.000Z', '2026-07-06T15:30:00.000Z', 210]], sleep6.slice(5));
+    if (JSON.stringify(a.nights) !== JSON.stringify(wantA) || a.drop.unreadable) bad.push('(a) minutes at their own date (aayu\'s statement): the shift measured as none, SLEEP\'s six nights as written and the afternoon of 6 July (14:00 to 17:30 at +02:00, 210 minutes) a seventh on its own day, nothing unreadable: ' + JSON.stringify(a.nights) + ' unreadable ' + a.drop.unreadable);
+    if (JSON.stringify(b.nights) !== JSON.stringify(sleep6) || b.drop.unreadable !== MINS57) bad.push('(b) the evening rule (ghc-db-manager\'s statement), nights begun on both sides of midnight: no one shift matches 4 in 5, so SLEEP\'s six nights stand alone and every minute row (' + MINS57 + ') is counted unreadable, never placed: ' + JSON.stringify(b.nights) + ' unreadable ' + b.drop.unreadable);
+    return bad;
+  }
+  const bad57 = secondOwnerChecks(M);
+  ok(!bad57.length, 'zepp (step 57): a second owner\'s rows still unseen; on the two datings other readers state (written for the test), the shift is measured, never assumed: ' + bad57.join('; '));
+  const muts57 = [
+    ['a day ahead assumed (step 54\'s one owner taken for every owner)', 'const tried = [-1, 0, 1].map(s => {', 'const tried = [1, 1, 1].map(s => {'],
+    ['the evening rule assumed (a reader\'s statement taken for a row)', 'const t = wallToUtc({ y: r.y, mo: r.mo, d: r.d - s, h: r.h, mi: r.mi, s: 0 }, tz);', 'const t = wallToUtc({ y: r.y, mo: r.mo, d: r.d - s - (r.h >= 20 ? 1 : 0), h: r.h, mi: r.mi, s: 0 }, tz);'],
+    ['a shift taken from 3 nights alone (4 in 5 and four times any other dropped)', 'if (!(best.hit >= 3 && best.hit * 5 >= best.n * 4 && best.hit >= 4 * tried[1].hit))', 'if (!(best.hit >= 3))'],
+  ];
+  const src57 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing57 = muts57.filter(([, from]) => !src57.includes(from)).map(m => m[0]);
+  const survived57 = muts57.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t57, from, to); } catch (e) { return false; } try { return !Mx || !secondOwnerChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived57.length && !missing57.length, 'zepp seam (step 57): every mutant is caught (none survives): ' + survived57.join(', ') + (missing57.length ? ' | not found in mirror.js: ' + missing57.join(', ') : ''));
+  const brief57 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## A second owner's Zepp sleep minutes, looked for \(step 57\)/.test(brief57) && /What was searched\./.test(brief57) && /What has been seen\./.test(brief57) && /Not seen\./.test(brief57) && /What stays\./.test(brief57) &&
+    /Rejected:/.test(brief57) && /Reopen when\*\* a second owner's `SLEEP_MINUTE` rows are printed/.test(brief57) && /maciej-fafula\/ghc-db-manager \(`816e6ec`/.test(brief57) && /nikhil-kunapareddy\/aayu \(`faddf81`/.test(brief57) &&
+    /A second owner's Zepp sleep minutes, looked for \(step 57\) keeps no state and forks none/.test(brief57) &&
+    /^57\. A second owner's Zepp sleep minutes, looked for[^\n]*\*\*Shipped 2026-12-10: looked for, not seen/m.test(brief57) && /^58\. A Fitbit row with its real values, looked for/m.test(brief57),
+    'BRIEF.md says what was searched, seen (two readers\' stated datings, never a row) and not seen, what stays, what was rejected, when to reopen, marks step 57 shipped and names step 58');
+  const page57 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status57 = (page57.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 57 shipped: a second owner's Zepp sleep minutes, looked for; not seen\./.test(status57) && /Checked with 3 mutants; mirror\.js unchanged/.test(status57.slice(0, status57.indexOf('Step 56 shipped'))) && /steps-method: hour-split unchanged/.test(status57) &&
+    /Next: a /.test(status57.slice(0, status57.indexOf('Step 56 shipped'))) && !/Next: a second owner's Zepp/.test(page57) && !/下一步：尋另一用戶之 Zepp/.test(page57) && !/Next: a Fitbit readme/.test(page57) && !/下一步：尋 Fitbit readme/.test(page57) &&
+    !/Next: Zepp/.test(page57) && !/下一步：Zepp/.test(page57) && !/Next: a Japanese Google Fit day file/.test(page57) && !/Next: Fitbit's new Takeout/.test(page57) && !/[数默]/.test(page57) &&
+    /第五十七步已成：尋另一用戶之 Zepp 睡眠分鐘檔，未見/.test(page57) && status57.indexOf('Step 57 shipped') < status57.indexOf('Step 56 shipped') && (page57.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status57 &&
+    /<li data-en="A second owner's Zepp sleep minutes, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page57),
+    'ROADMAP and STATUS mark step 57 shipped, in both languages, and name step 58: ' + status57.slice(0, 160));
+  fs.rmSync(t57, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
