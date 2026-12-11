@@ -3320,7 +3320,7 @@ function zeppChecks(Mx, dir, ouraDir) {
     ['Zepp\'s SLEEP left to Oura', "return c[0] === 'date' && c.includes('deepsleeptime');", 'return false;'],
     ['the account not passed as the owner\'s', "const raw = accountRaw('zepp', dir, other), laneOf", "const raw = Object.assign(accountRaw('zepp', dir, other), { account: false }), laneOf"],
     ['a lone file not routed', 'if (files.zeppSleep.length + files.zeppMinute.length + files.zeppDay.length) return [parseZepp(p, files, tz)];', ''],
-    ['a Zepp folder skipped', 'if (files.zeppSleep.length + files.zeppMinute.length + files.zeppDay.length) out.push(parseZepp(p, files, tz, other())); // step 27', ''],
+    ['a Zepp folder skipped', 'if (files.zeppSleep.length + files.zeppMinute.length + files.zeppDay.length + files.zeppSleepMin.length) out.push(parseZepp(p, files, tz, other())); // step 27', ''],
   ];
   const src27 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
   const missing = muts.filter(([, from]) => !src27.includes(from)).map(m => m[0]);
@@ -4675,7 +4675,7 @@ function googleFitRawChecks(Mx, dir) {
     ['the minute clock read as UTC', 'const ms = wallToUtc({ y: +d[1], mo: +d[2], d: +d[3], h: +c[1], mi: +c[2], s: 0 }, tz)', 'const ms = Date.UTC(+d[1], +d[2] - 1, +d[3], +c[1], +c[2])'],
     ['a zoned start read as wall time', 'if (!m[7]) return wallToUtc(', 'if (true) return wallToUtc('],
     ['a backslash quote never a quote', '{ if (bs && line[i] ===', '{ if (false && line[i] ==='],
-    ['Zepp\'s SLEEP split without it', "raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: n, file: cite });\n    }, true);", "raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: n, file: cite });\n    });"],
+    ['Zepp\'s SLEEP split without it', "raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: n, file: cite });\n      nights.push([a, b]);\n    }, true);", "raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: n, file: cite });\n      nights.push([a, b]);\n    });"],
     ['every CSV split with it', 'function csvCells(line, d, bs) {', 'function csvCells(line, d, bs = true) {'],
     ['a clock past 23:59 rolled into a later day', '!isFinite(v) || +c[1] > 23)', '!isFinite(v))'],
   ];
@@ -4705,6 +4705,9 @@ function googleFitRawChecks(Mx, dir) {
 // from those: SLEEP holds two nights; SLEEP_MINUTE holds the first night dated a day ahead (Zeitgeber's shift) and a
 // 4-hour run no SLEEP row holds. The nights are SLEEP's two, never three and never a shifted copy; SLEEP_MINUTE is never
 // opened, counted among the files not read; named alone, it stops the run and says why, opening nothing.
+// Step 54 reads SLEEP_MINUTE beside SLEEP (a real export seen): this built export still gives SLEEP's two nights, now
+// because its shift cannot be measured (one night of two begins a run a day on: fewer than 3, fewer than 4 in 5), so its
+// rows are counted unreadable, never placed; named alone, it still stops the run, opening nothing.
 {
   const t42 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step42-')), zd42 = path.join(t42, 'zepp_export');
   const put = (dirName, file, lines) => { fs.mkdirSync(path.join(zd42, dirName), { recursive: true }); fs.writeFileSync(path.join(zd42, dirName, file), lines.join('\r\n')); };
@@ -4725,29 +4728,30 @@ function googleFitRawChecks(Mx, dir) {
       try { raws = Mx.readHealth(zd42, { tz: 'Asia/Hong_Kong' }); } catch (e) { return ['read: ' + e.message]; }
       try { Mx.readHealth(lone, { tz: 'Asia/Hong_Kong' }); } catch (e) { loneErr = e.message; }
     } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; }
-    if (opened.some(b => /^sleep_minute/i.test(b))) bad.push('SLEEP_MINUTE was opened: ' + opened.filter(b => /^sleep_minute/i.test(b)).length + ' time(s)');
+    if (opened.filter(b => /^sleep_minute/i.test(b)).length !== 1) bad.push('SLEEP_MINUTE opened once, in the folder, never named alone: ' + opened.filter(b => /^sleep_minute/i.test(b)).length + ' time(s)');
     const r = raws[0] || { samples: [] };
     if (!(raws.length === 1 && r.format === 'zepp')) bad.push('one Zepp export: ' + JSON.stringify(raws.map(x => x.format)));
     const nights = r.samples.filter(x => x.k === 'sleep').map(x => [new Date(x.a).toISOString(), x.v]).sort();
     if (JSON.stringify(nights) !== JSON.stringify([['2026-11-01T15:00:00.000Z', 450], ['2026-11-02T15:10:00.000Z', 410]])) bad.push('the nights are SLEEP\'s two, none from the minutes, none twice: ' + JSON.stringify(nights));
-    if (r.filesNotRead !== 1) bad.push('SLEEP_MINUTE counted among the files never opened: ' + r.filesNotRead);
-    if (!/SLEEP_MINUTE_1657462842085\.csv is Zepp's sleep minutes \(SLEEP_MINUTE\), which are not read: they hold no night that Zepp's SLEEP file lacks and their date can be a day off\. Pass the unzipped Zepp export folder/.test(loneErr)) bad.push('a lone SLEEP_MINUTE stops the run and says why: ' + loneErr);
+    if (r.filesNotRead !== 0 || r.unreadable !== 690) bad.push('no shift measured: its 690 rows counted unreadable (step 54), the file no longer among those never opened: ' + r.unreadable + ', ' + r.filesNotRead);
+    if (!/SLEEP_MINUTE_1657462842085\.csv is Zepp's sleep minutes \(SLEEP_MINUTE\), which are read only beside Zepp's SLEEP file: their date is a day off, a shift measured against SLEEP's nights\. Pass the unzipped Zepp export folder/.test(loneErr)) bad.push('a lone SLEEP_MINUTE stops the run and says why: ' + loneErr);
     return bad;
   }
   const bad42 = zeppSleepMinuteChecks(M);
-  ok(!bad42.length, 'zepp (step 42): sleep minutes built from the seen columns and stages (a night a day ahead, a run SLEEP lacks) give no night, are never opened, are counted, and a lone file stops the run: ' + bad42.join('; '));
+  ok(!bad42.length, 'zepp (step 42, step 54): sleep minutes built from the seen columns and stages (a night a day ahead, a run SLEEP lacks) whose shift cannot be measured give no night, their rows counted unreadable, and a lone file stops the run: ' + bad42.join('; '));
   const muts = [
     ['SLEEP_MINUTE taken for Zepp\'s SLEEP', 'const ZP_SLEEP = /^sleep(_\\d+)?\\.csv$/i', 'const ZP_SLEEP = /^sleep(_minute)?(_\\d+)?\\.csv$/i'],
     ['SLEEP_MINUTE fed to the minute reader', 'ZP_MINUTE = /^activity_minute(_\\d+)?\\.csv$/i', 'ZP_MINUTE = /^(activity|sleep)_minute(_\\d+)?\\.csv$/i'],
-    ['SLEEP_MINUTE passed over uncounted', 'else if (ZP_SLEEP_MIN.test(e.name)) found.other++;', 'else if (ZP_SLEEP_MIN.test(e.name)) found.other += 0;'],
+    ['SLEEP_MINUTE passed over unread and uncounted', 'else if (ZP_SLEEP_MIN.test(e.name)) found.zeppSleepMin.push(f);', 'else if (ZP_SLEEP_MIN.test(e.name)) found.other += 0;'],
+    ['a file with no measured shift placed anyway', '{ raw.unreadable += rows.length; return; } // no shift measured', '{ } // no shift measured'],
     ['a lone SLEEP_MINUTE read as an Apple export', '    else if (ZP_SLEEP_MIN.test(b)) throw new Error(', '    else if (false) throw new Error('],
   ];
   const src42 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
   const missing = muts.filter(([, from]) => !src42.includes(from)).map(m => m[0]);
   const survived = muts.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t42, from, to); } catch (e) { return false; } try { return !Mx || !zeppSleepMinuteChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
   ok(!survived.length && !missing.length, 'zepp seam (step 42): every mutant is caught (none survives): ' + survived.join(', ') + (missing.length ? ' | not found in mirror.js: ' + missing.join(', ') : ''));
-  ok(/Sleep minutes\n\(SLEEP_MINUTE, step 42\) are never opened: they hold no night SLEEP lacks, and their date can be a day off\./.test(M.GUIDE),
-    'the guide (step 42) says Zepp\'s sleep minutes are never opened, and why');
+  ok(/Sleep minutes\n\(SLEEP_MINUTE\) are read beside SLEEP \(step 54; step 42 never opened them\)/.test(M.GUIDE),
+    'the guide (step 54) says Zepp\'s sleep minutes are read beside SLEEP, step 42\'s decision reopened');
   const brief42 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
   ok(/## Zepp's sleep minutes \(step 42\)/.test(brief42) && /What was searched\./.test(brief42) && /What has been seen\./.test(brief42) && /What has not been seen\./.test(brief42) &&
     /Does it hold a night `SLEEP` lacks\./.test(brief42) && /Does it place a night better\./.test(brief42) && /Rejected:/.test(brief42) && /Reopen when/.test(brief42) &&
@@ -5714,9 +5718,164 @@ function googleFitRawChecks(Mx, dir) {
   ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 53 shipped: Fitbit's new Takeout, looked for again; seen, redacted, and it matches step 43\./.test(status53) && /6 mutants/.test(status53) && /steps-method: hour-split unchanged/.test(status53) &&
     /Next: /.test(status53.slice(0, status53.indexOf('Step 52 shipped'))) && !/Next: Fitbit's new Takeout/.test(page53) && !/下一步：以真實匯出核 Fitbit/.test(page53) && !/数/.test(page53) &&
     /第五十三步已成：再尋 Fitbit 新 Takeout，見之（已遮蔽），與第四十三步相符/.test(page53) && status53.indexOf('Step 53 shipped') < status53.indexOf('Step 52 shipped') && (page53.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status53 &&
-    /<li data-en="Fitbit's new Takeout, looked for again[^"]*Shipped: seen, redacted, it matches step 43[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page53),
+    /<li data-en="Fitbit's new Takeout, looked for again[^"]*Shipped: seen, redacted, it matches step 43[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page53),
     'ROADMAP and STATUS mark step 53 shipped, in both languages, and name step 54: ' + status53.slice(0, 160));
   fs.rmSync(t53, { recursive: true, force: true });
+}
+// Step 54: Zepp's sleep minutes, looked for in a real row (step 42 reopened); seen, and read beside SLEEP. Searched
+// 2026-12-10: jimliddle/Zeitgeber again (15fc40e, unchanged since 2026-11-02), the web, GitHub's unauthenticated
+// repository search (zepp export, zepp sleep, zepp csv, amazfit export, mi fit export sleep), 22 readers cloned and
+// searched for SLEEP_MINUTE. Seen: aaryaman1211/HealthAnalysis (88ddb4a, 2026-10-16), its owner's own two Zepp exports
+// of 2026 (a Mi Band, worn in India, +05:30), raw as exported: SLEEP_MINUTE_1784691252967.csv (MD5
+// a0b08ce583aca8fbe48c0d698354c00a, 30,639 rows) and SLEEP_MINUTE_1790660679152.csv (MD5 e8213f3665e498c5c7f518596000add0,
+// 32,606 rows) beside SLEEP_1784691252378.csv (752a593545a9503a3289fad84b28cd74) and SLEEP_1790660678302.csv
+// (2df0d67c67039a64d9e59263e243454e). The rows below are the second export's, verbatim: SLEEP's three nights of
+// 24-26 July; the first night's minutes whole and the next two nights' first two (a day ahead, as every one of the 141
+// nights is: the whole night also puts the next night's start inside a run at no shift, so only a run's first minute
+// matches); a 58-minute run and a 194-minute afternoon run (189 asleep) no SLEEP row holds; the rest left out. Written
+// for the test, said so: a repeated row (the first export repeats 126), an unseen stage word, a clock past 23:59 (seen
+// in ACTIVITY_MINUTE, step 41) and 200 minutes going on from the first night's last minute, past SLEEP's stop.
+{
+  const t54 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step54-')), zd54 = path.join(t54, 'Health Data(20-07-26 to 28-09-26)');
+  const H54_SLEEP = "date,deepSleepTime,shallowSleepTime,wakeTime,start,stop,REMTime,naps", H54_MIN = "date,time,stage,hr,respiratory_rate";
+  const SLEEP54 = [
+    "2026-07-24,67,197,28,2026-07-23 19:10:00+0000,2026-07-24 00:48:00+0000,46,\"[{\\\"start\\\":\\\"2024-10-04 00:39:37+0000\\\",\\\"end\\\":\\\"2024-10-04 00:39:51+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:39:52+0000\\\",\\\"end\\\":\\\"2024-10-04 00:39:58+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:39:59+0000\\\",\\\"end\\\":\\\"2024-10-04 00:40:01+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:40:02+0000\\\",\\\"end\\\":\\\"2024-10-04 00:40:02+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:40:03+0000\\\",\\\"end\\\":\\\"2024-10-04 00:40:12+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:40:13+0000\\\",\\\"end\\\":\\\"2024-10-04 00:40:15+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:40:16+0000\\\",\\\"end\\\":\\\"2024-10-04 00:40:23+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:40:24+0000\\\",\\\"end\\\":\\\"2024-10-04 00:40:26+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:40:27+0000\\\",\\\"end\\\":\\\"2024-10-04 00:40:27+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:40:28+0000\\\",\\\"end\\\":\\\"2024-10-04 00:40:28+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:40:29+0000\\\",\\\"end\\\":\\\"2024-10-04 00:40:52+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:40:53+0000\\\",\\\"end\\\":\\\"2024-10-04 00:41:15+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:41:16+0000\\\",\\\"end\\\":\\\"2024-10-04 00:41:22+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:41:23+0000\\\",\\\"end\\\":\\\"2024-10-04 00:41:47+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:41:48+0000\\\",\\\"end\\\":\\\"2024-10-04 00:42:50+0000\\\"}]\"",
+    "2026-07-25,59,252,9,2026-07-24 20:43:00+0000,2026-07-25 03:42:00+0000,99,\"[{\\\"start\\\":\\\"2024-10-04 00:40:27+0000\\\",\\\"end\\\":\\\"2024-10-04 00:40:56+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:40:57+0000\\\",\\\"end\\\":\\\"2024-10-04 00:41:06+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:41:07+0000\\\",\\\"end\\\":\\\"2024-10-04 00:41:09+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:41:10+0000\\\",\\\"end\\\":\\\"2024-10-04 00:41:10+0000\\\"},{\\\"start\\\":\\\"2024-10-04 00:41:11+0000\\\",\\\"end\\\":\\\"2024-10-04 00:41:20+0000\\\"}]\"",
+    "2026-07-26,109,290,7,2026-07-25 21:33:00+0000,2026-07-26 06:28:00+0000,129,"]; // SLEEP_1790660678302.csv lines 6-8, verbatim
+  const NIGHT54 = [
+    "2026-07-25,00:40,LIGHT,49,", "2026-07-25,00:41,LIGHT,46,", "2026-07-25,00:42,LIGHT,49,", "2026-07-25,00:43,LIGHT,51,", "2026-07-25,00:44,LIGHT,52,", "2026-07-25,00:45,LIGHT,53,", "2026-07-25,00:46,LIGHT,55,", "2026-07-25,00:47,LIGHT,53,",
+    "2026-07-25,00:48,LIGHT,51,", "2026-07-25,00:49,LIGHT,51,", "2026-07-25,00:50,LIGHT,50,", "2026-07-25,00:51,DEEP,50,", "2026-07-25,00:52,DEEP,56,", "2026-07-25,00:53,DEEP,53,", "2026-07-25,00:54,DEEP,55,", "2026-07-25,00:55,DEEP,52,",
+    "2026-07-25,00:56,DEEP,54,", "2026-07-25,00:57,DEEP,54,", "2026-07-25,00:58,DEEP,55,", "2026-07-25,00:59,DEEP,52,", "2026-07-25,01:00,DEEP,52,", "2026-07-25,01:01,DEEP,55,", "2026-07-25,01:02,DEEP,58,", "2026-07-25,01:03,DEEP,55,",
+    "2026-07-25,01:04,DEEP,52,", "2026-07-25,01:05,DEEP,53,", "2026-07-25,01:06,DEEP,59,", "2026-07-25,01:07,DEEP,62,", "2026-07-25,01:08,DEEP,62,", "2026-07-25,01:09,DEEP,64,", "2026-07-25,01:10,DEEP,77,", "2026-07-25,01:11,DEEP,74,",
+    "2026-07-25,01:12,DEEP,73,", "2026-07-25,01:13,DEEP,73,", "2026-07-25,01:14,DEEP,57,", "2026-07-25,01:15,DEEP,49,", "2026-07-25,01:16,DEEP,47,", "2026-07-25,01:17,DEEP,46,", "2026-07-25,01:18,DEEP,47,", "2026-07-25,01:19,DEEP,47,",
+    "2026-07-25,01:20,DEEP,50,", "2026-07-25,01:21,DEEP,50,", "2026-07-25,01:22,DEEP,49,", "2026-07-25,01:23,DEEP,49,", "2026-07-25,01:24,DEEP,51,", "2026-07-25,01:25,DEEP,50,", "2026-07-25,01:26,DEEP,50,", "2026-07-25,01:27,DEEP,53,",
+    "2026-07-25,01:28,DEEP,50,", "2026-07-25,01:29,DEEP,47,", "2026-07-25,01:30,DEEP,45,", "2026-07-25,01:31,DEEP,46,", "2026-07-25,01:32,DEEP,45,", "2026-07-25,01:33,LIGHT,47,", "2026-07-25,01:34,LIGHT,47,", "2026-07-25,01:35,LIGHT,47,",
+    "2026-07-25,01:36,LIGHT,47,", "2026-07-25,01:37,LIGHT,47,", "2026-07-25,01:38,LIGHT,46,", "2026-07-25,01:39,LIGHT,45,", "2026-07-25,01:40,LIGHT,45,", "2026-07-25,01:41,REM,47,", "2026-07-25,01:42,REM,45,", "2026-07-25,01:43,REM,45,",
+    "2026-07-25,01:44,REM,47,", "2026-07-25,01:45,REM,54,", "2026-07-25,01:46,REM,51,", "2026-07-25,01:47,REM,49,", "2026-07-25,01:48,REM,54,", "2026-07-25,01:49,REM,49,", "2026-07-25,01:50,REM,59,", "2026-07-25,01:51,REM,56,",
+    "2026-07-25,01:52,REM,51,", "2026-07-25,01:53,REM,46,", "2026-07-25,01:54,REM,46,", "2026-07-25,01:55,REM,46,", "2026-07-25,01:56,REM,46,", "2026-07-25,01:57,REM,47,", "2026-07-25,01:58,REM,53,", "2026-07-25,01:59,REM,47,",
+    "2026-07-25,02:00,REM,45,", "2026-07-25,02:01,REM,44,", "2026-07-25,02:02,REM,44,", "2026-07-25,02:03,REM,,", "2026-07-25,02:04,REM,44,", "2026-07-25,02:05,REM,44,", "2026-07-25,02:06,REM,44,", "2026-07-25,02:07,REM,44,",
+    "2026-07-25,02:08,LIGHT,44,", "2026-07-25,02:09,LIGHT,44,", "2026-07-25,02:10,LIGHT,44,", "2026-07-25,02:11,LIGHT,44,", "2026-07-25,02:12,LIGHT,44,", "2026-07-25,02:13,LIGHT,44,", "2026-07-25,02:14,LIGHT,60,", "2026-07-25,02:15,LIGHT,49,",
+    "2026-07-25,02:16,LIGHT,44,", "2026-07-25,02:17,LIGHT,44,", "2026-07-25,02:18,LIGHT,44,", "2026-07-25,02:19,LIGHT,49,", "2026-07-25,02:20,LIGHT,45,", "2026-07-25,02:21,LIGHT,45,", "2026-07-25,02:22,LIGHT,44,", "2026-07-25,02:23,LIGHT,44,",
+    "2026-07-25,02:24,LIGHT,44,", "2026-07-25,02:25,LIGHT,44,", "2026-07-25,02:26,LIGHT,44,", "2026-07-25,02:27,LIGHT,44,", "2026-07-25,02:28,LIGHT,44,", "2026-07-25,02:29,LIGHT,44,", "2026-07-25,02:30,LIGHT,44,", "2026-07-25,02:31,LIGHT,44,",
+    "2026-07-25,02:32,DEEP,44,", "2026-07-25,02:33,DEEP,44,", "2026-07-25,02:34,LIGHT,44,", "2026-07-25,02:35,LIGHT,44,", "2026-07-25,02:36,LIGHT,44,", "2026-07-25,02:37,LIGHT,44,", "2026-07-25,02:38,DEEP,44,", "2026-07-25,02:39,DEEP,44,",
+    "2026-07-25,02:40,DEEP,44,", "2026-07-25,02:41,DEEP,44,", "2026-07-25,02:42,DEEP,44,", "2026-07-25,02:43,DEEP,45,", "2026-07-25,02:44,DEEP,45,", "2026-07-25,02:45,DEEP,45,", "2026-07-25,02:46,DEEP,45,", "2026-07-25,02:47,DEEP,45,",
+    "2026-07-25,02:48,DEEP,46,", "2026-07-25,02:49,DEEP,46,", "2026-07-25,02:50,DEEP,46,", "2026-07-25,02:51,DEEP,46,", "2026-07-25,02:52,DEEP,47,", "2026-07-25,02:53,DEEP,47,", "2026-07-25,02:54,DEEP,48,", "2026-07-25,02:55,DEEP,48,",
+    "2026-07-25,02:56,DEEP,54,", "2026-07-25,02:57,DEEP,48,", "2026-07-25,02:58,DEEP,48,", "2026-07-25,02:59,LIGHT,50,", "2026-07-25,03:00,LIGHT,49,", "2026-07-25,03:01,LIGHT,50,", "2026-07-25,03:02,WAKE,52,", "2026-07-25,03:03,WAKE,52,",
+    "2026-07-25,03:04,WAKE,52,", "2026-07-25,03:05,LIGHT,51,", "2026-07-25,03:06,LIGHT,51,", "2026-07-25,03:07,LIGHT,48,", "2026-07-25,03:08,LIGHT,50,", "2026-07-25,03:09,LIGHT,54,", "2026-07-25,03:10,LIGHT,52,", "2026-07-25,03:11,LIGHT,50,",
+    "2026-07-25,03:12,LIGHT,50,", "2026-07-25,03:13,LIGHT,48,", "2026-07-25,03:14,LIGHT,48,", "2026-07-25,03:15,LIGHT,48,", "2026-07-25,03:16,LIGHT,47,", "2026-07-25,03:17,LIGHT,47,", "2026-07-25,03:18,REM,47,", "2026-07-25,03:19,REM,47,",
+    "2026-07-25,03:20,REM,45,", "2026-07-25,03:21,REM,45,", "2026-07-25,03:22,REM,45,", "2026-07-25,03:23,REM,46,", "2026-07-25,03:24,LIGHT,53,", "2026-07-25,03:25,LIGHT,48,", "2026-07-25,03:26,LIGHT,50,", "2026-07-25,03:27,LIGHT,50,",
+    "2026-07-25,03:28,LIGHT,47,", "2026-07-25,03:29,LIGHT,47,", "2026-07-25,03:30,LIGHT,44,", "2026-07-25,03:31,LIGHT,43,", "2026-07-25,03:32,LIGHT,44,", "2026-07-25,03:33,LIGHT,44,", "2026-07-25,03:34,LIGHT,44,", "2026-07-25,03:35,LIGHT,44,",
+    "2026-07-25,03:36,LIGHT,45,", "2026-07-25,03:37,LIGHT,46,", "2026-07-25,03:38,LIGHT,46,", "2026-07-25,03:39,WAKE,46,", "2026-07-25,03:40,LIGHT,46,", "2026-07-25,03:41,LIGHT,44,", "2026-07-25,03:42,LIGHT,43,", "2026-07-25,03:43,LIGHT,43,",
+    "2026-07-25,03:44,LIGHT,43,", "2026-07-25,03:45,LIGHT,43,", "2026-07-25,03:46,LIGHT,43,", "2026-07-25,03:47,LIGHT,44,", "2026-07-25,03:48,LIGHT,46,", "2026-07-25,03:49,LIGHT,44,", "2026-07-25,03:50,LIGHT,44,", "2026-07-25,03:51,LIGHT,44,",
+    "2026-07-25,03:52,LIGHT,44,", "2026-07-25,03:53,LIGHT,44,", "2026-07-25,03:54,LIGHT,44,", "2026-07-25,03:55,LIGHT,44,", "2026-07-25,03:56,LIGHT,44,", "2026-07-25,03:57,LIGHT,44,", "2026-07-25,03:58,LIGHT,45,", "2026-07-25,03:59,LIGHT,45,",
+    "2026-07-25,04:00,LIGHT,45,", "2026-07-25,04:01,LIGHT,47,", "2026-07-25,04:02,LIGHT,48,", "2026-07-25,04:03,LIGHT,50,", "2026-07-25,04:04,LIGHT,46,", "2026-07-25,04:05,LIGHT,45,", "2026-07-25,04:06,LIGHT,45,", "2026-07-25,04:07,LIGHT,46,",
+    "2026-07-25,04:08,LIGHT,46,", "2026-07-25,04:09,LIGHT,46,", "2026-07-25,04:10,LIGHT,46,", "2026-07-25,04:11,LIGHT,46,", "2026-07-25,04:12,LIGHT,46,", "2026-07-25,04:13,DEEP,46,", "2026-07-25,04:14,DEEP,46,", "2026-07-25,04:15,LIGHT,46,",
+    "2026-07-25,04:16,LIGHT,46,", "2026-07-25,04:17,LIGHT,46,", "2026-07-25,04:18,LIGHT,46,", "2026-07-25,04:19,LIGHT,46,", "2026-07-25,04:20,LIGHT,46,", "2026-07-25,04:21,LIGHT,51,", "2026-07-25,04:22,LIGHT,55,", "2026-07-25,04:23,LIGHT,49,",
+    "2026-07-25,04:24,LIGHT,46,", "2026-07-25,04:25,LIGHT,46,", "2026-07-25,04:26,LIGHT,46,", "2026-07-25,04:27,LIGHT,48,", "2026-07-25,04:28,REM,43,", "2026-07-25,04:29,REM,44,", "2026-07-25,04:30,REM,44,", "2026-07-25,04:31,REM,44,",
+    "2026-07-25,04:32,REM,42,", "2026-07-25,04:33,REM,43,", "2026-07-25,04:34,REM,43,", "2026-07-25,04:35,REM,44,", "2026-07-25,04:36,REM,43,", "2026-07-25,04:37,REM,43,", "2026-07-25,04:38,REM,47,", "2026-07-25,04:39,REM,49,",
+    "2026-07-25,04:40,REM,46,", "2026-07-25,04:41,LIGHT,45,", "2026-07-25,04:42,LIGHT,47,", "2026-07-25,04:43,LIGHT,49,", "2026-07-25,04:44,WAKE,44,", "2026-07-25,04:45,LIGHT,49,", "2026-07-25,04:46,LIGHT,45,", "2026-07-25,04:47,LIGHT,44,",
+    "2026-07-25,04:48,LIGHT,41,", "2026-07-25,04:49,LIGHT,43,", "2026-07-25,04:50,LIGHT,43,", "2026-07-25,04:51,LIGHT,46,", "2026-07-25,04:52,LIGHT,43,", "2026-07-25,04:53,LIGHT,42,", "2026-07-25,04:54,LIGHT,42,", "2026-07-25,04:55,LIGHT,42,",
+    "2026-07-25,04:56,LIGHT,46,", "2026-07-25,04:57,LIGHT,53,", "2026-07-25,04:58,LIGHT,47,", "2026-07-25,04:59,LIGHT,45,", "2026-07-25,05:00,LIGHT,44,", "2026-07-25,05:01,LIGHT,45,", "2026-07-25,05:02,LIGHT,46,", "2026-07-25,05:03,LIGHT,48,",
+    "2026-07-25,05:04,LIGHT,46,", "2026-07-25,05:05,LIGHT,46,", "2026-07-25,05:06,LIGHT,46,", "2026-07-25,05:07,LIGHT,47,", "2026-07-25,05:08,LIGHT,45,", "2026-07-25,05:09,LIGHT,47,", "2026-07-25,05:10,LIGHT,48,", "2026-07-25,05:11,LIGHT,45,",
+    "2026-07-25,05:12,LIGHT,44,", "2026-07-25,05:13,LIGHT,44,", "2026-07-25,05:14,LIGHT,44,", "2026-07-25,05:15,LIGHT,45,", "2026-07-25,05:16,LIGHT,44,", "2026-07-25,05:17,LIGHT,44,", "2026-07-25,05:18,LIGHT,44,", "2026-07-25,05:19,LIGHT,44,",
+    "2026-07-25,05:20,LIGHT,44,", "2026-07-25,05:21,WAKE,44,", "2026-07-25,05:22,WAKE,44,", "2026-07-25,05:23,WAKE,44,", "2026-07-25,05:24,WAKE,44,", "2026-07-25,05:25,WAKE,44,", "2026-07-25,05:26,WAKE,44,", "2026-07-25,05:27,WAKE,44,",
+    "2026-07-25,05:28,WAKE,43,", "2026-07-25,05:29,WAKE,43,", "2026-07-25,05:30,WAKE,43,", "2026-07-25,05:31,WAKE,43,", "2026-07-25,05:32,WAKE,43,", "2026-07-25,05:33,WAKE,43,", "2026-07-25,05:34,WAKE,43,", "2026-07-25,05:35,LIGHT,43,",
+    "2026-07-25,05:36,WAKE,43,", "2026-07-25,05:37,WAKE,43,", "2026-07-25,05:38,LIGHT,43,", "2026-07-25,05:39,LIGHT,43,", "2026-07-25,05:40,LIGHT,43,", "2026-07-25,05:41,LIGHT,43,", "2026-07-25,05:42,LIGHT,43,", "2026-07-25,05:43,LIGHT,43,",
+    "2026-07-25,05:44,WAKE,43,", "2026-07-25,05:45,LIGHT,43,", "2026-07-25,05:46,WAKE,43,", "2026-07-25,05:47,WAKE,43,", "2026-07-25,05:48,LIGHT,43,", "2026-07-25,05:49,LIGHT,43,", "2026-07-25,05:50,LIGHT,43,", "2026-07-25,05:51,LIGHT,43,",
+    "2026-07-25,05:52,LIGHT,43,", "2026-07-25,05:53,LIGHT,43,", "2026-07-25,05:54,WAKE,43,", "2026-07-25,05:55,LIGHT,44,", "2026-07-25,05:56,LIGHT,44,", "2026-07-25,05:57,LIGHT,44,", "2026-07-25,05:58,LIGHT,44,", "2026-07-25,05:59,LIGHT,49,",
+    "2026-07-25,06:00,LIGHT,51,", "2026-07-25,06:01,WAKE,49,", "2026-07-25,06:02,LIGHT,44,", "2026-07-25,06:03,LIGHT,44,", "2026-07-25,06:04,LIGHT,43,", "2026-07-25,06:05,LIGHT,43,", "2026-07-25,06:06,LIGHT,44,", "2026-07-25,06:07,LIGHT,46,",
+    "2026-07-25,06:08,LIGHT,45,", "2026-07-25,06:09,LIGHT,50,", "2026-07-25,06:10,LIGHT,47,", "2026-07-25,06:11,WAKE,45,", "2026-07-25,06:12,LIGHT,45,", "2026-07-25,06:13,LIGHT,45,", "2026-07-25,06:14,LIGHT,46,", "2026-07-25,06:15,LIGHT,47,",
+    "2026-07-25,06:16,WAKE,55,", "2026-07-25,06:17,LIGHT,49,"]; // lines 1790-2127: the night of 24 July whole (00:40 to 06:17), dated a day ahead
+  const STARTS54 = [
+    "2026-07-26,02:13,LIGHT,56,", "2026-07-26,02:14,LIGHT,58,", "2026-07-27,03:03,LIGHT,42,", "2026-07-27,03:04,LIGHT,43,"]; // lines 2322-2323, 2795-2796: the next two nights' first two minutes, a day ahead
+  const NAP54 = [
+    "2026-07-24,16:30,LIGHT,55,", "2026-07-24,16:31,LIGHT,55,", "2026-07-24,16:32,LIGHT,55,", "2026-07-24,16:33,LIGHT,54,", "2026-07-24,16:34,LIGHT,54,", "2026-07-24,16:35,LIGHT,54,", "2026-07-24,16:36,LIGHT,54,", "2026-07-24,16:37,LIGHT,54,",
+    "2026-07-24,16:38,LIGHT,54,", "2026-07-24,16:39,LIGHT,54,", "2026-07-24,16:40,LIGHT,54,", "2026-07-24,16:41,LIGHT,54,", "2026-07-24,16:42,LIGHT,55,", "2026-07-24,16:43,LIGHT,55,", "2026-07-24,16:44,LIGHT,54,", "2026-07-24,16:45,LIGHT,54,",
+    "2026-07-24,16:46,DEEP,54,", "2026-07-24,16:47,DEEP,55,", "2026-07-24,16:48,DEEP,55,", "2026-07-24,16:49,DEEP,55,", "2026-07-24,16:50,DEEP,55,", "2026-07-24,16:51,DEEP,54,", "2026-07-24,16:52,DEEP,54,", "2026-07-24,16:53,LIGHT,54,",
+    "2026-07-24,16:54,LIGHT,54,", "2026-07-24,16:55,LIGHT,54,", "2026-07-24,16:56,LIGHT,53,", "2026-07-24,16:57,LIGHT,52,", "2026-07-24,16:58,LIGHT,52,", "2026-07-24,16:59,LIGHT,52,", "2026-07-24,17:00,LIGHT,53,", "2026-07-24,17:01,LIGHT,54,",
+    "2026-07-24,17:02,LIGHT,53,", "2026-07-24,17:03,LIGHT,53,", "2026-07-24,17:04,LIGHT,53,", "2026-07-24,17:05,WAKE,53,", "2026-07-24,17:06,WAKE,52,", "2026-07-24,17:07,WAKE,52,", "2026-07-24,17:08,WAKE,52,", "2026-07-24,17:09,WAKE,52,",
+    "2026-07-24,17:10,WAKE,52,", "2026-07-24,17:11,WAKE,51,", "2026-07-24,17:12,LIGHT,51,", "2026-07-24,17:13,LIGHT,51,", "2026-07-24,17:14,LIGHT,53,", "2026-07-24,17:15,LIGHT,55,", "2026-07-24,17:16,LIGHT,49,", "2026-07-24,17:17,LIGHT,49,",
+    "2026-07-24,17:18,LIGHT,49,", "2026-07-24,17:19,LIGHT,49,", "2026-07-24,17:20,LIGHT,51,", "2026-07-24,17:21,LIGHT,50,", "2026-07-24,17:22,LIGHT,50,", "2026-07-24,17:23,LIGHT,50,", "2026-07-24,17:24,LIGHT,54,", "2026-07-24,17:25,LIGHT,52,",
+    "2026-07-24,17:26,LIGHT,56,", "2026-07-24,17:27,LIGHT,54,"]; // lines 1732-1789: a 58-minute run SLEEP lacks
+  const AFT54 = [
+    "2026-07-25,15:37,LIGHT,52,", "2026-07-25,15:38,LIGHT,52,", "2026-07-25,15:39,LIGHT,52,", "2026-07-25,15:40,LIGHT,53,", "2026-07-25,15:41,LIGHT,53,", "2026-07-25,15:42,LIGHT,51,", "2026-07-25,15:43,LIGHT,51,", "2026-07-25,15:44,LIGHT,51,",
+    "2026-07-25,15:45,LIGHT,55,", "2026-07-25,15:46,LIGHT,58,", "2026-07-25,15:47,LIGHT,54,", "2026-07-25,15:48,LIGHT,54,", "2026-07-25,15:49,LIGHT,54,", "2026-07-25,15:50,LIGHT,57,", "2026-07-25,15:51,LIGHT,65,", "2026-07-25,15:52,DEEP,62,",
+    "2026-07-25,15:53,DEEP,54,", "2026-07-25,15:54,DEEP,54,", "2026-07-25,15:55,DEEP,52,", "2026-07-25,15:56,DEEP,50,", "2026-07-25,15:57,DEEP,50,", "2026-07-25,15:58,DEEP,50,", "2026-07-25,15:59,LIGHT,53,", "2026-07-25,16:00,LIGHT,53,",
+    "2026-07-25,16:01,LIGHT,53,", "2026-07-25,16:02,WAKE,53,", "2026-07-25,16:03,LIGHT,55,", "2026-07-25,16:04,LIGHT,52,", "2026-07-25,16:05,LIGHT,,", "2026-07-25,16:06,LIGHT,,", "2026-07-25,16:07,LIGHT,,", "2026-07-25,16:08,LIGHT,,",
+    "2026-07-25,16:09,LIGHT,,", "2026-07-25,16:10,LIGHT,,", "2026-07-25,16:11,LIGHT,,", "2026-07-25,16:12,LIGHT,,", "2026-07-25,16:13,DEEP,,", "2026-07-25,16:14,DEEP,,", "2026-07-25,16:15,DEEP,,", "2026-07-25,16:16,LIGHT,,",
+    "2026-07-25,16:17,LIGHT,63,", "2026-07-25,16:18,LIGHT,52,", "2026-07-25,16:19,LIGHT,49,", "2026-07-25,16:20,LIGHT,49,", "2026-07-25,16:21,LIGHT,49,", "2026-07-25,16:22,LIGHT,49,", "2026-07-25,16:23,LIGHT,49,", "2026-07-25,16:24,WAKE,49,",
+    "2026-07-25,16:25,WAKE,49,", "2026-07-25,16:26,WAKE,49,", "2026-07-25,16:27,LIGHT,51,", "2026-07-25,16:28,WAKE,51,", "2026-07-25,16:29,LIGHT,51,", "2026-07-25,16:30,LIGHT,51,", "2026-07-25,16:31,LIGHT,51,", "2026-07-25,16:32,LIGHT,51,",
+    "2026-07-25,16:33,LIGHT,51,", "2026-07-25,16:34,LIGHT,51,", "2026-07-25,16:35,LIGHT,53,", "2026-07-25,16:36,LIGHT,51,", "2026-07-25,16:37,LIGHT,51,", "2026-07-25,16:38,LIGHT,51,", "2026-07-25,16:39,LIGHT,51,", "2026-07-25,16:40,LIGHT,63,",
+    "2026-07-25,16:41,LIGHT,54,", "2026-07-25,16:42,LIGHT,50,", "2026-07-25,16:43,LIGHT,48,", "2026-07-25,16:44,LIGHT,49,", "2026-07-25,16:45,LIGHT,51,", "2026-07-25,16:46,LIGHT,51,", "2026-07-25,16:47,LIGHT,51,", "2026-07-25,16:48,LIGHT,51,",
+    "2026-07-25,16:49,LIGHT,51,", "2026-07-25,16:50,LIGHT,52,", "2026-07-25,16:51,LIGHT,52,", "2026-07-25,16:52,LIGHT,52,", "2026-07-25,16:53,DEEP,52,", "2026-07-25,16:54,DEEP,55,", "2026-07-25,16:55,DEEP,53,", "2026-07-25,16:56,DEEP,53,",
+    "2026-07-25,16:57,DEEP,54,", "2026-07-25,16:58,DEEP,56,", "2026-07-25,16:59,DEEP,55,", "2026-07-25,17:00,DEEP,53,", "2026-07-25,17:01,DEEP,53,", "2026-07-25,17:02,DEEP,54,", "2026-07-25,17:03,DEEP,53,", "2026-07-25,17:04,DEEP,53,",
+    "2026-07-25,17:05,DEEP,53,", "2026-07-25,17:06,DEEP,54,", "2026-07-25,17:07,DEEP,54,", "2026-07-25,17:08,DEEP,54,", "2026-07-25,17:09,DEEP,62,", "2026-07-25,17:10,DEEP,56,", "2026-07-25,17:11,DEEP,56,", "2026-07-25,17:12,DEEP,50,",
+    "2026-07-25,17:13,DEEP,48,", "2026-07-25,17:14,DEEP,49,", "2026-07-25,17:15,DEEP,54,", "2026-07-25,17:16,LIGHT,51,", "2026-07-25,17:17,LIGHT,48,", "2026-07-25,17:18,LIGHT,48,", "2026-07-25,17:19,LIGHT,51,", "2026-07-25,17:20,LIGHT,61,",
+    "2026-07-25,17:21,LIGHT,61,", "2026-07-25,17:22,LIGHT,63,", "2026-07-25,17:23,REM,66,", "2026-07-25,17:24,REM,62,", "2026-07-25,17:25,REM,56,", "2026-07-25,17:26,REM,63,", "2026-07-25,17:27,REM,57,", "2026-07-25,17:28,REM,60,",
+    "2026-07-25,17:29,REM,63,", "2026-07-25,17:30,REM,60,", "2026-07-25,17:31,REM,62,", "2026-07-25,17:32,REM,59,", "2026-07-25,17:33,REM,59,", "2026-07-25,17:34,REM,57,", "2026-07-25,17:35,REM,55,", "2026-07-25,17:36,REM,57,",
+    "2026-07-25,17:37,REM,60,", "2026-07-25,17:38,REM,61,", "2026-07-25,17:39,REM,62,", "2026-07-25,17:40,REM,61,", "2026-07-25,17:41,REM,74,", "2026-07-25,17:42,REM,76,", "2026-07-25,17:43,REM,63,", "2026-07-25,17:44,REM,59,",
+    "2026-07-25,17:45,REM,56,", "2026-07-25,17:46,REM,64,", "2026-07-25,17:47,REM,69,", "2026-07-25,17:48,LIGHT,67,", "2026-07-25,17:49,LIGHT,68,", "2026-07-25,17:50,LIGHT,75,", "2026-07-25,17:51,LIGHT,81,", "2026-07-25,17:52,LIGHT,83,",
+    "2026-07-25,17:53,LIGHT,83,", "2026-07-25,17:54,LIGHT,90,", "2026-07-25,17:55,LIGHT,93,", "2026-07-25,17:56,LIGHT,93,", "2026-07-25,17:57,LIGHT,82,", "2026-07-25,17:58,LIGHT,82,", "2026-07-25,17:59,LIGHT,79,", "2026-07-25,18:00,LIGHT,78,",
+    "2026-07-25,18:01,LIGHT,82,", "2026-07-25,18:02,LIGHT,88,", "2026-07-25,18:03,LIGHT,93,", "2026-07-25,18:04,LIGHT,87,", "2026-07-25,18:05,LIGHT,88,", "2026-07-25,18:06,LIGHT,106,", "2026-07-25,18:07,LIGHT,106,", "2026-07-25,18:08,LIGHT,107,",
+    "2026-07-25,18:09,LIGHT,101,", "2026-07-25,18:10,LIGHT,103,", "2026-07-25,18:11,LIGHT,92,", "2026-07-25,18:12,LIGHT,94,", "2026-07-25,18:13,LIGHT,99,", "2026-07-25,18:14,LIGHT,81,", "2026-07-25,18:15,LIGHT,75,", "2026-07-25,18:16,LIGHT,92,",
+    "2026-07-25,18:17,LIGHT,138,", "2026-07-25,18:18,LIGHT,160,", "2026-07-25,18:19,LIGHT,170,", "2026-07-25,18:20,LIGHT,172,", "2026-07-25,18:21,LIGHT,170,", "2026-07-25,18:22,LIGHT,167,", "2026-07-25,18:23,LIGHT,172,", "2026-07-25,18:24,LIGHT,174,",
+    "2026-07-25,18:25,LIGHT,131,", "2026-07-25,18:26,LIGHT,148,", "2026-07-25,18:27,LIGHT,137,", "2026-07-25,18:28,LIGHT,128,", "2026-07-25,18:29,LIGHT,127,", "2026-07-25,18:30,LIGHT,139,", "2026-07-25,18:31,LIGHT,158,", "2026-07-25,18:32,LIGHT,163,",
+    "2026-07-25,18:33,LIGHT,160,", "2026-07-25,18:34,LIGHT,165,", "2026-07-25,18:35,LIGHT,172,", "2026-07-25,18:36,LIGHT,174,", "2026-07-25,18:37,LIGHT,174,", "2026-07-25,18:38,LIGHT,184,", "2026-07-25,18:39,LIGHT,182,", "2026-07-25,18:40,LIGHT,175,",
+    "2026-07-25,18:41,LIGHT,173,", "2026-07-25,18:42,LIGHT,173,", "2026-07-25,18:43,LIGHT,171,", "2026-07-25,18:44,LIGHT,165,", "2026-07-25,18:45,LIGHT,172,", "2026-07-25,18:46,LIGHT,173,", "2026-07-25,18:47,LIGHT,169,", "2026-07-25,18:48,LIGHT,151,",
+    "2026-07-25,18:49,LIGHT,154,", "2026-07-25,18:50,LIGHT,164,"]; // lines 2128-2321: a 194-minute afternoon run SLEEP lacks
+  const over54 = []; // written for the test: 06:18 to 09:37 on 24 July (true day), dated a day ahead, LIGHT
+  for (let m = 0; m < 200; m++) { const t = 6 * 60 + 18 + m; over54.push('2026-07-25,' + String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0') + ',LIGHT,50,'); }
+  const written54 = [AFT54[0], '2026-07-24,12:00,AWAKE,60,', '2026-07-24,63:54,LIGHT,50,']; // a repeat, an unseen stage word, a clock past 23:59
+  const put = (dirName, file, lines) => { fs.mkdirSync(path.join(zd54, dirName), { recursive: true }); fs.writeFileSync(path.join(zd54, dirName, file), '﻿' + lines.join('\n') + '\n'); };
+  put('SLEEP', 'SLEEP_1790660678302.csv', [H54_SLEEP].concat(SLEEP54));
+  put('SLEEP_MINUTE', 'SLEEP_MINUTE_1790660679152.csv', [H54_MIN].concat(NAP54, NIGHT54, over54, AFT54, STARTS54, written54));
+  const NOW54 = Date.parse('2026-12-10T00:00:00Z'), ROWS54 = NAP54.length + NIGHT54.length + STARTS54.length + over54.length + AFT54.length + written54.length;
+  function sleepMinuteChecks(Mx) {
+    const bad = [], run = tz => { const raws = Mx.readHealth(zd54, { tz }), drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+      const out = Mx.ownHealth(raws, ['me@example.com'], drop, NOW54, tz); return { raws, drop, nights: out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]) }; };
+    let r, u;
+    try { r = run('Asia/Kolkata'); u = run('UTC'); } catch (e) { return ['read: ' + e.message]; }
+    const sleep3 = [['2026-07-23T19:10:00.000Z', '2026-07-24T00:48:00.000Z', 310], ['2026-07-24T20:43:00.000Z', '2026-07-25T03:42:00.000Z', 410], ['2026-07-25T21:33:00.000Z', '2026-07-26T06:28:00.000Z', 528]];
+    const want = [sleep3[0], ['2026-07-24T10:07:00.000Z', '2026-07-24T13:21:00.000Z', 189], sleep3[1], sleep3[2]];
+    if (JSON.stringify(r.nights) !== JSON.stringify(want)) bad.push('nights: SLEEP\'s three as written, never longer, and the afternoon of 24 July (15:37 to 18:51 at +05:30, 189 minutes asleep, WAKE not; its file date a day ahead) a fourth: ' + JSON.stringify(r.nights));
+    if (r.drop.naps !== 1) bad.push('the 58-minute run (51 asleep) a nap, counted: ' + r.drop.naps);
+    if (r.drop.unreadable !== 2) bad.push('the unseen stage word and the clock past 23:59 unreadable, counted; the repeated minute once, never unreadable: ' + r.drop.unreadable);
+    if (JSON.stringify(u.nights) !== JSON.stringify(sleep3) || u.drop.unreadable !== ROWS54 || u.drop.naps !== 0) bad.push('with the wrong --tz no night begins a run, so no shift is measured: SLEEP\'s three, every minute row unreadable (' + ROWS54 + '), never placed: ' + JSON.stringify(u.nights) + ' ' + u.drop.unreadable);
+    if (r.raws.length !== 1 || r.raws[0].format !== 'zepp' || r.raws[0].filesNotRead !== 0) bad.push('one Zepp export, SLEEP_MINUTE read, not counted among the files never opened');
+    return bad;
+  }
+  const bad54 = sleepMinuteChecks(M);
+  ok(!bad54.length, 'zepp (step 54): a real export\'s SLEEP and SLEEP_MINUTE rows (aaryaman1211/HealthAnalysis): the minutes\' shift measured against SLEEP, a 3 h+ afternoon sleep SLEEP lacks read as a night, SLEEP\'s nights unchanged: ' + bad54.join('; '));
+  const muts54 = [
+    ['the shift assumed, never measured', 'if (!(best.hit >= 3 && best.hit * 5 >= best.n * 4 && best.hit >= 4 * tried[1].hit))', 'if (false)'],
+    ['a night matched by any minute, not where a run begins', 'return m.has(t) && !m.has(t - 6e4); }).length; // a run begins there', 'return m.has(t); }).length; // a run begins there'],
+    ['WAKE read as asleep', 'const ZP_STAGE = { LIGHT: true, DEEP: true, REM: true, WAKE: false };', 'const ZP_STAGE = { LIGHT: true, DEEP: true, REM: true, WAKE: true };'],
+    ['a run that meets a SLEEP night read beside it', 'if (run.v && !nights.some(([na, nb]) => run.a <= nb && b >= na)) raw.samples.push(', 'if (run.v) raw.samples.push('],
+    ['an unseen stage word read', '+c[1] > 23 || c[3] || st === undefined) { raw.unreadable++; return; }', '+c[1] > 23 || c[3]) { raw.unreadable++; return; }'],
+    ['a clock past 23:59 read as a later day', 'if (!d || !c || +c[1] > 23 || c[3] ||', 'if (!d || !c || c[3] ||'],
+    ['the minutes placed in UTC, not --tz', 'const t = wallToUtc({ y: r.y, mo: r.mo, d: r.d - s, h: r.h, mi: r.mi, s: 0 }, tz);', "const t = wallToUtc({ y: r.y, mo: r.mo, d: r.d - s, h: r.h, mi: r.mi, s: 0 }, 'UTC');"],
+    ['SLEEP_MINUTE never read', 'for (const f of files.zeppSleepMin || []) zeppSleepMinutes(f, nights, raw, tz); // step 54', '// step 54'],
+  ];
+  const src54 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing54 = muts54.filter(([, from]) => !src54.includes(from)).map(m => m[0]);
+  const survived54 = muts54.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t54, from, to); } catch (e) { return false; } try { return !Mx || !sleepMinuteChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived54.length && !missing54.length, 'zepp seam (step 54): every mutant is caught (none survives): ' + survived54.join(', ') + (missing54.length ? ' | not found in mirror.js: ' + missing54.join(', ') : ''));
+  ok(/Sleep minutes\n\(SLEEP_MINUTE\) are read beside SLEEP \(step 54; step 42 never opened them\)/.test(M.GUIDE) && /a file whose shift cannot be measured \(no SLEEP, or the wrong --tz\) is counted unreadable/.test(M.GUIDE.replace(/\n/g, ' ')),
+    'the guide (step 54) says sleep minutes are read beside SLEEP, the shift measured, and when a file is not placed');
+  const brief54 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Zepp's sleep minutes, looked for in a real row \(step 54\)/.test(brief54) && /What was searched\./.test(brief54) && /What has been seen\./.test(brief54) &&
+    /Does it hold a night `SLEEP` lacks\./.test(brief54) && /Does it place a night better\./.test(brief54) && /Rejected:/.test(brief54) && /Reopen when/.test(brief54) &&
+    /aaryaman1211\/HealthAnalysis/.test(brief54) && /e8213f3665e498c5c7f518596000add0/.test(brief54) && /a0b08ce583aca8fbe48c0d698354c00a/.test(brief54) && brief54.indexOf('`' + H54_MIN + '`') > 0 &&
+    /Zepp's sleep minutes, looked for in a real row \(step 54\) keeps no state and forks none/.test(brief54) && /Reopened by step 54/.test(brief54) &&
+    /^54\. Zepp's sleep minutes, looked for in a real row[^\n]*\*\*Shipped 2026-12-10: seen, and read beside `SLEEP`\*\*/m.test(brief54) && /^55\. /m.test(brief54),
+    'BRIEF.md says what was searched and seen (the header verbatim, its source and MD5s), whether it holds or places a night, what was rejected, when to reopen, marks step 54 shipped and names step 55');
+  const page54 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status54 = (page54.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 54 shipped: Zepp's sleep minutes, looked for in a real row; seen, and now read beside SLEEP\./.test(status54) && /8 mutants/.test(status54) && /steps-method: hour-split unchanged/.test(status54) &&
+    /Next: /.test(status54.slice(0, status54.indexOf('Step 53 shipped'))) && !/Next: a real row of Zepp's sleep minutes/.test(status54.slice(0, status54.indexOf('Step 53 shipped'))) && !/Next: Zepp/.test(page54) && !/下一步：Zepp/.test(page54) && !/数/.test(page54) &&
+    /第五十四步已成：以真實資料列再尋 Zepp 睡眠分鐘檔，見之，今與 SLEEP 並讀/.test(page54) && status54.indexOf('Step 54 shipped') < status54.indexOf('Step 53 shipped') && (page54.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status54 &&
+    /<li data-en="Zepp's sleep minutes, looked for in a real row[^"]*Shipped: seen, read beside SLEEP[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page54),
+    'ROADMAP and STATUS mark step 54 shipped, in both languages, and name step 55: ' + status54.slice(0, 160));
+  fs.rmSync(t54, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

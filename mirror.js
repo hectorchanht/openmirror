@@ -1188,7 +1188,7 @@ function healthCiteName(f) {
 // bare sleep.csv or a SLEEP_<id>.csv, whose first line alone is read to tell Withings' (from, to) and Zepp's (date,
 // deepSleepTime, step 27) from Oura's (step 26).
 function accountFiles(dir) {
-  const found = { fitbitSleep: [], fitbitSteps: [], fitbitSleepCsv: [], fitbitStepsCsv: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], withingsSteps: [], withingsSleep: [], zeppSleep: [], zeppMinute: [], zeppDay: [], huaweiSteps: [], huaweiDetail: [], polarActivity: [], polarSleep: [], miFitness: [], whoopSleep: [], googleFitDay: [], googleFitSleep: [], googleFitSeg: [], hc: [], gfUnseen: [], whUnseen: 0, other: 0 };
+  const found = { fitbitSleep: [], fitbitSteps: [], fitbitSleepCsv: [], fitbitStepsCsv: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], withingsSteps: [], withingsSleep: [], zeppSleep: [], zeppMinute: [], zeppDay: [], zeppSleepMin: [], huaweiSteps: [], huaweiDetail: [], polarActivity: [], polarSleep: [], miFitness: [], whoopSleep: [], googleFitDay: [], googleFitSleep: [], googleFitSeg: [], hc: [], gfUnseen: [], whUnseen: 0, other: 0 };
   const walk = (d, depth) => {
     if (depth > 8) return;
     const whoopBefore = found.whoopSleep.length;
@@ -1220,7 +1220,7 @@ function accountFiles(dir) {
       else if (ZP_MINUTE.test(e.name)) found.zeppMinute.push(f); // step 27: Zepp's files, before Oura's: SLEEP_<id>.csv is also Oura's name
       else if (ZP_DAY.test(e.name)) found.zeppDay.push(f);
       else if (ZP_SLEEP.test(e.name) && zeppSleepFile(f)) found.zeppSleep.push(f); // its first line says Zepp's or Oura's
-      else if (ZP_SLEEP_MIN.test(e.name)) found.other++; // step 42: Zepp's sleep minutes, never opened, counted
+      else if (ZP_SLEEP_MIN.test(e.name)) found.zeppSleepMin.push(f); // step 54: Zepp's sleep minutes, read beside SLEEP (step 42: never opened)
       else if (OURA_SLEEP.test(e.name)) found.ouraSleep.push(f);
       else if (OURA_STEPS.test(e.name)) found.ouraSteps.push(f);
       else if (HC_DB.test(e.name)) found.hc.push(f);
@@ -1539,11 +1539,23 @@ function parseWithings(dir, files, tz, other) {
 // start and stop as UTC (+0000), as here, and says a quote inside a quoted cell is escaped with a backslash (\"): Zepp's
 // rows are split with that rule, so a naps cell holding quotes no longer makes its night unreadable. A clock past 23:59
 // (63:54, in a 2022 Zepp Life export posted in zepp-health/rest-api #4) is unreadable, counted, never a later day.
-// Step 42: SLEEP_MINUTE (date,time,stage: a night's stage each minute, wall time) is never opened, counted with the rest.
-// No row of it is printed anywhere seen, only the columns one reader (Zeitgeber) needs; that reader takes every night
-// from SLEEP and says SLEEP_MINUTE's date can be a day ahead, a shift it can measure only against SLEEP's nights. So it
-// holds no night SLEEP lacks (runs SLEEP lacks are naps, it says, never a night here) and places none better (SLEEP's
-// start and stop are instants). Named alone with --health, it stops the run and says so: no other reader's file.
+// Step 42 left SLEEP_MINUTE unopened: no row of it was printed anywhere seen. Step 54 saw one: aaryaman1211/HealthAnalysis
+// (88ddb4a, 2026-10-16) holds its owner's own two Zepp exports of 2026 (a Mi Band, worn in India), raw as exported.
+// SLEEP_MINUTE_<id>.csv, in a SLEEP_MINUTE folder, begins with a BOM; its header is date,time,stage,hr,respiratory_rate;
+// a row reads 2026-05-13,02:29,LIGHT,44, (respiratory_rate empty in every row); the stages written are LIGHT, DEEP, REM
+// and WAKE, nothing else. Its date is a day ahead: every one of SLEEP's 141 nights begins at the very minute a run of
+// minutes begins one day later (none at the same day, none a day earlier), as jimliddle/Zeitgeber says. Its runs hold
+// what SLEEP lacks: SLEEP keeps one sleep per date, and 89 runs lie outside every SLEEP night; 84 are under 3 hours
+// asleep (naps), 5 are afternoon sleeps of 183 to 234 minutes asleep on days whose night SLEEP holds. Here 3 h+ asleep
+// is a night whatever the hour (step 16), so those are read. How:
+// - read only beside SLEEP: the shift (a day back, none or a day on) is measured per file against SLEEP's nights in its
+//   span, a night matching where its first minute is a minute of the file; one shift must match 3 or more nights and
+//   4 in 5 of them, four times any other; else no shift is measured and the file's rows are counted unreadable;
+// - wall time with no zone, placed by --tz as ACTIVITY_MINUTE is; asleep is LIGHT, DEEP or REM, WAKE is not; any other
+//   stage word, clock or date is unreadable, counted; a minute written twice (the real export repeats 126) counts once;
+// - minutes a minute apart make one run; a run that meets a SLEEP night is SLEEP's (never a second copy, never longer);
+//   every other run is a sleep, and the one gate makes it a night (3 h+ asleep) or a nap (counted), as for any device.
+// Named alone with --health, it stops the run and says so: it has no SLEEP to measure its shift against.
 const ZP_SLEEP_MIN = /^sleep_minute(_\d+)?\.csv$/i;
 const ZP_SLEEP = /^sleep(_\d+)?\.csv$/i, ZP_MINUTE = /^activity_minute(_\d+)?\.csv$/i, ZP_DAY = /^activity_\d+\.csv$/i;
 const ZP_DATE = /^(\d{4})-(\d\d)-(\d\d)$/, ZP_CLOCK = /^(\d\d?):(\d\d)(?::(\d\d))?$/;
@@ -1562,10 +1574,43 @@ function zeppSleepFile(f) { // a SLEEP csv: Zepp's when its first line starts da
   const c = csvFirstLine(f);
   return c[0] === 'date' && c.includes('deepsleeptime');
 }
+const ZP_STAGE = { LIGHT: true, DEEP: true, REM: true, WAKE: false }; // the stage words seen (step 54): asleep or not
+function zeppSleepMinutes(f, nights, raw, tz) { // step 54: the runs of SLEEP_MINUTE that no SLEEP night holds
+  const cite = healthCiteName(f), rows = [];
+  plainCsvRows(f, ['date', 'time', 'stage'], 'Zepp', (x, n) => {
+    if (!x) { raw.unreadable++; return; }
+    const d = ZP_DATE.exec(x.date), c = ZP_CLOCK.exec(x.time), st = ZP_STAGE[x.stage];
+    if (!d || !c || +c[1] > 23 || c[3] || st === undefined) { raw.unreadable++; return; }
+    rows.push({ y: +d[1], mo: +d[2], d: +d[3], h: +c[1], mi: +c[2], asleep: st, line: n });
+  }, true);
+  if (!rows.length) return;
+  const place = s => { const m = new Map(); for (const r of rows) { const t = wallToUtc({ y: r.y, mo: r.mo, d: r.d - s, h: r.h, mi: r.mi, s: 0 }, tz); if (!m.has(t)) m.set(t, r); } return m; };
+  const tried = [-1, 0, 1].map(s => { // s: how many days ahead the file's date is
+    const m = place(s), ts = Array.from(m.keys()), lo = Math.min(...ts), hi = Math.max(...ts);
+    const inSpan = nights.filter(([a]) => a >= lo && a <= hi), hit = inSpan.filter(([a]) => { const t = a - a % 6e4; return m.has(t) && !m.has(t - 6e4); }).length; // a run begins there
+    return { s, m, hit, n: inSpan.length };
+  }).sort((p, q) => q.hit - p.hit);
+  const best = tried[0];
+  if (!(best.hit >= 3 && best.hit * 5 >= best.n * 4 && best.hit >= 4 * tried[1].hit)) { raw.unreadable += rows.length; return; } // no shift measured: never placed
+  const ts = Array.from(best.m.keys()).sort((p, q) => p - q);
+  let run = null;
+  const close = () => {
+    if (!run) return;
+    const b = run.last + 6e4;
+    if (run.v && !nights.some(([na, nb]) => run.a <= nb && b >= na)) raw.samples.push({ k: 'sleep', src: 0, a: run.a, b, v: run.v, line: run.line, file: cite });
+    else if (!run.v) raw.inBed++; // a run of WAKE alone: awake, not sleep
+  };
+  for (const t of ts) {
+    const r = best.m.get(t);
+    if (!run || t - run.last > 6e4) { close(); run = { a: t, last: t, v: 0, line: r.line }; }
+    run.last = t; if (r.asleep) run.v++; if (r.line < run.line) run.line = r.line;
+  }
+  close();
+}
 function parseZepp(dir, files, tz, other) {
   const raw = accountRaw('zepp', dir, other), laneOf = new Map();
   const lane = key => { const n = laneOf.get(key) || 0; laneOf.set(key, n + 1); if (n >= raw.sources.length) raw.sources.push('Zepp account'); return n; };
-  const mins = v => v === '' || v === undefined ? 0 : Number(v);
+  const mins = v => v === '' || v === undefined ? 0 : Number(v), nights = [];
   for (const f of files.zeppSleep || []) {
     const cite = healthCiteName(f);
     plainCsvRows(f, ['start', 'stop', 'deepsleeptime', 'shallowsleeptime'], 'Zepp', (x, n) => {
@@ -1574,8 +1619,10 @@ function parseZepp(dir, files, tz, other) {
       if (a === null || b === null || !(b >= a) || !(v >= 0) || !isFinite(v) || v > (b - a) / 6e4 + 1) { raw.unreadable++; return; }
       if (!v) { if (b > a) raw.inBed++; return; } // a day with no sleep writes zeros (no record); a span with none is time in bed
       raw.samples.push({ k: 'sleep', src: 0, a, b, v, line: n, file: cite });
+      nights.push([a, b]);
     }, true);
   }
+  for (const f of files.zeppSleepMin || []) zeppSleepMinutes(f, nights, raw, tz); // step 54
   for (const f of files.zeppMinute || []) {
     const cite = healthCiteName(f), quarters = new Map();
     plainCsvRows(f, ['date', 'time', 'steps'], 'Zepp', (x, n) => {
@@ -2651,7 +2698,7 @@ function readHealth(p, opts) {
   if (!fs.existsSync(p)) throw new Error('--health: ' + p + ' does not exist. Nothing was written.');
   if (/\.(zip|tgz|tar|tar\.gz)$/i.test(p) && !GARMIN_UPLOADS.test(path.basename(p))) throw new Error('--health: unzip it first (unzip ' + path.basename(p) + '), then pass the folder it writes (apple_health_export, Takeout, your Garmin, Oura, Zepp, Huawei Health, Polar, Mi Fitness or Whoop export (a Zepp zip asks for the password its email gives), or the folder holding health_connect_export.db) or a file in it. Nothing was written.');
   if (!fs.statSync(p).isDirectory()) { // a single file named by the person
-    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], fitbitSleepCsv: [], fitbitStepsCsv: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], withingsSteps: [], withingsSleep: [], zeppSleep: [], zeppMinute: [], zeppDay: [], huaweiSteps: [], huaweiDetail: [], polarActivity: [], polarSleep: [], miFitness: [], whoopSleep: [], googleFitDay: [], googleFitSleep: [], googleFitSeg: [] };
+    const b = path.basename(p), files = { fitbitSleep: [], fitbitSteps: [], fitbitSleepCsv: [], fitbitStepsCsv: [], garminSleep: [], garminSteps: [], garminFit: [], ouraSleep: [], ouraSteps: [], samsungSteps: [], samsungSleep: [], samsungStage: [], withingsSteps: [], withingsSleep: [], zeppSleep: [], zeppMinute: [], zeppDay: [], zeppSleepMin: [], huaweiSteps: [], huaweiDetail: [], polarActivity: [], polarSleep: [], miFitness: [], whoopSleep: [], googleFitDay: [], googleFitSleep: [], googleFitSeg: [] };
     if (gfUnseenLang(p)) throw new Error('--health: ' + gfUnseenSay(1, gfUnseenLang(p)) + '. Nothing was written.'); // step 38
     if (gfDayFile(p)) files.googleFitDay.push(p); else if (GF_SLEEP.test(b)) files.googleFitSleep.push(p); // step 34
     else if (GF_SEG.test(b)) files.googleFitSeg.push(p); // step 36
@@ -2665,7 +2712,7 @@ function readHealth(p, opts) {
     else if (MI_FITNESS.test(b)) files.miFitness.push(p); // step 30
     else if (WH_SLEEP.test(b) && whoopSleepFile(p)) files.whoopSleep.push(p); // step 31
     else if (WH_CYCLES.test(b)) throw new Error('--health: ' + b + ' is Whoop\'s cycles file (recovery, strain, heart rate), which is never read. Pass the unzipped Whoop export folder (its sleeps.csv, or sueño.csv in Spanish, sommeil.csv in French, sonos.csv in Portuguese, Schlaf.csv in German, holds each sleep). Nothing was written.'); // step 47
-    else if (ZP_SLEEP_MIN.test(b)) throw new Error('--health: ' + b + ' is Zepp\'s sleep minutes (SLEEP_MINUTE), which are not read: they hold no night that Zepp\'s SLEEP file lacks and their date can be a day off. Pass the unzipped Zepp export folder (its SLEEP file holds each night). Nothing was written.'); // step 42
+    else if (ZP_SLEEP_MIN.test(b)) throw new Error('--health: ' + b + ' is Zepp\'s sleep minutes (SLEEP_MINUTE), which are read only beside Zepp\'s SLEEP file: their date is a day off, a shift measured against SLEEP\'s nights. Pass the unzipped Zepp export folder (its SLEEP file holds each night). Nothing was written.'); // step 42, step 54
     else if (ZP_MINUTE.test(b)) files.zeppMinute.push(p); else if (ZP_DAY.test(b)) files.zeppDay.push(p); else if (ZP_SLEEP.test(b) && zeppSleepFile(p)) files.zeppSleep.push(p); // step 27
     else if (OURA_SLEEP.test(b)) files.ouraSleep.push(p); else if (OURA_STEPS.test(b)) files.ouraSteps.push(p);
     else if (SH_STEPS.test(b)) files.samsungSteps.push(p); else if (SH_SLEEP.test(b)) files.samsungSleep.push(p); else if (SH_STAGE.test(b)) files.samsungStage.push(p);
@@ -2691,7 +2738,7 @@ function readHealth(p, opts) {
   if (files.ouraSleep.length + files.ouraSteps.length) out.push(parseOura(p, files, tz, other()));
   if (files.samsungSteps.length + files.samsungSleep.length) out.push(parseSamsung(p, files, tz, other())); // step 25
   if (files.withingsSteps.length + files.withingsSleep.length) out.push(parseWithings(p, files, tz, other())); // step 26
-  if (files.zeppSleep.length + files.zeppMinute.length + files.zeppDay.length) out.push(parseZepp(p, files, tz, other())); // step 27
+  if (files.zeppSleep.length + files.zeppMinute.length + files.zeppDay.length + files.zeppSleepMin.length) out.push(parseZepp(p, files, tz, other())); // step 27
   if (files.huaweiSteps.length + files.huaweiDetail.length) out.push(parseHuawei(p, files, tz, other())); // step 28
   if (files.polarActivity.length + files.polarSleep.length) out.push(parsePolar(p, files, tz, other())); // step 29
   if (files.miFitness.length) out.push(parseMiFitness(p, files, tz, other())); // step 30
@@ -4223,14 +4270,20 @@ const GUIDE = [
   'Export data; the zip it emails is locked with a password the email gives: unzip it with that and pass the',
   'folder: --health ~/Downloads/zepp_export. Only ACTIVITY_MINUTE (your steps minute by minute, written in',
   'the band\'s local time with no zone: placed by --tz), ACTIVITY (Zepp\'s own day total, the check on the',
-  'minutes) and SLEEP (your nights: deep, light and REM are asleep) are opened, one file at a time; walks',
+  'minutes), SLEEP (your nights: deep, light and REM are asleep) and SLEEP_MINUTE (below) are opened, one',
+  'file at a time; walks',
   '(ACTIVITY_STAGE), naps, heart rate, workouts (SPORT), weight (BODY), your profile (USER) and every other',
   'file are never opened. A minute written twice is two trackers counting the same walk: each hour takes',
   'the higher, never the sum. If Zepp also syncs to Apple Health or Health Connect and you pass both, a',
   'night or a walk in both counts once. Checked again (step 41): a second reader of real exports reads the',
   'same columns and the same clocks; a quote escaped with a backslash inside a cell is read as a quote, and a',
   'minute past 23:59 (63:54 has been seen) is counted unreadable, never moved to a later day. Sleep minutes',
-  '(SLEEP_MINUTE, step 42) are never opened: they hold no night SLEEP lacks, and their date can be a day off.',
+  '(SLEEP_MINUTE) are read beside SLEEP (step 54; step 42 never opened them): SLEEP keeps one sleep a date,',
+  'and a real export\'s minutes hold afternoon sleeps of 3 hours and more that SLEEP lacks. Their date is a',
+  'day ahead: the shift is measured against SLEEP\'s own nights (each begins where a run of minutes begins),',
+  'and a file whose shift cannot be measured (no SLEEP, or the wrong --tz) is counted unreadable, never',
+  'placed. A run that meets a SLEEP night is SLEEP\'s; any other run is a sleep (LIGHT, DEEP and REM asleep,',
+  'WAKE not): 3 hours asleep or more is a night, less is a nap.',
   '',
   'Huawei Health (Huawei watches and bands; 華為運動健康): sign in to your Huawei ID\'s privacy centre, Request',
   'your data, choose Health; unzip what it sends (with the password it gives, if it asks) and pass the folder:',
