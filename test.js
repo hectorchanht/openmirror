@@ -6258,12 +6258,83 @@ function googleFitRawChecks(Mx, dir) {
     /^60\. A Fitbit sleep row with its real values, looked for again[^\n]*\*\*Shipped 2026-12-10: not seen/m.test(brief60) && /^61\. /m.test(brief60),
     'BRIEF.md says what was searched, seen (a reader\'s fictional file, refused as real) and not seen (a real UserSleeps row), when to reopen, marks step 60 shipped and names step 61');
   const page60 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status60 = (page60.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
-  ok(/^Status: Open to everyone\. Step 60 shipped: a Fitbit sleep row with its real values, looked for again; not seen\./.test(status60) && /Checked with 3 mutants; mirror\.js unchanged/.test(status60.slice(0, status60.indexOf('Step 59 shipped'))) &&
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 60 shipped: a Fitbit sleep row with its real values, looked for again; not seen\./.test(status60) && /Checked with 3 mutants; mirror\.js unchanged/.test(status60.slice(0, status60.indexOf('Step 59 shipped'))) &&
     /Next: a /.test(status60.slice(0, status60.indexOf('Step 59 shipped'))) && !/Next: a sleep row of Fitbit's/.test(page60) && !/下一步：再尋 Fitbit 睡眠資料列之真實數值/.test(page60) && !/[数默]/.test(page60) &&
     /第六十步已成：再尋 Fitbit 睡眠資料列之真實數值，未見/.test(page60) && (page60.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status60 &&
     /<li data-en="A Fitbit sleep row with its real values, looked for again[^"]*Shipped: not seen[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page60),
     'ROADMAP and STATUS mark step 60 shipped, in both languages, drop step 59\'s Next, and name step 61: ' + status60.slice(0, 160));
   fs.rmSync(t60, { recursive: true, force: true });
+}
+// Step 61: Whoop's real rows in Portuguese or German, looked for (step 59 reopened); seen in part. Searched 2026-12-10:
+// the web (Beginn des Schlafs with Nickerchen; Início do sono with Sesta and sonos.csv; WHOOP Datenexport Schlaf.csv),
+// GitHub's unauthenticated issue search (Beginn des Schlafs: 0; sonos.csv: 0; Schlaf.csv whoop: 1; whoop Nickerchen: 4;
+// whoop Schlafdauer: 7; Início do sono: 34, none Whoop's; whoop export german / portuguese; ryanbr/noop portuguese,
+// german export, sonos, Schlaf), its repository search (whoop pushed since 2026-11-25; whoop export, whoop sleep,
+// whoop csv, whoop schlaf, whoop sono, whoop gesundheit, whoop dados) and 229 repositories cloned and searched for the
+// German and Portuguese sleep words and files. OpenStrap/edge 06a0335 and ryanbr/noop 2a1de76 unchanged; noop's
+// pt-BR cycles header (imrankhanfyi/iknoop-v9, a copy) is step 48's, already read; its row is written for its test.
+// Seen, REAL, NOT A ROW: DX23876/noop_forge issue 69 (pilleuspulcher-blip, 2026-11-30; body MD5
+// 8588c0dba171af819fe75e15a7158e22 as served 2026-12-10): a German owner's "WHOOP data export dated 2026-11-30,
+// Schlaf.csv", "Times are local (Europe/Berlin)", 17 nights' sleep windows and sleep performance %, below VERBATIM
+// (night start and window; the table's tabs folded to one space). Not a row: no header, no cell as written, no asleep
+// minutes, no nap cell. Checked here: the owner's 17 real windows, written as Schlaf.csv rows under the German names
+// step 49 reads (DG-OS: the whole German header as one line is still unseen), at UTC+01:00 (Berlin in November); the
+// asleep cell is NOT printed there, so each row carries its window's own length (ours, said, never checked as a
+// value) and the nap cell `false` (the word seen). 17 windows give 17 nights, each at its own +01:00 (not --tz),
+// none merged though three dates hold two (Nov 14, 21, 28), none dropped, nothing unreadable.
+// Not seen: a real row of sonos.csv or Schlaf.csv, a Portuguese or German sleep header as one line, a nap word beyond
+// true/false.
+{
+  const t61 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step61-')), TZ61 = 'America/New_York', NOW61 = Date.parse('2026-12-10T00:00:00Z');
+  const NF61 = ['Nov 14 00:39–09:47', 'Nov 14 23:50–09:45', 'Nov 15 23:52–07:18', 'Nov 16 23:56–07:46', 'Nov 17 23:16–08:15', 'Nov 18 23:35–06:56',
+    'Nov 20 00:10–07:27', 'Nov 21 00:19–07:49', 'Nov 21 23:26–09:01', 'Nov 23 00:44–07:55', 'Nov 23 23:53–08:57', 'Nov 24 23:34–08:45',
+    'Nov 26 00:01–08:10', 'Nov 27 00:08–08:12', 'Nov 28 00:28–08:48', 'Nov 28 23:51–07:57', 'Nov 30 00:02–08:40']; // DX23876/noop_forge#69, verbatim (WHOOP's windows)
+  const p2 = n => String(n).padStart(2, '0'), ymd = ms => { const d = new Date(ms); return d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1) + '-' + p2(d.getUTCDate()); };
+  const win61 = NF61.map(s => {
+    const m = /^Nov (\d\d) (\d\d):(\d\d)–(\d\d):(\d\d)$/.exec(s), on = Date.UTC(2026, 10, +m[1], +m[2], +m[3]);
+    let off = Date.UTC(2026, 10, +m[1], +m[4], +m[5]);
+    if (off <= on) off += 864e5; // the wake on the next morning
+    return { on, off, mins: (off - on) / 6e4 };
+  });
+  const wall = ms => ymd(ms) + ' ' + p2(new Date(ms).getUTCHours()) + ':' + p2(new Date(ms).getUTCMinutes()) + ':00';
+  const DE61 = 'Zeitzone des Zyklus,Beginn des Schlafs,Beginn des Aufwachens,Schlafdauer (Min.),Nickerchen'; // DG-OS's names (step 49); not a header seen whole
+  fs.mkdirSync(path.join(t61, 'de'), { recursive: true });
+  fs.writeFileSync(path.join(t61, 'de', 'Schlaf.csv'), [DE61].concat(win61.map(w => 'UTC+01:00,' + wall(w.on) + ',' + wall(w.off) + ',' + w.mins + ',false')).join('\n') + '\n');
+  const want61 = win61.map(w => [wall(w.on).replace(' ', 'T') + '+01:00', wall(w.off).replace(' ', 'T') + '+01:00', w.mins]);
+  function deWindowChecks(Mx) {
+    const bad = [];
+    let raws;
+    try { raws = Mx.readHealth(path.join(t61, 'de'), { tz: TZ61 }); } catch (e) { return ['read: ' + e.message.slice(0, 200)]; }
+    const drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    const out = Mx.ownHealth(raws, [ME], drop, NOW61, TZ61), nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+    if (JSON.stringify(nights) !== JSON.stringify(want61)) bad.push('17 nights, each at its own +01:00 (not --tz), none merged or dropped: ' + JSON.stringify(nights).slice(0, 300));
+    if (drop.unreadable || drop.notRead) bad.push('nothing unreadable, no nap: ' + [drop.unreadable, drop.notRead]);
+    return bad;
+  }
+  const bad61 = deWindowChecks(M);
+  ok(NF61.length === 17 && !bad61.length, 'whoop (step 61): no real Portuguese or German row is printed (searched); a German owner\'s 17 real Schlaf.csv windows (noop_forge#69), read under the German names, give 17 nights at their own +01:00, none merged or dropped: ' + bad61.join('; '));
+  const muts61 = [
+    ['the German onset and wake swapped', "onset: 'beginn des schlafs', wake: 'beginn des aufwachens'", "onset: 'beginn des aufwachens', wake: 'beginn des schlafs'"],
+    ['the cycle\'s timezone dropped (the night at --tz)', 'const wo = col[l.tz] ? wearerOffset(x[col[l.tz]]) : { off: null }, off = wo.off;', 'const wo = { off: null }, off = wo.off;'],
+    ['Schlaf.csv not told as Whoop\'s German sleep file', "lang: 'de', file: 'schlaf.csv'", "lang: 'de', file: 'schlafen.csv'"],
+  ];
+  const src61 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing61 = muts61.filter(([, from]) => !src61.includes(from)).map(m => m[0]);
+  const survived61 = muts61.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t61, from, to); } catch (e) { return false; } try { return !Mx || !deWindowChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived61.length && !missing61.length, 'whoop seam (step 61): every mutant is caught (none survives): ' + survived61.join(', ') + (missing61.length ? ' | not found in mirror.js: ' + missing61.join(', ') : ''));
+  const brief61 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8'), sec61 = brief61.slice(brief61.indexOf('(step 61)\n'));
+  ok(/## Whoop's real rows in Portuguese or German, looked for \(step 61\)/.test(brief61) && /What was searched\./.test(sec61) && /What has been seen\./.test(sec61) && /Not seen\./.test(sec61) &&
+    /DX23876\/noop_forge/.test(sec61) && /8588c0dba171af819fe75e15a7158e22/.test(sec61) && /Reopen when\*\*/.test(sec61) &&
+    /Whoop's real rows in Portuguese or German, looked for \(step 61\) keeps no state and forks none/.test(brief61) &&
+    /^61\. Whoop's real rows in Portuguese or German, looked for[^\n]*\*\*Shipped 2026-12-10: seen in part/m.test(brief61) && /^62\. /m.test(brief61),
+    'BRIEF.md says what was searched, seen (a German owner\'s real windows, not a row) and not seen (a real row, a header whole, a nap word), when to reopen, marks step 61 shipped and names step 62');
+  const page61 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status61 = (page61.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 61 shipped: Whoop's real rows in Portuguese or German, looked for; seen in part\./.test(status61) && /Checked with 3 mutants; mirror\.js unchanged/.test(status61.slice(0, status61.indexOf('Step 60 shipped'))) &&
+    /Next: a /.test(status61.slice(0, status61.indexOf('Step 60 shipped'))) && !/Next: a real Whoop row/.test(page61) && !/下一步：尋 Whoop 葡萄牙文/.test(page61) && !/[数默]/.test(page61) &&
+    /第六十一步已成：尋 Whoop 葡萄牙文或德文之真實資料列，見其一部/.test(page61) && status61.indexOf('Step 61 shipped') < status61.indexOf('Step 60 shipped') && (page61.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status61 &&
+    /<li data-en="Whoop's real rows in Portuguese or German, looked for[^"]*Shipped: seen in part[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page61),
+    'ROADMAP and STATUS mark step 61 shipped, in both languages, drop step 60\'s Next, and name step 62: ' + status61.slice(0, 160));
+  fs.rmSync(t61, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
