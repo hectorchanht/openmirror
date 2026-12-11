@@ -6401,5 +6401,71 @@ function googleFitRawChecks(Mx, dir) {
     'ROADMAP and STATUS mark step 62 shipped, in both languages, drop step 61\'s Next, and name step 63: ' + status62.slice(0, 160));
   fs.rmSync(t62, { recursive: true, force: true });
 }
+// Step 63: Fitbit's watch and phone hours, checked against the app (step 62 reopened); not seen. Searched 2026-12-10:
+// ahaselden/macro-diary again (main still cde0a26; docs/research/google-health-sample.md still MD5
+// f6a0c382aa8167da23fa75a93aed3957; its PRs 56, 57, 70, 72: "the numbers matched the Google Health app" for its API sync,
+// no day's number, no row, no hour); fiddur/aurboda (5b3f36e) and FloorLamp/allos (3a2afa9) unchanged on steps; GitHub's
+// unauthenticated issue search ("Phone Health Connect" "Versa": 8; with "Google Health app": 107; with steps hourly: 55;
+// "Health Connect" fitbit takeout steps "app shows": 5; since 2026-12-01: 300; "steps_" "data source" "Phone Health
+// Connect": 0); the web. No owner, reader or post prints a Fitbit day's watch and phone rows or hours beside the app's
+// number. Seen beside it, NOT A FITBIT TAKEOUT DAY: (1) a post relaying Google (Thryve, "Why Google Health API Returns Fewer
+// Steps Than the Fitbit App", undated, after 26 August 2026): "The Google Health app shows whichever is higher: the
+// device's own daily tracker total, or the sum of all the epoch records for that day. The API returns only the sum of
+// epochs", with Google's example 4,941 in the app against 4,423 summed; (2) simon-neilson/relentless PRs 752 and 779
+// (Health Connect on a phone, not a Takeout): one app's phone and watch summed gave 6,613 against the app's 4,676, so it
+// took the larger device per hour, and with the larger app per day some months read about 30% above the main app, so
+// it follows Health Connect's own app priority. Neither is a Fitbit day with both sources' hours. So the hour rule is
+// checked on values written for this test (said): a Chicago day where the phone beats the watch in one hour (the watch
+// on the charger) is above the watch's own day by that hour's lead, never the sum, the phone's day or the lower lane;
+// a watch-only day keeps its rows' sum (Google's 4,423), never lifted to a daily total the steps file does not hold.
+{
+  const t63 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step63-')), TZ63 = 'America/Chicago', NOW63 = Date.parse('2026-12-10T00:00:00Z');
+  const CSV63 = ['timestamp,steps,data source', // source names as macro-diary's owner reads them; every value written for this test
+    '2026-11-17T14:05:00Z,600,Versa 2', '2026-11-17T14:05:30Z,250,Phone Health Connect',
+    '2026-11-17T16:10:00Z,120,Versa 2', '2026-11-17T16:11:00Z,900,Phone Health Connect', // 10:00 in Chicago: the phone above the watch (the watch charging)
+    '2026-11-17T22:00:00Z,2500,Versa 2', '2026-11-17T22:00:40Z,1100,Phone Health Connect',
+    '2026-11-18T02:30:00Z,300,Phone Health Connect', // 20:30 on 17 November in Chicago: the phone alone
+    '2026-11-19T15:00:00Z,4000,Versa 2', '2026-11-19T18:00:00Z,423,Versa 2', ''].join('\n'); // a watch-only day: Google's epoch sum, 4,423
+  fs.mkdirSync(path.join(t63, 'Takeout', 'Google Health', 'Physical Activity_GoogleData', 'Steps'), { recursive: true });
+  fs.writeFileSync(path.join(t63, 'Takeout', 'Google Health', 'Physical Activity_GoogleData', 'Steps', 'steps_2026-11-01.csv'), CSV63);
+  // 4300: the watch's day (3220) plus the phone's lead at 10:00 (780) plus the phone-only hour (300); never the sum (5770),
+  // the phone's day (2550), macro-diary's larger source (3220, the watch) or the lower lane each hour (1770).
+  const want63 = [[4300, { 8: 600, 10: 900, 16: 2500, 20: 300 }], [4423, { 9: 4000, 12: 423 }]];
+  function hourAppChecks(Mx) {
+    const bad = [];
+    let raws;
+    try { raws = Mx.readHealth(t63, { tz: TZ63 }); } catch (e) { return ['read: ' + e.message.slice(0, 200)]; }
+    const drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    const out = Mx.ownHealth(raws, [ME], drop, NOW63, TZ63).filter(x => x.kind === 'steps').sort((p, q) => Date.parse(p.date) - Date.parse(q.date));
+    const got = out.map(x => [x.steps, Object.fromEntries((x.hours || []).map((v, h) => [h, v]).filter(([, v]) => v))]);
+    if (JSON.stringify(got) !== JSON.stringify(want63)) bad.push('two Chicago days: 4300 (each hour at its higher lane, the phone\'s 10:00 lead and its lone 20:30 kept), the watch-only 4423 as its rows sum: ' + JSON.stringify(got));
+    if (drop.unreadable || drop.records || drop.sources) bad.push('no source dropped by name, nothing unreadable: ' + [drop.unreadable, drop.records, drop.sources]);
+    return bad;
+  }
+  const bad63 = hourAppChecks(M);
+  ok(!bad63.length, 'fitbit (step 63): an hour where the phone beats the watch lifts the day above the watch\'s own by that hour\'s lead (4300, not macro-diary\'s 3220), never the sum, the phone or the lower lane; a watch-only day is its rows\' sum: ' + bad63.join('; '));
+  const muts63 = [
+    ['every CSV lane is one (the watch and the phone summed)', "if (!laneOf.has(k)) { laneOf.set(k, raw.sources.length); raw.sources.push('Fitbit account'); }\n    return laneOf.get(k);", 'return 0;'],
+    ['an hour\'s lanes summed, not the higher', 'for (const [, h] of d.hours) steps += Math.max(...h.values()); // the higher source in each hour, never the sum', 'for (const [, h] of d.hours) for (const v of h.values()) steps += v;'],
+    ['the lower lane each hour, not the higher', 'for (const [, h] of d.hours) steps += Math.max(...h.values()); // the higher source in each hour, never the sum', 'for (const [, h] of d.hours) steps += Math.min(...h.values());'],
+  ];
+  const src63 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing63 = muts63.filter(([, from]) => !src63.includes(from)).map(m => m[0]);
+  const survived63 = muts63.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t63, from, to); } catch (e) { return false; } try { return !Mx || !hourAppChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived63.length && !missing63.length, 'fitbit seam (step 63): every mutant is caught (none survives): ' + survived63.join(', ') + (missing63.length ? ' | not found in mirror.js: ' + missing63.join(', ') : ''));
+  const brief63 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8'), sec63 = brief63.slice(brief63.indexOf('(step 63)\n'));
+  ok(/## Fitbit's watch and phone hours, checked against the app \(step 63\)/.test(brief63) && /What was searched\./.test(sec63) && /What has been seen, not a Fitbit Takeout day\./.test(sec63) && /Not seen\./.test(sec63) &&
+    /simon-neilson\/relentless/.test(sec63) && /4,941 against 4,423/.test(sec63) && /f6a0c382aa8167da23fa75a93aed3957/.test(sec63) && /Reopen when\*\*/.test(sec63) &&
+    /Fitbit's watch and phone hours, checked against the app \(step 63\) keeps no state and forks none/.test(brief63) &&
+    /^63\. Fitbit's watch and phone hours, checked against the app[^\n]*\*\*Shipped 2026-12-10: not seen/m.test(brief63) && /^64\. /m.test(brief63),
+    'BRIEF.md says what was searched, seen (a relayed Google rule, a Health Connect reader; no Fitbit day) and not seen (a day\'s hours beside the app), when to reopen, marks step 63 shipped and names step 64');
+  const page63 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status63 = (page63.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 63 shipped: Fitbit's watch and phone hours, checked against the app; not seen\./.test(status63) && /Checked with 3 mutants; mirror\.js unchanged/.test(status63.slice(0, status63.indexOf('Step 62 shipped'))) &&
+    /Next: a /.test(status63.slice(0, status63.indexOf('Step 62 shipped'))) && !/Next: a Fitbit day's watch and phone hours/.test(page63) && !/下一步：查 Fitbit 一日手錶與手機逐時步數/.test(page63) && !/[数默]/.test(page63) &&
+    /第六十三步已成：查 Fitbit 手錶與手機逐時步數對照 app，未見/.test(page63) && status63.indexOf('Step 63 shipped') < status63.indexOf('Step 62 shipped') && (page63.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status63 &&
+    /<li data-en="Fitbit's watch and phone hours, checked against the app[^"]*Shipped: not seen[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page63),
+    'ROADMAP and STATUS mark step 63 shipped, in both languages, drop step 62\'s Next, and name step 64: ' + status63.slice(0, 160));
+  fs.rmSync(t63, { recursive: true, force: true });
+}
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
