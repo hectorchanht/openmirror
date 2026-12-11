@@ -6207,5 +6207,63 @@ function googleFitRawChecks(Mx, dir) {
     'ROADMAP and STATUS mark step 59 shipped, in both languages, and name step 60: ' + status59.slice(0, 160));
   fs.rmSync(t59, { recursive: true, force: true });
 }
+// Step 60: a Fitbit sleep row with its real values, looked for again (step 58 reopened); not seen. Searched 2026-12-10:
+// the web (UserSleeps with minutes_asleep, sleep_start, start_utc_offset; in English, Japanese and German; Fitbit's
+// community threads now redirect to Google Health's community landing page, unreadable; a Garmin forum thread on
+// importing a Takeout quotes one steps timestamp, 2024-10-01T00:06:00Z, no row), PDP-Connect/data-connectors PR 300
+// (closed unmerged, 2c40b72: reads only Global Export Data JSON, its fixture synthetic), GitHub's unauthenticated
+// repository search (12 queries pushed since 2026-11-25 to 2026-12-04; UserSleeps: 0) and 92 repositories cloned and
+// searched for UserSleeps, minutes_in_sleep_period and Health Fitness Data_GoogleData. PaschekSimon/health-dashboard
+// (2be29ce), blakster/air-health (76171a3, redacted) and FloorLamp/allos (3a2afa9, sleep from the old JSON) unchanged.
+// Seen, NOT REAL: YouheiOonuki/fitbit-export (d67bf4f, 2026-11-29) commits a UserSleeps file, below VERBATIM
+// (tests/fixtures/takeout/Takeout/Fitbit/Health Fitness Data_GoogleData/UserSleeps_2026-01.csv, MD5
+// 1cf8017ec2e4b4ef1022a487a78d8e92); its README and test say the fixtures are 架空のデータ (fictional, hand-made): its
+// values are refused as real. Its form (eight of the names, '2026-01-10 14:40:00+0000' times, '+09:00' offsets) is
+// armixlabs' and universal-data-donor's, which step 43 reads: checked here so that form stays read.
+// Not seen: a UserSleeps row with its real values, printed by an owner, a reader or a post.
+{
+  const t60 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step60-')), ex60 = path.join(t60, 'ex', 'Takeout', 'Fitbit', 'Health Fitness Data_GoogleData');
+  const YO60 = ['sleep_id,minutes_in_sleep_period,minutes_asleep,minutes_awake,sleep_start,sleep_end,start_utc_offset,end_utc_offset',
+    's1,410,380,30,2026-01-10 14:40:00+0000,2026-01-10 21:30:00+0000,+09:00,+09:00',
+    's2,420,390,30,2026-01-12 14:00:00+0000,2026-01-12 21:00:00+0000,+09:00,+09:00']; // YouheiOonuki/fitbit-export d67bf4f, verbatim; fictional (架空)
+  fs.mkdirSync(ex60, { recursive: true }); fs.writeFileSync(path.join(ex60, 'UserSleeps_2026-01.csv'), YO60.join('\n') + '\n');
+  ok(crypto.createHash('md5').update(YO60.join('\n') + '\n').digest('hex') === '1cf8017ec2e4b4ef1022a487a78d8e92', 'fitbit (step 60): the fictional UserSleeps file is held byte for byte as YouheiOonuki/fitbit-export commits it (MD5 1cf8017e…)');
+  const TZ60 = 'America/New_York', NOW60 = Date.parse('2026-12-10T00:00:00Z');
+  function sleepFormChecks(Mx) {
+    const bad = [];
+    let raws;
+    try { raws = Mx.readHealth(path.join(t60, 'ex'), { tz: TZ60 }); } catch (e) { return ['read: ' + e.message.slice(0, 200)]; }
+    const drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    const out = Mx.ownHealth(raws, [ME], drop, NOW60, TZ60), nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+    if (JSON.stringify(nights) !== JSON.stringify([['2026-01-10T23:40:00+09:00', '2026-01-11T06:30:00+09:00', 380], ['2026-01-12T23:00:00+09:00', '2026-01-13T06:00:00+09:00', 390]]))
+      bad.push('two nights, +0000 instants at their own +09:00 (not --tz), minutes asleep (not in bed): ' + JSON.stringify(nights));
+    if (drop.unreadable) bad.push('nothing unreadable: ' + drop.unreadable);
+    return bad;
+  }
+  const bad60 = sleepFormChecks(M);
+  ok(!bad60.length, 'fitbit (step 60): no real UserSleeps row is printed (searched again); a reader\'s fictional file in the form step 43 reads (space, +0000, eight names, +09:00) gives two nights at their own offset, minutes asleep: ' + bad60.join('; '));
+  const muts60 = [
+    ['minutes in bed read as asleep', "v = x.minutes_asleep === '' ? NaN : Number(x.minutes_asleep);", "v = Number(x.minutes_in_sleep_period);"],
+    ['a space between date and time unreadable', 'const FB_CSV_TIME = /^(\\d{4}-\\d\\d-\\d\\d)[ T]', 'const FB_CSV_TIME = /^(\\d{4}-\\d\\d-\\d\\d)T'],
+    ['the wearer\'s offset dropped (the night at --tz)', 'off = so.off, offEnd = eo.off || off;', 'off = null, offEnd = null;'],
+  ];
+  const src60 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing60 = muts60.filter(([, from]) => !src60.includes(from)).map(m => m[0]);
+  const survived60 = muts60.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t60, from, to); } catch (e) { return false; } try { return !Mx || !sleepFormChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived60.length && !missing60.length, 'fitbit seam (step 60): every mutant is caught (none survives): ' + survived60.join(', ') + (missing60.length ? ' | not found in mirror.js: ' + missing60.join(', ') : ''));
+  const brief60 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## A Fitbit sleep row with its real values, looked for again \(step 60\)/.test(brief60) && /What was searched\./.test(brief60.slice(brief60.indexOf('(step 60)\n'))) && /Not seen\./.test(brief60.slice(brief60.indexOf('(step 60)\n'))) &&
+    /YouheiOonuki\/fitbit-export \(`d67bf4f`/.test(brief60) && /1cf8017ec2e4b4ef1022a487a78d8e92/.test(brief60) && /Reopen when\*\* a real `UserSleeps_\*\.csv` row is printed with its values/.test(brief60.slice(brief60.indexOf('(step 60)\n'))) &&
+    /A Fitbit sleep row with its real values, looked for again \(step 60\) keeps no state and forks none/.test(brief60) &&
+    /^60\. A Fitbit sleep row with its real values, looked for again[^\n]*\*\*Shipped 2026-12-10: not seen/m.test(brief60) && /^61\. /m.test(brief60),
+    'BRIEF.md says what was searched, seen (a reader\'s fictional file, refused as real) and not seen (a real UserSleeps row), when to reopen, marks step 60 shipped and names step 61');
+  const page60 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status60 = (page60.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. Step 60 shipped: a Fitbit sleep row with its real values, looked for again; not seen\./.test(status60) && /Checked with 3 mutants; mirror\.js unchanged/.test(status60.slice(0, status60.indexOf('Step 59 shipped'))) &&
+    /Next: a /.test(status60.slice(0, status60.indexOf('Step 59 shipped'))) && !/Next: a sleep row of Fitbit's/.test(page60) && !/下一步：再尋 Fitbit 睡眠資料列之真實數值/.test(page60) && !/[数默]/.test(page60) &&
+    /第六十步已成：再尋 Fitbit 睡眠資料列之真實數值，未見/.test(page60) && (page60.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status60 &&
+    /<li data-en="A Fitbit sleep row with its real values, looked for again[^"]*Shipped: not seen[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page60),
+    'ROADMAP and STATUS mark step 60 shipped, in both languages, drop step 59\'s Next, and name step 61: ' + status60.slice(0, 160));
+  fs.rmSync(t60, { recursive: true, force: true });
+}
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
