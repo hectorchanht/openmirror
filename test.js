@@ -6089,5 +6089,62 @@ function googleFitRawChecks(Mx, dir) {
     'ROADMAP and STATUS mark step 57 shipped, in both languages, and name step 58: ' + status57.slice(0, 160));
   fs.rmSync(t57, { recursive: true, force: true });
 }
+// Step 58: a Fitbit row with its real values, looked for (step 53 reopened); seen in part. Searched 2026-12-10: the web,
+// GitHub's unauthenticated repository search (23 queries, pushed since 2026-11-01) and 250 repositories cloned and
+// searched for UserSleeps, Physical Activity_GoogleData, Health Fitness Data_GoogleData, minutes_in_sleep_period and the
+// header `timestamp,steps,data source`. PaschekSimon/health-dashboard (2be29ce) and blakster/air-health (76171a3)
+// unchanged: no row printed, air-health's still redacted. One reader quotes one steps row with its real values:
+// FloorLamp/allos (3a2afa9, 2026-12-04; lib/integrations/fitbit-takeout.ts, MD5 fdd398333d51fcb2aaaaf36c8370a731), its
+// owner's own real archive under `Takeout/Google Health/`: "Proven, not inferred. The same step record appears in both
+// encodings — the JSON's `06/10/26 16:39:00` value 34 is the CSV's `2026-06-10T16:39:00Z,34,Radiance`". That row is
+// below VERBATIM, and its JSON twin as quoted. Its reader finds steps_<date>.csv directly in Physical
+// Activity_GoogleData/ (air-health saw a Steps/ folder: both are read); it measures one day's CSV watch rows equal to the
+// JSON (7,005 steps both) and drops the phone's round trip (`Phone Health Connect`, ~9 k rows against ~11.5 k watch
+// rows) as the same steps counted twice. The phone row below is in allos' own test's form (`…:18.008Z,30,Phone Health
+// Connect`: written for its test, said so). No UserSleeps row with its values is printed anywhere seen.
+{
+  const t58 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step58-')), TZ58 = 'America/New_York', NOW58 = Date.parse('2026-12-10T00:00:00Z');
+  const put58 = (rel, text) => { fs.mkdirSync(path.dirname(path.join(t58, rel)), { recursive: true }); fs.writeFileSync(path.join(t58, rel), text); };
+  const CSV58 = ['timestamp,steps,data source', '2026-06-10T16:39:00Z,34,Radiance', '2026-06-10T16:39:18.008Z,30,Phone Health Connect', ''].join('\n'); // row 2: allos' quote, verbatim; row 3: allos' test form
+  put58('csv/Takeout/Google Health/Physical Activity_GoogleData/steps_2026-06-01.csv', CSV58); // (a) the new layout alone (jflynn99's export held no JSON)
+  put58('both/Takeout/Google Health/Physical Activity_GoogleData/steps_2026-06-01.csv', CSV58); // (b) with the JSON twin beside it, as allos' archive held
+  put58('both/Takeout/Google Health/Global Export Data/steps-2026-06-10.json', JSON.stringify([{ dateTime: '06/10/26 16:39:00', value: '34' }])); // the twin as quoted; file name written for the test
+  function realRowChecks(Mx) {
+    const bad = [], run = dir => { const raws = Mx.readHealth(path.join(t58, dir), { tz: TZ58 }), drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+      const out = Mx.ownHealth(raws, ['me@example.com'], drop, NOW58, TZ58); return { drop, steps: out.filter(x => x.kind === 'steps').map(x => [new Date(x.date).toISOString().slice(0, 13), x.steps]) }; };
+    for (const [dir, what] of [['csv', '(a) the CSV alone'], ['both', '(b) the CSV and its JSON twin']]) {
+      let r;
+      try { r = run(dir); } catch (e) { bad.push(what + ': ' + e.message.slice(0, 160)); continue; }
+      if (JSON.stringify(r.steps) !== JSON.stringify([['2026-06-10T16', 34]]) || r.drop.unreadable) bad.push(what + ': the real row read (a Z instant with no milliseconds, directly in Physical Activity_GoogleData/), 16:39 UTC, 34 steps; the watch, the phone and the JSON each a lane taken at the highest, never the sum (64 or 98); nothing unreadable: ' + JSON.stringify(r.steps) + ' unreadable ' + r.drop.unreadable);
+    }
+    return bad;
+  }
+  const bad58 = realRowChecks(M);
+  ok(!bad58.length, 'fitbit (step 58): the one Steps row seen with its real values (FloorLamp/allos, quoted from its owner\'s real archive) is read as step 43 says, alone and beside its JSON twin: ' + bad58.join('; '));
+  const muts58 = [
+    ['milliseconds required (the real row has none)', "(\\d\\d:\\d\\d:\\d\\d)(\\.\\d+)?\\s*(Z|[+-]\\d\\d:?\\d\\d)$/;", "(\\d\\d:\\d\\d:\\d\\d)(\\.\\d+)\\s*(Z|[+-]\\d\\d:?\\d\\d)$/;"],
+    ['every CSV lane is one (the watch and the phone summed)', "if (!laneOf.has(k)) { laneOf.set(k, raw.sources.length); raw.sources.push('Fitbit account'); }\n    return laneOf.get(k);", "return 0;"],
+    ['steps files read only inside a Steps/ folder', 'FB_ACTIVITY_DIR = /(^|[\\/\\\\])Physical Activity_GoogleData([\\/\\\\]|$)/i;', 'FB_ACTIVITY_DIR = /(^|[\\/\\\\])Physical Activity_GoogleData[\\/\\\\]Steps([\\/\\\\]|$)/i;'],
+    ['steps-*.json read as local time, not UTC', 'const ms = Date.UTC(2000 + +m[3], +m[1] - 1, +m[2], +m[4], +m[5], +m[6]), h = ms - ms % QUARTER;', 'const ms = wallToUtc({ y: 2000 + +m[3], mo: +m[1], d: +m[2], h: +m[4], mi: +m[5], s: +m[6] }, tz), h = ms - ms % QUARTER;'],
+  ];
+  const src58 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing58 = muts58.filter(([, from]) => !src58.includes(from)).map(m => m[0]);
+  const survived58 = muts58.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t58, from, to); } catch (e) { return false; } try { return !Mx || !realRowChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived58.length && !missing58.length, 'fitbit seam (step 58): every mutant is caught (none survives): ' + survived58.join(', ') + (missing58.length ? ' | not found in mirror.js: ' + missing58.join(', ') : ''));
+  const brief58 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## A Fitbit row with its real values, looked for \(step 58\)/.test(brief58) && /What was searched\./.test(brief58) && /What has been seen\./.test(brief58) && /Not seen\./.test(brief58) && /What stays\./.test(brief58) &&
+    /Rejected:/.test(brief58) && /Reopen when\*\* a real `UserSleeps_\*\.csv` row/.test(brief58) && /FloorLamp\/allos \(`3a2afa9`/.test(brief58) && /fdd398333d51fcb2aaaaf36c8370a731/.test(brief58) && /`2026-06-10T16:39:00Z,34,Radiance`/.test(brief58) &&
+    /A Fitbit row with its real values, looked for \(step 58\) keeps no state and forks none/.test(brief58) &&
+    /^58\. A Fitbit row with its real values, looked for[^\n]*\*\*Shipped 2026-12-10: seen in part/m.test(brief58) && /^59\. /m.test(brief58),
+    'BRIEF.md says what was searched, seen (one Steps row with its real values) and not seen (a UserSleeps row), what stays, what was rejected, when to reopen, marks step 58 shipped and names step 59');
+  const page58 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status58 = (page58.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 58 shipped: a Fitbit row with its real values, looked for; seen in part\./.test(status58) && /Checked with 4 mutants; mirror\.js unchanged/.test(status58.slice(0, status58.indexOf('Step 57 shipped'))) && /steps-method: hour-split unchanged/.test(status58) &&
+    /Next: a /.test(status58.slice(0, status58.indexOf('Step 57 shipped'))) && !/Next: a Fitbit row/.test(page58) && !/下一步：尋 Fitbit 資料列/.test(page58) && !/Next: a second owner's Zepp/.test(page58) && !/下一步：尋另一用戶之 Zepp/.test(page58) && !/Next: a Fitbit readme/.test(page58) &&
+    !/Next: Zepp/.test(page58) && !/下一步：Zepp/.test(page58) && !/Next: a Japanese Google Fit day file/.test(page58) && !/Next: Fitbit's new Takeout/.test(page58) && !/[数默]/.test(page58) &&
+    /第五十八步已成：尋 Fitbit 資料列之真實數值，見其一部/.test(page58) && status58.indexOf('Step 58 shipped') < status58.indexOf('Step 57 shipped') && (page58.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status58 &&
+    /<li data-en="A Fitbit row with its real values, looked for[^"]*Shipped: seen in part[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page58),
+    'ROADMAP and STATUS mark step 58 shipped, in both languages, and name step 59: ' + status58.slice(0, 160));
+  fs.rmSync(t58, { recursive: true, force: true });
+}
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
