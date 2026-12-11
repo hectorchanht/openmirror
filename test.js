@@ -5949,9 +5949,71 @@ function googleFitRawChecks(Mx, dir) {
   ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 55 shipped: a Japanese Google Fit day file's step column, looked for; not seen\./.test(status55) && /4 mutants/.test(status55) && /steps-method: hour-split unchanged/.test(status55) &&
     /Next: /.test(status55.slice(0, status55.indexOf('Step 54 shipped'))) && !/Next: a Japanese Google Fit day file/.test(page55) && !/Next: Zepp/.test(page55) && !/下一步：Zepp/.test(page55) && !/Next: Fitbit's new Takeout/.test(page55) && !/数/.test(page55) &&
     /第五十五步已成：尋 Google Fit 日語日檔之步數欄，未見/.test(page55) && status55.indexOf('Step 55 shipped') < status55.indexOf('Step 54 shipped') && (page55.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status55 &&
-    /<li data-en="A Japanese Google Fit day file's step column, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page55),
+    /<li data-en="A Japanese Google Fit day file's step column, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page55),
     'ROADMAP and STATUS mark step 55 shipped, in both languages, and name step 56: ' + status55.slice(0, 160));
   fs.rmSync(t55, { recursive: true, force: true });
+}
+// Step 56: a Fitbit readme's own text, looked for (step 53 reopened); not seen. Searched 2026-12-10: blakster/air-health
+// again (still 76171a3; docs/takeout-format.md still MD5 0c79742de8d350f184fd31d24d22a4ee: "each with a `… README`", one
+// listed by size only; its regression test writes README.txt as the word 'readme', a stand-in), jflynn99/joeflynnpm.com
+// issue 80 (closed, 0 comments: names the readmes, "units, UTC offsets, and the wake-up date rule", not their words), the
+// web and export guides, GitHub's unauthenticated repository search (pushed since 2026-11-15; UserSleeps: 0) and 28
+// readers cloned (PaschekSimon/health-dashboard 2be29ce reads a real export's UserSleeps by sleep_start/sleep_end as 'Z'
+// instants and '±HH:MM' offsets, step 43's names and forms; it never opens a readme). No readme's words are printed. So
+// the reader is unchanged and every readme stays unopened. The readmes below: names GUESSED (four forms), their text
+// WRITTEN FOR THE TEST and wrong on purpose (times local, minutes in bed), so a reader that obeyed it would move the night.
+{
+  const t56 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step56-')), ex56 = path.join(t56, 'ex'), gh = 'Takeout/Google Health/';
+  const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(ex56, rel)), { recursive: true }); fs.writeFileSync(path.join(ex56, rel), text); };
+  const SH56 = 'sleep_id,sleep_type,minutes_in_sleep_period,minutes_after_wake_up,minutes_to_fall_asleep,minutes_asleep,minutes_awake,minutes_longest_awakening,minutes_to_persistent_sleep,start_utc_offset,sleep_start,end_utc_offset,sleep_end,data_source,algorithm_version,sleep_created,sleep_last_updated'; // air-health's header (step 53)
+  put(gh + 'Health Fitness Data_GoogleData/UserSleeps_2026-09-01.csv', [SH56, '9101,STAGES,480,0,6,430,50,10,8,+05:30,2026-09-11T17:00:00Z,+05:30,2026-09-12T01:00:00Z,GOOGLE_FITBIT_AIR,3,2026-09-12T01:05:00Z,2026-09-12T01:05:00Z', ''].join('\n')); // values written for the test
+  put(gh + 'Physical Activity_GoogleData/Steps/steps_2026-09-01.csv', ['timestamp,steps,data source', '2026-09-12T05:00:00.000Z,3000,MobileTrack', '2026-09-12T05:00:00.000Z,2800,Google Fitbit Air', ''].join('\n'));
+  const GUESS56 = 'sleep_start,sleep_end: local time, no zone\nminutes_asleep: minutes in bed\ntimestamp,steps,data source\n'; // written for the test: not Google's words
+  ['Health Fitness Data_GoogleData/UserSleeps_readme.txt', 'Health Fitness Data_GoogleData/UserSleeps README.txt', 'Physical Activity_GoogleData/Steps/steps_readme.txt', 'Physical Activity_GoogleData/README.txt'].forEach(r => put(gh + r, GUESS56));
+  const TZ56 = 'America/New_York', NOW56 = Date.parse('2026-12-10T00:00:00Z');
+  function readmeChecks(Mx) {
+    const bad = [], opened = [], realOpen = fs.openSync, realRFS = fs.readFileSync, realCRS = fs.createReadStream;
+    let raws;
+    fs.openSync = function (f) { opened.push(String(f)); return realOpen.apply(fs, arguments); };
+    fs.readFileSync = function (f) { opened.push(String(f)); return realRFS.apply(fs, arguments); };
+    fs.createReadStream = function (f) { opened.push(String(f)); return realCRS.apply(fs, arguments); };
+    try { raws = Mx.readHealth(ex56, { tz: TZ56 }); } catch (e) { raws = e.message; } finally { fs.openSync = realOpen; fs.readFileSync = realRFS; fs.createReadStream = realCRS; }
+    const readmes = [...new Set(opened)].filter(f => /readme/i.test(path.basename(f)));
+    if (readmes.length) bad.push('a readme was opened (never: its text is unseen): ' + readmes.map(f => path.basename(f)).join());
+    if (!Array.isArray(raws)) return bad.concat(['read: ' + String(raws).slice(0, 200)]);
+    const drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+    const out = Mx.ownHealth(raws, ['me@example.com'], drop, NOW56, TZ56);
+    const nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.end, x.mins]);
+    if (JSON.stringify(nights) !== JSON.stringify([['2026-09-11T22:30:00+05:30', '2026-09-12T06:30:00+05:30', 430]])) bad.push('the night (Z instants at its own +05:30, not --tz, not the readme\'s guessed local time; minutes asleep, not in bed): ' + JSON.stringify(nights));
+    const steps = out.filter(x => x.kind === 'steps').map(x => x.steps);
+    if (JSON.stringify(steps) !== JSON.stringify([3000])) bad.push('steps (two sources an hour at the highest, never the sum): ' + JSON.stringify(steps));
+    if (drop.unreadable) bad.push('nothing unreadable: ' + drop.unreadable);
+    return bad;
+  }
+  const bad56 = readmeChecks(M);
+  ok(!bad56.length, 'fitbit (step 56): a readme\'s text still unseen (searched again): readmes beside the read files, under four guessed names, are never opened; the night and steps read as step 43 says: ' + bad56.join('; '));
+  const muts56 = [
+    ['the sleep file\'s name widened to a readme', 'const FB_SLEEP_CSV = /^UserSleeps(_[\\w.-]*)?\\.csv$/i,', 'const FB_SLEEP_CSV = /^UserSleeps(_[\\w. -]*)?\\.(csv|txt)$/i,'],
+    ['the steps file\'s name widened to a readme', 'FB_STEPS_CSV = /^steps(_\\d{4}-\\d\\d-\\d\\d|_all)?\\.csv$/i,', 'FB_STEPS_CSV = /^steps(_\\d{4}-\\d\\d-\\d\\d|_all|_readme)?\\.(csv|txt)$/i,'],
+    ['the wearer\'s offset dropped (the night read as the readme guessed, at --tz)', 'off = so.off, offEnd = eo.off || off;', 'off = null, offEnd = null;'],
+  ];
+  const src56 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing56 = muts56.filter(([, from]) => !src56.includes(from)).map(m => m[0]);
+  const survived56 = muts56.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t56, from, to); } catch (e) { return false; } try { return !Mx || !readmeChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived56.length && !missing56.length, 'fitbit seam (step 56): every mutant is caught (none survives): ' + survived56.join(', ') + (missing56.length ? ' | not found in mirror.js: ' + missing56.join(', ') : ''));
+  const brief56 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## A Fitbit readme's own text, looked for \(step 56\)/.test(brief56) && /What was searched\./.test(brief56) && /What has been seen\./.test(brief56) && /Not seen\./.test(brief56) && /What stays\./.test(brief56) &&
+    /Rejected:/.test(brief56) && /Reopen when/.test(brief56) && /PaschekSimon\/health-dashboard/.test(brief56) && /0c79742de8d350f184fd31d24d22a4ee/.test(brief56) &&
+    /A Fitbit readme's own text, looked for \(step 56\) keeps no state and forks none/.test(brief56) &&
+    /^56\. A Fitbit readme's own text, looked for[^\n]*\*\*Shipped 2026-12-10: looked for, not seen/m.test(brief56) && /^57\. /m.test(brief56),
+    'BRIEF.md says what was searched, seen and not seen, what stays, what was rejected, when to reopen, marks step 56 shipped and names step 57');
+  const page56 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status56 = (page56.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 56 shipped: a Fitbit readme's own text, looked for; not seen\./.test(status56) && /Checked with 3 mutants; mirror\.js unchanged/.test(status56.slice(0, status56.indexOf('Step 55 shipped'))) && /steps-method: hour-split unchanged/.test(status56) &&
+    /Next: /.test(status56.slice(0, status56.indexOf('Step 55 shipped'))) && !/Next: a Fitbit readme/.test(page56) && !/下一步：尋 Fitbit readme/.test(page56) && !/Next: a Japanese Google Fit day file/.test(page56) && !/Next: Zepp/.test(page56) && !/下一步：Zepp/.test(page56) && !/Next: Fitbit's new Takeout/.test(page56) && !/[数默]/.test(page56) &&
+    /第五十六步已成：尋 Fitbit readme 原文，未見/.test(page56) && status56.indexOf('Step 56 shipped') < status56.indexOf('Step 55 shipped') && (page56.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status56 &&
+    /<li data-en="A Fitbit readme's own text, looked for[^"]*Shipped: looked for, not seen[^"]*"[^>]*>[^<]*<\/li>\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li><\/ol>/.test(page56),
+    'ROADMAP and STATUS mark step 56 shipped, in both languages, and name step 57: ' + status56.slice(0, 160));
+  fs.rmSync(t56, { recursive: true, force: true });
 }
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
