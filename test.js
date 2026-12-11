@@ -6146,5 +6146,66 @@ function googleFitRawChecks(Mx, dir) {
     'ROADMAP and STATUS mark step 58 shipped, in both languages, and name step 59: ' + status58.slice(0, 160));
   fs.rmSync(t58, { recursive: true, force: true });
 }
+// Step 59: Whoop's real rows in French, Portuguese or German, looked for again (step 52 reopened); seen in part.
+// Searched 2026-12-10: the web for each language's sleep names with Whoop, GitHub's unauthenticated repository search
+// (whoop pushed since 2026-11-20, 4 pages; whoop export, whoop sleep, pushed since 2026-11-01; whoop csv) and 386
+// repositories cloned and searched for the French, Portuguese and German sleep words, the files' names and translated
+// nap words. ryanbr/noop still 2a1de76; its copies seen (shjsdidi/WHOOP byte for byte; DiegoMedelRubio/whoopPRUEBA,
+// alfonsomartin03/noop older) print no real row. Seen: OpenStrap/edge PR #1063 (merged 2026-12-07, 73e01f17; by
+// diwalsaber), "A WHOOP export downloaded with the app set to French was rejected": its commit 6234d159 "Match
+// verified French WHOOP headers directly", and its test (test/whoop_import_zip_test.dart at 06a0335, MD5
+// a78492f752630da3833f6dbe7b690241) holds the French sleep file's whole header as one line, below VERBATIM (the first
+// French sleep header seen whole: step 52 had none). Its rows are its own, "synthetic", written for its test, said so;
+// its nap values `Vrai`, `Oui` (lib/import/whoop_import.dart, MD5 bb73cc476f1ccc64729b995c645973aa: "The nap column also
+// accepts `vrai` / `oui` / `yes`") are accepted there, never seen in a real row: here unreadable, counted, said.
+// Its typography fold (U+00A0 before %, a curly apostrophe: commit f9c96bd6) is read too: whoopCol drops % and units.
+// Not seen: a real row of any of the three, a nap word beyond true/false, a Portuguese or German sleep header whole.
+{
+  const t59 = fs.mkdtempSync(path.join(os.tmpdir(), 'om-step59-')), TZ59 = 'Europe/Paris', NOW59 = Date.parse('2026-12-10T00:00:00Z');
+  const FR59 = 'Heure de début du cycle,Heure de fin du cycle,Fuseau horaire du cycle,Premiers signes de sommeil,Premiers signes de réveil,Performance Sommeil %,Fréquence respiratoire (tr/min),Durée du sommeil (min),Temps passé au lit (min),Durée du sommeil léger (min),Durée du sommeil profond (min),Durée du sommeil paradoxal (min),Temps d\'éveil (min),Besoins en sommeil (min),Dette de sommeil (min),Efficacité du sommeil %,Régularité du sommeil %,Sieste'; // OpenStrap/edge, verbatim
+  const FR59T = FR59.replace(/ %/g, ' %').replace('d\'éveil', 'd’éveil'); // its typography variant (f9c96bd6)
+  const cyc59 = '2026-03-05 23:00:00,2026-03-06 23:00:00,UTC+01:00';
+  const rows59 = [cyc59 + ',2026-03-05 23:00:00,2026-03-06 07:00:00,82,14.2,410,460,230,95,85,50,500,40,89.1,84,false'] // OpenStrap's rows, written for its test
+    .concat(['true', 'Vrai', 'Oui', 'YES'].map(nap => cyc59 + ',2026-03-06 13:00:00,2026-03-06 13:30:00,10,13,30,30,25,0,5,0,500,40,100,84,' + nap));
+  for (const [dir, head] of [['fr', FR59], ['frT', FR59T]]) { fs.mkdirSync(path.join(t59, dir), { recursive: true }); fs.writeFileSync(path.join(t59, dir, 'sommeil.csv'), [head].concat(rows59).join('\n') + '\n'); }
+  function frRowChecks(Mx) {
+    const bad = [];
+    if (((Mx.whoopSleepFile(path.join(t59, 'fr', 'sommeil.csv')) || {}).lang) !== 'fr') bad.push('the French sleep file, its whole header as OpenStrap prints it, is Whoop\'s French');
+    for (const [dir, what] of [['fr', 'the header verbatim'], ['frT', 'its typography variant']]) {
+      let raws;
+      try { raws = Mx.readHealth(path.join(t59, dir), { tz: TZ59 }); } catch (e) { bad.push(what + ': ' + e.message.slice(0, 160)); continue; }
+      const drop = { exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 };
+      const out = Mx.ownHealth(raws, [ME], drop, NOW59, TZ59), nights = out.filter(x => x.kind === 'night').map(x => [x.date, x.mins]);
+      if (JSON.stringify(nights) !== JSON.stringify([['2026-03-05T23:00:00+01:00', 410]])) bad.push(what + ': one night, 23:00 at UTC+01:00, 410 asleep (Durée du sommeil): ' + JSON.stringify(nights));
+      if (drop.notRead !== 2 || drop.unreadable !== 2) bad.push(what + ': two naps (true, YES), two unreadable (Vrai, Oui: OpenStrap\'s, unseen in a real row): ' + [drop.notRead, drop.unreadable]);
+    }
+    return bad;
+  }
+  const bad59 = frRowChecks(M);
+  ok(!bad59.length, 'whoop (step 59): the French sleep file\'s whole header (OpenStrap/edge, verbatim) reads as step 48 says; its rows (written for its test) give one night; Vrai and Oui (accepted there, unseen in a real row) are unreadable, counted: ' + bad59.join('; '));
+  const muts59 = [
+    ['vrai read as a nap (as OpenStrap does)', "      if (nap === 'true' || nap === '1' || nap === 'yes') { raw.notRead++; return; }", "      if (nap === 'true' || nap === '1' || nap === 'yes' || nap === 'vrai') { raw.notRead++; return; }"],
+    ['oui read as a nap (as OpenStrap does)', "      if (nap === 'true' || nap === '1' || nap === 'yes') { raw.notRead++; return; }", "      if (nap === 'true' || nap === '1' || nap === 'yes' || nap === 'oui') { raw.notRead++; return; }"],
+    ['the nap word not folded (YES unreadable)', "      const nap = x[l.nap].toLowerCase();", "      const nap = x[l.nap];"],
+    ['the French onset and wake swapped', "onset: 'premiers signes de sommeil', wake: 'premiers signes de reveil'", "onset: 'premiers signes de reveil', wake: 'premiers signes de sommeil'"],
+  ];
+  const src59 = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8');
+  const missing59 = muts59.filter(([, from]) => !src59.includes(from)).map(m => m[0]);
+  const survived59 = muts59.filter(([, from, to]) => { let Mx; try { Mx = mutantOf(t59, from, to); } catch (e) { return false; } try { return !Mx || !frRowChecks(Mx).length; } catch (e) { return false; } }).map(m => m[0]);
+  ok(!survived59.length && !missing59.length, 'whoop seam (step 59): every mutant is caught (none survives): ' + survived59.join(', ') + (missing59.length ? ' | not found in mirror.js: ' + missing59.join(', ') : ''));
+  const brief59 = fs.readFileSync(path.join(__dirname, 'BRIEF.md'), 'utf8');
+  ok(/## Whoop's real rows in French, Portuguese or German, looked for again \(step 59\)/.test(brief59) && /What was searched\./.test(brief59) && /What has been seen\./.test(brief59) && /Not seen\./.test(brief59) && /What stays\./.test(brief59) &&
+    /Rejected:/.test(brief59) && /Reopen when\*\*/.test(brief59) && /OpenStrap\/edge/.test(brief59) && /a78492f752630da3833f6dbe7b690241/.test(brief59) && brief59.indexOf('`' + FR59 + '`') > 0 &&
+    /Whoop's real rows in French, Portuguese or German, looked for again \(step 59\) keeps no state and forks none/.test(brief59) &&
+    /^59\. Whoop's real rows in French, Portuguese or German, looked for again[^\n]*\*\*Shipped 2026-12-10: seen in part/m.test(brief59) && /^60\. /m.test(brief59),
+    'BRIEF.md says what was searched, seen (the French sleep header whole, its source and MD5) and not seen (a real row, a nap word), what stays, what was rejected, when to reopen, marks step 59 shipped and names step 60');
+  const page59 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), status59 = (page59.match(/data-en="(Status:[^"]*)"/) || [])[1] || '';
+  ok(/^Status: Open to everyone\. (Step \d+ [^:]*: [^]*)?Step 59 shipped: Whoop's real rows in French, Portuguese or German, looked for again; seen in part\./.test(status59) && /Checked with 4 mutants; mirror\.js unchanged/.test(status59.slice(0, status59.indexOf('Step 58 shipped'))) && /steps-method: hour-split unchanged/.test(status59) &&
+    /Next: a /.test(status59.slice(0, status59.indexOf('Step 58 shipped'))) && !/Next: a Whoop row/.test(page59) && !/下一步：再尋 Whoop/.test(page59) && !/[数默]/.test(page59) &&
+    /第五十九步已成：再尋 Whoop 法文、葡萄牙文或德文之真實資料列，見其一部/.test(page59) && status59.indexOf('Step 59 shipped') < status59.indexOf('Step 58 shipped') && (page59.match(/id="status"[^>]*>([^<]*)</) || [])[1] === status59 &&
+    /<li data-en="Whoop's real rows in French, Portuguese or German, looked for again[^"]*Shipped: seen in part[^"]*"[^>]*>[^<]*<\/li>(\s*<li data-en="[^"]*"[^>]*>[^<]*<\/li>)+<\/ol>/.test(page59),
+    'ROADMAP and STATUS mark step 59 shipped, in both languages, and name step 60: ' + status59.slice(0, 160));
+  fs.rmSync(t59, { recursive: true, force: true });
+}
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
