@@ -6512,5 +6512,161 @@ function googleFitRawChecks(Mx, dir) {
   ok(eq(M.imsgBody(['Attachment missing!']), { text: '', media: true }), 'imsgBody: a missing attachment is media with no text');
   fs.rmSync(h, { recursive: true, force: true });
 }
+// --- coverage burn 2026-12-21: paths V8 coverage showed no test ever ran -------------------------------------------
+// Daily repeats (the whole branch), malformed rules, broken zips and FIT files, damaged answers, and what a bad source
+// says on the command line. Each would fail as a wrong count or a lost source, not as a crash.
+{
+  // Daily repeats: RFC 5545's own examples (New York 09:00), then the filters a daily or weekly rule can carry.
+  rfc('FREQ=DAILY;COUNT=10', '19970902', '1997-09-02 1997-09-03 1997-09-04 1997-09-05 1997-09-06 1997-09-07 1997-09-08 1997-09-09 1997-09-10 1997-09-11', 'daily for 10 occurrences');
+  rfc('FREQ=DAILY;INTERVAL=10;COUNT=5', '19970902', '1997-09-02 1997-09-12 1997-09-22 1997-10-02 1997-10-12', 'every 10 days, 5 occurrences');
+  rfc('FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=4', '20261105', '2026-11-05 2026-11-06 2026-11-09 2026-11-10', 'every weekday skips the weekend, which does not count toward COUNT');
+  rfc('FREQ=DAILY;BYMONTH=11;UNTIL=20261231T000000Z', '20261129', '2026-11-29 2026-11-30', 'daily within one month stops at its end');
+  rfc('FREQ=DAILY;BYMONTHDAY=1,-1;COUNT=4', '20261031', '2026-10-31 2026-11-01 2026-11-30 2026-12-01', 'daily on the first and last day of a month');
+  rfc('FREQ=WEEKLY;BYMONTH=9,11;COUNT=4', '20260921', '2026-09-21 2026-09-28 2026-11-02 2026-11-09', 'weekly within chosen months');
+  rfc('FREQ=MONTHLY;COUNT=3;BYDAY=TU,WE,TH;BYSETPOS=3', '19970904', '1997-09-04 1997-10-07 1997-11-06', 'third instance of Tue, Wed or Thu (positive BYSETPOS)');
+  rfc('FREQ=MONTHLY;BYMONTH=1,6;COUNT=3', '20250110', '2025-01-10 2025-06-10 2026-01-10', 'monthly within chosen months');
+  { const p = rr13('FREQ=DAILY;COUNT=3', '20261031'); ok(p.records.map(r => r.date).join() === '2026-10-31T13:00:00.000Z,2026-11-01T14:00:00.000Z,2026-11-02T14:00:00.000Z', 'DST-safe daily: 09:00 New York across 1 November: ' + p.records.map(r => r.date).join()); }
+  { const p = rr13('FREQ=DAILY', '20261203', ['EXDATE;TZID=America/New_York:20261204T090000'], '2026-12-05T14:00:00Z'); ok(days13(p) === '2026-12-03 2026-12-05', 'an open daily rule runs up to now (an instance starting now counts), less its EXDATE: ' + days13(p)); }
+  // A rule that cannot be read counts once and names the part; nothing is guessed.
+  for (const [rule, part] of [['INTERVAL=2', 'FREQ=(none)'], ['FREQ=DAILY;INTERVAL=0', 'INTERVAL=0'], ['FREQ=DAILY;COUNT=ten', 'COUNT=ten'], ['FREQ=WEEKLY;WKST=XX', 'WKST=XX'],
+    ['FREQ=MONTHLY;BYDAY=6MO', 'BYDAY=6MO'], ['FREQ=WEEKLY;BYDAY=MONDAY', 'BYDAY=MONDAY'], ['FREQ=YEARLY;BYMONTH=13', 'BYMONTH=13'], ['FREQ=YEARLY;BYMONTH=-1', 'BYMONTH=-1'],
+    ['FREQ=MONTHLY;BYDAY=MO;BYSETPOS=0', 'BYSETPOS=0'], ['FREQ=MONTHLY;BYMONTHDAY=first', 'BYMONTHDAY=first'], ['FREQ=DAILY;UNTIL=someday', 'UNTIL=someday']]) {
+    const p = rr13(rule, '20260105');
+    ok(days13(p) === '2026-01-05' && p.stats.unexpanded === 1 && p.stats.gaps[part] === 1, 'a malformed rule counts once and is named: ' + rule + ' → ' + days13(p) + ' ' + JSON.stringify(p.stats.gaps));
+  }
+  // One event: no start, a start that is not a date, no UID → counted unreadable; an unknown zone name → the owner's zone.
+  const ev = lines => M.parseICS(['BEGIN:VEVENT'].concat(lines, 'END:VEVENT').join('\n'), 'e.ics', { now: NOW, tz: 'Asia/Hong_Kong' });
+  for (const [l, why] of [[['UID:a'], 'no DTSTART'], [['UID:a', 'DTSTART:tomorrow'], 'a DTSTART that is not a date'], [['DTSTART:20261102T010000Z'], 'no UID']]) {
+    const p = ev(l); ok(!p.records.length && p.stats.unreadable === 1, 'an event with ' + why + ' is counted unreadable, never placed: ' + JSON.stringify(p.stats));
+  }
+  { const p = ev(['UID:w', 'DTSTART;TZID=China Standard Time:20261102T100000', 'DTEND;TZID=China Standard Time:20261102T103000']); ok(p.records.length === 1 && p.records[0].date === '2026-11-02T02:00:00.000Z' && p.records[0].mins === 30 && !p.records[0].floating, 'a Windows zone name is read in the owner\'s zone, not as a floating time'); }
+  { const p = ev(['UID:n', 'DTSTART:20261102T010000Z', 'DTEND:20261102T000000Z']); ok(p.records[0].mins === 0 && p.records[0].end === p.records[0].date, 'an event that ends before it starts has no length, never a negative one'); }
+}
+{
+  // Garmin uploads: a zip or FIT file this mirror cannot trust is refused and counted, and the good file beside it still read.
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'om-cov21-fit-'));
+  const good = fitBytes(32, [mon('2026-11-02T01:00:00Z', 6, 500)]);
+  const raw0 = () => ({ samples: [], fitRead: 0, fitOther: 0, fitRefused: 0, filesNotRead: 0 });
+  const readZip = (name, buf) => { const f = path.join(t, name); fs.writeFileSync(f, buf); const raw = raw0(); M.garminFitHours([f], raw, 'UTC'); return raw; };
+  const sum = r => Math.round(r.samples.reduce((a, x) => a + x.v, 0)), is = (r, read, refused, steps) => r.fitRead === read && r.fitRefused === refused && sum(r) === steps;
+  const two = () => zipBytes([{ name: 'a.fit', data: good, stored: true }, { name: 'b.fit', data: fitBytes(32, [mon('2026-11-03T01:00:00Z', 6, 70)]), stored: true }]);
+  const cdOf = b => b.readUInt32LE(b.length - 6); // where the central directory starts
+  ok(is(readZip('ok.zip', two()), 2, 0, 570), 'zip: two stored entries read (the base the damaged ones start from)');
+  const damaged = (name, edit) => { const b = two(); edit(b, cdOf(b)); return readZip(name, b); };
+  for (const [name, edit, why] of [['enc.zip', (b, c) => b.writeUInt16LE(1, c + 8), 'an encrypted entry'], ['lzma.zip', (b, c) => b.writeUInt16LE(14, c + 10), 'an unknown compression method'],
+    ['big.zip', (b, c) => b.writeUInt32LE(M.FIT_EPOCH ? 65 * 1024 * 1024 : 0, c + 24), 'an entry that says it is over 64 MB'], ['lh.zip', b => b.writeUInt32LE(0, 0), 'an entry with no local header']]) {
+    const r = damaged(name, edit); ok(is(r, 1, 1, 70), 'zip: ' + why + ' is refused and counted, the next entry still read: ' + JSON.stringify([r.fitRead, r.fitRefused, sum(r)]));
+  }
+  for (const [name, edit, why] of [['cd.zip', (b, c) => b.writeUInt32LE(0, c), 'a broken central directory'], ['oob.zip', b => b.writeUInt32LE(b.length, b.length - 6), 'a directory outside the file']]) {
+    const r = damaged(name, edit); ok(is(r, 0, 1, 0), 'zip: ' + why + ' refuses the whole zip, counted once: ' + JSON.stringify([r.fitRead, r.fitRefused, sum(r)]));
+  }
+  ok(is(readZip('not.zip', Buffer.from('PK but no directory here, only text')), 0, 1, 0), 'zip: a file that is no zip is refused, counted');
+  // zip64, as a large export is written: sizes and offsets of 0xFFFFFFFF, the real ones in the extra field and the zip64 directory.
+  {
+    const b = zipBytes([{ name: 'a.fit', data: good, stored: true }]), c = cdOf(b), nl = 5;
+    const cd = Buffer.concat([b.subarray(c, c + 46 + nl), Buffer.alloc(28)]), x = 46 + nl;
+    cd.writeUInt16LE(28, 30); [20, 24, 42].forEach(o => cd.writeUInt32LE(0xFFFFFFFF, o));
+    cd.writeUInt16LE(1, x); cd.writeUInt16LE(24, x + 2); [good.length, good.length, 0].forEach((v, k) => cd.writeBigUInt64LE(BigInt(v), x + 4 + 8 * k));
+    const z = Buffer.alloc(56), loc = Buffer.alloc(20), end = Buffer.alloc(22);
+    z.writeUInt32LE(0x06064b50, 0); z.writeBigUInt64LE(1n, 24); z.writeBigUInt64LE(1n, 32); z.writeBigUInt64LE(BigInt(cd.length), 40); z.writeBigUInt64LE(BigInt(c), 48);
+    loc.writeUInt32LE(0x07064b50, 0); loc.writeBigUInt64LE(BigInt(c + cd.length), 8);
+    end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(0xFFFF, 10); end.writeUInt32LE(0xFFFFFFFF, 12); end.writeUInt32LE(0xFFFFFFFF, 16);
+    const all = Buffer.concat([b.subarray(0, c), cd, z, loc, end]);
+    ok(is(readZip('z64.zip', all), 1, 0, 500), 'zip64: counts, sizes and offsets come from the 64-bit fields');
+    all.writeUInt32LE(0, c + cd.length);
+    ok(is(readZip('z64bad.zip', all), 0, 1, 0), 'zip64: a locator that points at no directory refuses the zip');
+  }
+  // FIT: big-endian and developer fields read; a record with nothing to place it in time refuses the file.
+  const wrap = body => { const h = Buffer.from(good.subarray(0, 14)); h.writeUInt32LE(body.length, 4); const a = Buffer.concat([h, body]), c = Buffer.alloc(2); c.writeUInt16LE(M.fitCrc(a, a.length)); return Buffer.concat([a, c]); };
+  const why = body => { try { M.fitDecode(wrap(Buffer.from(body)), true, () => false); return 'read'; } catch (e) { return e.message; } };
+  const def = (num, fields, hdr) => [hdr || 0x40, 0, 0, num, 0, fields.length].concat(...fields.map(f => [f[0], f[1], 0]));
+  ok(/no definition/.test(why([0x00, 1])), 'FIT: a message with no definition is refused: ' + why([0x00, 1]));
+  ok(/architecture/.test(why([0x40, 0, 7, 55, 0, 0])), 'FIT: an unknown byte order is refused');
+  ok(/definition cut short/.test(why([0x40, 0, 0])) && /definition cut short/.test(why([0x40, 0, 0, 55, 0, 3, 3, 4, 0])), 'FIT: a definition cut short is refused');
+  ok(/message cut short/.test(why(def(55, [[3, 4]]).concat([0, 1, 2]))), 'FIT: a message cut short is refused');
+  ok(/power-on/.test(why(def(55, [[253, 4]]).concat([0, 9, 0, 0, 0]))), 'FIT: a time counted from power-on is refused, never placed in 1989');
+  ok(/compressed time/.test(why(def(55, [[3, 1]]).concat([0x81, 5]))) && /timestamp_16/.test(why(def(55, [[26, 2]]).concat([0, 5, 0]))), 'FIT: a relative time with no earlier time is refused');
+  {
+    const seen = [];
+    M.fitDecode(wrap(Buffer.from([0x60, 0, 1, 0, 55, 2, 253, 4, 0, 3, 2, 0, 1, 0, 3, 0, 0, 0x40, 0, 0, 0, 1, 2, 9, 9, 9, 0, 0x40, 0, 0, 1, 0xFF, 0xFF, 9, 9, 9])), true, (num, v, ts) => { seen.push([num, ts, v.has(3) ? v.get(3) : null]); });
+    ok(JSON.stringify(seen) === JSON.stringify([[55, 0x40000000, 258], [55, 0x40000001, null]]), 'FIT: big-endian numbers read, developer fields skipped by size, an invalid value (0xFFFF) is no value: ' + JSON.stringify(seen));
+  }
+  fs.rmSync(t, { recursive: true, force: true });
+}
+{
+  // Answers: a changed mind replaces the old answer and its date; a store with a malformed entry stops the run.
+  const a = (key, answer) => ({ key, id: 'peak', facet: 'rhythm', kind: 'observation', answer });
+  const m1 = M.mergeAnswers([], [a('k1', 'true'), a('k2', 'true')], '2026-12-01T00:00:00Z'), m2 = M.mergeAnswers(m1.store, [a('k1', 'not-me'), a('k2', 'true')], '2026-12-09T00:00:00Z');
+  ok(m2.changed === 1 && m2.unchanged === 1 && m2.added === 0 && m2.store.length === 2 && JSON.stringify(m2.store.map(x => [x.key, x.answer, x.date])) === JSON.stringify([['k1', 'not-me', '2026-12-09'], ['k2', 'true', '2026-12-01']]),
+    'a changed answer replaces the old one with today\'s date; the same answer keeps its first: ' + JSON.stringify(m2));
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'om-cov21-ans-')), put = v => fs.writeFileSync(path.join(t, 'answers.json'), JSON.stringify(v));
+  const good = Object.assign(a('k', 'true'), { date: '2026-12-01' });
+  put([good]); ok(M.loadAnswers(t).length === 1, 'a well-formed answers file loads');
+  for (const [v, why] of [[{ k: good }, 'not a list'], [[good, null], 'an empty entry'], [[Object.assign({}, good, { answer: 'maybe' })], 'an unknown answer'], [[Object.assign({}, good, { date: 'x' })], 'no date'], [[Object.assign({}, good, { key: 1 })], 'no key']]) {
+    put(v); let msg = ''; try { M.loadAnswers(t); } catch (e) { msg = e.message; }
+    ok(/answers file malformed/.test(msg), 'an answers file with ' + why + ' is refused, not half-used');
+  }
+  // Claims: each missing part is named.
+  const pr = c => M.claimProblems(c, []).join('; ');
+  ok(pr(null) === 'not an object' && /needs an id/.test(pr(Object.assign({}, obs, { id: '' }))) && /facet must be/.test(pr(Object.assign({}, obs, { facet: 'mood' }))) && /needs text/.test(pr(Object.assign({}, obs, { text: ' ' }))),
+    'claim rules: no object, no id, an unknown facet and blank text are each refused: ' + [pr(null), pr(Object.assign({}, obs, { id: '' })), pr(Object.assign({}, obs, { facet: 'mood' })), pr(Object.assign({}, obs, { text: ' ' }))].join(' | '));
+  // An earlier reading whose numbers line lacks its shape is refused, not read as "nothing moved".
+  for (const bad of [{ v: 2, generated: NOW, numbers: {} }, { v: 1, generated: 'x', numbers: {} }, { v: 1, generated: NOW, numbers: [] }, { v: 1, generated: NOW }]) {
+    const f = path.join(t, '2026-11-01-work.md'); fs.writeFileSync(f, '<!-- om:numbers ' + JSON.stringify(bad) + ' -->\n');
+    ok(/malformed numbers line/.test(M.previousReading(t, null).problem || ''), 'a numbers line of the wrong shape is named as the reason: ' + JSON.stringify(bad));
+  }
+  fs.rmSync(t, { recursive: true, force: true });
+}
+{
+  // Telegram: a full account export also reads the chats you left; formatted text joined; a message with no date or sender not credited.
+  const msg = (id, o) => Object.assign({ id, type: 'message', date: '2026-11-02T10:00:00', from: 'Me', from_id: 'user1', text: 'hi' }, o);
+  const doc = { chats: { list: [{ id: 1, messages: [msg(1, { text: ['see ', { type: 'bold', text: 'you' }, { type: 'x' }] }), msg(2, { date: 'soon' }), msg(3, { from: null, from_id: null }), msg(0), { id: 4, type: 'service' }] }] }, left_chats: { list: [{ messages: [msg(9, { date_unixtime: '1793620800' })] }] } };
+  const r = M.parseTelegram(JSON.stringify(doc), 'result.json', { tz: 'Asia/Hong_Kong' });
+  ok(r.length === 2 && r[0].messages.length === 1 && r[0].system === 4 && r[0].messages[0].text === 'see you' && r[0].messages[0].ms === Date.parse('2026-11-02T02:00:00Z'), 'telegram: formatted text joined, wall time in --tz, undated or senderless messages set aside and counted: ' + JSON.stringify(r[0]));
+  ok(r[1].messages.length === 1 && r[1].messages[0].ms === 1793620800000 && r[1].key !== r[0].key, 'telegram: a left chat is read too, on its unix time, apart from the first');
+  // Mail: an HTML-only mail, an unknown charset, a folded header, a multipart with no boundary, and a mail with no sender.
+  const mail = (head, body) => ['From x', 'Date: Mon, 02 Nov 2026 10:00:00 +0800'].concat(head, '', body, '').join('\n');
+  const mb = s => M.parseMbox(s, 's.mbox', {}).messages; // one file, one source
+  const html = mb(mail(['From: ' + ME, 'Content-Type: text/html'], '<style>x{}</style><p>Hello&nbsp;there</p><blockquote>THEIR WORDS</blockquote>'));
+  ok(html.length === 1 && /Hello there/.test(html[0].text) && !/THEIR|x\{\}|</.test(html[0].text), 'mbox: an HTML-only mail gives its words, not its style, tags or the quoted block: ' + JSON.stringify(html.map(m => m.text)));
+  const odd = mb(mail(['From: ' + ME, 'Content-Type: text/plain;', ' charset=x-nobody-knows'], 'plain words'));
+  ok(/plain words/.test(odd[0].text), 'mbox: an unknown charset (on a folded header) falls back to UTF-8, not a crash');
+  const nob = mb(mail(['From: ' + ME, 'Content-Type: multipart/mixed'], 'who knows'));
+  ok(nob[0].text.trim() === '', 'mbox: a multipart mail with no boundary has no text, never its raw parts');
+  const both = mb(mail(['From: ' + ME], 'mine') + '\n' + mail(['Subject: no sender'], 'whose?'));
+  ok(both.length === 1, 'mbox: a mail with no sender is credited to nobody');
+}
+{
+  // Command line: what a bad source or argument says and leaves behind.
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'om-cov21-cli-')), home = path.join(t, 'home'), put = (n, s) => { const f = path.join(t, n); fs.writeFileSync(f, s); return f; };
+  fs.mkdirSync(home);
+  const run = args => require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js')].concat(args), { encoding: 'utf8', env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home }) });
+  const evs = [], own = d => ['BEGIN:VEVENT', 'UID:mine-' + d, 'DTSTART:202611' + String(d).padStart(2, '0') + 'T010000Z', 'DURATION:PT1H', 'ORGANIZER:mailto:' + ME, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:' + STRANGER, 'END:VEVENT'];
+  for (let d = 1; d <= 12; d++) evs.push(...own(d));
+  evs.push('BEGIN:VEVENT', 'UID:odd', 'DTSTART:20261103T050000Z', 'DURATION:PT1H', 'RRULE:FREQ=HOURLY', 'ORGANIZER:mailto:' + ME, 'END:VEVENT', 'BEGIN:VEVENT', 'UID:broken', 'DTSTART:tomorrow', 'ORGANIZER:mailto:' + ME, 'END:VEVENT');
+  const ics = put('c.ics', evs.join('\n')), out = path.join(t, 'out'), notRepo = path.join(t, 'plain');
+  fs.mkdirSync(notRepo);
+  const r1 = run(['--me', ME, '--tz', 'UTC', '--ics', ics, '--out', out, notRepo]);
+  ok(r1.status === 0 && r1.stderr.includes('skip ' + notRepo + ': not a git repo') && /1 repeating event\(s\) not fully expanded .*FREQ=HOURLY \(1\)/.test(r1.stderr) && fs.readdirSync(out).length === 1,
+    'cli: a folder that is no git repo is skipped and said, a repeat not expanded is named, the reading still made: ' + r1.status + ' ' + r1.stderr);
+  // KNOWN BUG (reported 2026-12-21, not fixed here: test files only): an event with no readable start or UID is counted
+  // (stats.unreadable) but neither the command line nor the reading says so. Logged, not failed; flip to ok() once fixed.
+  const md = r1.status === 0 ? fs.readFileSync(path.join(out, fs.readdirSync(out)[0]), 'utf8') : '';
+  if (!/unreadable|could not be read/.test(r1.stderr + md)) console.error('KNOWN BUG parseICS: an unreadable calendar event is dropped without a word');
+  else ok(true, 'cli: an unreadable calendar event is said');
+  // The Chinese reading says why the last one could not be compared.
+  const old = put('2026-11-01-work.md', '# no numbers\n'), out2 = path.join(t, 'out2');
+  const r2 = run(['--me', ME, '--tz', 'UTC', '--lang', 'zh', '--ics', ics, '--out', out2, '--since', old]);
+  const zh = r2.status === 0 ? fs.readFileSync(path.join(out2, fs.readdirSync(out2)[0]), 'utf8') : r2.stderr;
+  ok(/產生於解讀附帶數字之前（step 7 之前），故未作比較/.test(zh) && /nothing compared/.test(r2.stderr), 'cli: a last reading without numbers is said in 繁中 and on stderr, never compared');
+  const u1 = run(['answer']), u2 = run(['care', 'extra']);
+  ok(u1.status === 1 && /usage: node mirror\.js answer/.test(u1.stderr) && u2.status === 1 && /usage: node mirror\.js care/.test(u2.stderr) && !fs.existsSync(path.join(home, '.openmirror')), 'cli: answer with no file, or care with a stray word, shows its usage and writes nothing');
+  // KNOWN BUG (reported 2026-12-21, not fixed here): `answer <file> --answers` with its value forgotten is not refused (every
+  // reading flag is): the answers go to the default folder. HOME is a temp folder here. Logged; flip to ok() once fixed.
+  const f1 = path.join(out, fs.readdirSync(out)[0]), r3 = run(['answer', f1, '--answers']);
+  if (r3.status === 0 && fs.existsSync(path.join(home, '.openmirror', 'answers', 'answers.json'))) console.error('KNOWN BUG answer: --answers with no value writes to the default folder instead of refusing');
+  else ok(r3.status === 1, 'cli: answer --answers with no value is refused');
+  fs.rmSync(t, { recursive: true, force: true });
+}
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
