@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "include": [
+    "/*"
+  ],
+  "exclude": [
+    "/",
+    "/404",
+    "/dawn-chrome.json",
+    "/favicon.svg",
+    "/mirror.js",
+    "/mirror.js.sha256",
+    "/og.png"
+  ]
+}
