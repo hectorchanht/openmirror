@@ -9,7 +9,7 @@
   "line": "#26262e",
   "maxWidth": "920px",
   "header": {
-    "actions": "<button class=\"lang\" id=\"langBtn\" type=\"button\">繁中</button>"
+    "actions": "<button class=\"btn\" id=\"langBtn\" type=\"button\">繁中</button>"
   },
   "footer": {},
   "pages": [
