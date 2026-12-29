@@ -6668,5 +6668,150 @@ function googleFitRawChecks(Mx, dir) {
   else ok(r3.status === 1, 'cli: answer --answers with no value is refused');
   fs.rmSync(t, { recursive: true, force: true });
 }
+// --- coverage burn 2026-12-28: rows a health reader must refuse, and lines of a reading no test had seen ----------------
+// Each reader gets one good record beside rows broken one way each: every broken row is counted, none is placed, and the
+// good one is still read. A guard that goes missing here would show up as wrong sleep or steps, never as a crash.
+{
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'om-cov28-'));
+  let k = 0;
+  const put = (name, body) => { const f = path.join(t, String(++k), name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof body === 'string' ? body : JSON.stringify(body)); return f; };
+  const sum = (r, kind) => Math.round(r.samples.filter(x => x.k === kind).reduce((a, x) => a + x.v, 0));
+  const readOne = (name, body, Mx) => (Mx || M).readHealth(put(name, body), { tz: 'UTC' })[0];
+  const saw = r => ({ sleep: sum(r, 'sleep'), steps: sum(r, 'steps'), unreadable: r.unreadable, inBed: r.inBed, notRead: r.notRead });
+  const is = (r, want, name) => { const got = saw(r); ok(Object.keys(want).every(x => got[x] === want[x]), name + ': ' + JSON.stringify(got) + ' wanted ' + JSON.stringify(want)); };
+  const csv = (...rows) => rows.join('\n') + '\n';
+
+  // Apple Health
+  const ap = (type, a, b, v) => '<Record type="' + type + '" sourceName="W" startDate="' + a + '" endDate="' + b + '" value="' + v + '"/>';
+  const SL = 'HKCategoryTypeIdentifierSleepAnalysis', ST = 'HKQuantityTypeIdentifierStepCount', AS = 'HKCategoryValueSleepAnalysisAsleepCore';
+  is(readOne('export.xml', csv('<HealthData>', ap(SL, '2026-11-02 00:00:00 +0000', '2026-11-02 07:00:00 +0000', AS), ap(ST, '2026-11-02 09:00:00 +0000', '2026-11-02 09:05:00 +0000', '300'),
+    ap(SL, '2026-11-03 07:00:00 +0000', '2026-11-03 00:00:00 +0000', AS), ap(SL, 'yesterday', '2026-11-03 07:00:00 +0000', AS), ap(ST, '2026-11-03 09:00:00 +0000', '2026-11-03 09:05:00 +0000', '-5'),
+    ap(ST, '2026-11-03 09:00:00 +0000', '2026-11-03 09:05:00 +0000', 'many'), '</HealthData>')), { sleep: 420, steps: 300, unreadable: 4 }, 'apple: a span that ends before it starts, a start that is no date, a negative and a worded count are refused');
+
+  // Oura
+  is(readOne('sleepmodel.csv', csv('bedtime_start;bedtime_end;total_sleep_duration;type', '2026-11-02T00:00:00Z;2026-11-02T08:00:00Z;25200;long_sleep', '2026-11-03T08:00:00Z;2026-11-03T00:00:00Z;25200;long_sleep',
+    '2026-11-03T00:00:00Z;2026-11-03T08:00:00Z;;long_sleep', '2026-11-03T00:00:00Z;2026-11-03T01:00:00Z;25200;long_sleep', '2026-11-03T00:00:00Z;2026-11-03T08:00:00Z', '2026-11-03T00:00:00Z;2026-11-03T08:00:00Z;25200;deleted', '')),
+  { sleep: 420, unreadable: 4, inBed: 1 }, 'oura: a night backwards, with no minutes, asleep longer than it lasted, or a row cut short is refused; a deleted one is no sleep');
+
+  // Samsung Health
+  const shS = 'com.samsung.shealth.tracker.pedometer_step_count.1.csv';
+  is(readOne(shS, csv(shS + ',1,1', 'start_time,end_time,count,time_offset,deviceuuid', '2026-11-02 09:10:00.000,2026-11-02 09:11:00.000,100,UTC+0000,d,', '2026-11-02 09:05:00.000,2026-11-02 09:06:00.000,50,UTC+0000,d',
+    '2026-11-02T17:20:00+0800,2026-11-02T17:21:00+0800,25,UTC+0800,d', '2026-11-02 09:11:00.000,2026-11-02 09:10:00.000,7,UTC+0000,d', 'noon,noon,7,UTC+0000,d', '2026-11-02 09:10:00.000,2026-11-02 09:11:00.000,,UTC+0000,d', '2026-11-02 09:10:00.000,9')),
+  { steps: 175, unreadable: 4 }, 'samsung: a row backwards, with no time, no count, or cut short is refused; a trailing comma and a time with its own +0800 are read');
+  { const s = readOne(shS, csv(shS + ',1,1', 'start_time,count', '2026-11-02T17:20:00+0800,25')).samples; ok(s.length === 1 && s[0].a === Date.parse('2026-11-02T09:20:00Z'), 'samsung: a time with its own +0800 is that instant, not the same clock in UTC: ' + JSON.stringify(s)); }
+  is(readOne('com.samsung.shealth.sleep.1.csv', csv('x,1,1', 'start_time,end_time', '2026-11-02 00:00:00,2026-11-02 07:00:00', '2026-11-03 07:00:00,2026-11-03 00:00:00', 'a')), { sleep: 420, unreadable: 2 }, 'samsung: a night backwards or cut short is refused');
+  ok(/no header with start_time, count/.test((() => { try { readOne(shS, 'x,1,1\n'); return ''; } catch (e) { return e.message; } })()), 'samsung: a file with its metadata line alone stops the run, never an empty source');
+
+  // Withings
+  is(readOne('sleep.csv', csv('from,to,light (s),deep (s),rem (s)', '2026-11-02T00:00:00+00:00,2026-11-02T08:00:00+00:00,18000,3600,3600', '2026-11-03T00:00:00,2026-11-03T08:00:00,18000,3600,3600',
+    '2026-11-03T00:00:00+00:00,2026-11-03T01:00:00+00:00,18000,3600,3600', '2026-11-03T00:00:00+00:00,2026-11-03T08:00:00+00:00,0,0,', '2026-11-03T00:00:00+00:00')), { sleep: 420, unreadable: 3, inBed: 1 }, 'withings: a night with no offset, asleep longer than it lasted, or cut short is refused; one with no sleep is time in bed');
+  is(readOne('raw_tracker_steps.csv', csv('start,duration,value', '2026-11-02T09:00:00+00:00,"[60,60]","[40,60]"', '2026-11-02T10:00:00+00:00,"[60,60]","[40]"', '2026-11-02T10:00:00+00:00,"[60]","[-4]"', '2026-11-02T10:00:00+00:00,60,40', '2026-11-02T10:00:00+00:00')),
+    { steps: 100, unreadable: 4 }, 'withings: lists of two lengths, a negative count, a bare number and a row cut short are refused');
+
+  // Zepp
+  is(readOne('ACTIVITY_MINUTE_1.csv', csv('date,time,steps', '2026-11-02,09:10,100', '2026-11-02,09:05,50', '2026-11-02,24:10,7', '02/11/2026,09:10,7', '2026-11-02,09:20,', '2026-11-02,09:20')), { steps: 150, unreadable: 4 }, 'zepp: hour 24, a date in another order, no count and a row cut short are refused');
+  is(readOne('SLEEP_1.csv', csv('date,deepSleepTime,shallowSleepTime,start,stop', '2026-11-02,120,300,2026-11-02 00:00:00+0000,2026-11-02 08:00:00+0000', '2026-11-03,120,300,2026-11-03 08:00:00+0000,2026-11-03 00:00:00+0000',
+    '2026-11-03,120,300,2026-11-03 00:00:00+0000,2026-11-03 01:00:00+0000', '2026-11-03,120', '2026-11-04,0,0,2026-11-04 00:00:00+0000,2026-11-04 00:00:00+0000')), { sleep: 420, unreadable: 3, inBed: 0 }, 'zepp: a night backwards, asleep longer than it lasted, or cut short is refused; a day of zeros is no record');
+
+  // Huawei Health
+  const at = s => Date.parse('2026-11-02T' + s + 'Z');
+  is(readOne('sport per minute merged data.json', [{ timeZone: '+0000', sportDataUserData: [{ startTime: at('09:10:00'), sportBasicInfos: [{ steps: 100 }] }, { startTime: String(at('09:05:00')), sportBasicInfos: [{ steps: 50 }] },
+    { startTime: 'nine', sportBasicInfos: [{ steps: 7 }] }, { startTime: at('10:00:00') }, { startTime: at('10:00:00'), sportBasicInfos: [{ steps: 'x' }] }] }, { sportDataUserData: null }]), { steps: 150, unreadable: 4 }, 'huawei: a minute with no time, no counts or a worded count, and a day with no list, are refused');
+  const hp = (s, e, key) => ({ key: 'PROFESSIONAL_SLEEP_' + key, startTime: at(s), endTime: at(e) });
+  is(readOne('health detail data.json', [{ samplePoints: [hp('00:00:00', '07:00:00', 'DEEP'), hp('12:00:00', '11:00:00', 'DEEP'), hp('13:00:00', '14:00:00', 'NOON')] }, { samplePoints: 'PROFESSIONAL_SLEEP_' }, { subUser: 'child', samplePoints: [hp('00:00:00', '07:30:00', 'DEEP')] }]),
+    { sleep: 420, unreadable: 2, notRead: 1 }, 'huawei: a stage backwards and a record with no points are refused; another family member\'s night is never read');
+
+  // Polar
+  is(readOne('activity-2026-11-02-1.json', { date: '2026-11-02', samples: { steps: [{ localTime: '09:10:00', value: 100 }, { localTime: '25:00:00', value: 7 }, { localTime: '09:20:00', value: 'x' }, { localTime: '09:21:00' }] }, summary: { stepCount: -1 } }), { steps: 100, unreadable: 4 }, 'polar: hour 25, a worded or missing count, and a negative day total are refused');
+  is(readOne('activity-2026-11-02-2.json', { date: '2026-11-02' }), { steps: 0, unreadable: 1 }, 'polar: a day with neither minutes nor a total is counted unreadable');
+  const pn = (d, o) => Object.assign({ sleepResult: { hypnogram: Object.assign({ sleepStart: '2026-11-0' + d + 'T00:00:00+00:00', sleepEnd: '2026-11-0' + d + 'T08:00:00+00:00' }, o) } });
+  is(readOne('sleep_result.json', [Object.assign(pn(2), { evaluation: { asleepDuration: 'PT7H' } }), pn(3), Object.assign(pn(4), { evaluation: { asleepDuration: 'PT9H' } }), pn(5, { sleepStateChanges: [{ offsetFromStart: 'soon', state: 'REM' }] }), pn(6, { sleepEnd: '2026-11-05T00:00:00+00:00' }), pn(7, { sleepStateChanges: [{ offsetFromStart: 'PT0S', state: 'WAKE' }] })]),
+    { sleep: 420, unreadable: 4, inBed: 1 }, 'polar: a night with no asleep time, more than it lasted, an unreadable stage or an end before its start is refused; one all awake is time in bed');
+
+  // Mi Fitness
+  const q = o => '"' + JSON.stringify(o).replace(/"/g, '""') + '"', e = s => at(s) / 1e3, mi = (key, v, n) => 'u,s,' + key + ',' + (n || 0) + ',' + v + ',1';
+  const night = o => Object.assign({ bedtime: e('00:00:00'), wake_up_time: e('08:00:00'), timezone: 0 }, o);
+  is(readOne('hlth_center_fitness_data.csv', csv('Uid,Sid,Key,Time,Value,UpdateTime', mi('steps', q({ time: e('09:10:00'), steps: 100 })), mi('steps', q({ time: e('09:05:00'), steps: 50 })), mi('steps', '{broken'), mi('steps', q({ time: e('09:20:00') })), mi('steps', q({ time: 'x', steps: 7 })),
+    mi('sleep', q(night({ sleep_deep_duration: 120, sleep_light_duration: 300 }))), mi('sleep', '{broken'), mi('sleep', q(night({ wake_up_time: e('00:00:00') }))), mi('sleep', q(night({ sleep_deep_duration: 999 }))), mi('sleep', q(night({ items: [{ start_time: 'x', end_time: e('01:00:00'), state: 2 }] }))),
+    mi('sleep', q(night({}))), mi('heart_rate', '{broken'), 'u,s,steps')), { steps: 150, sleep: 420, unreadable: 8, inBed: 1, notRead: 1 }, 'mi fitness: broken JSON, no count, no time, a night of no length, one asleep too long, an unreadable stage and a row cut short are refused');
+
+  // Whoop
+  is(readOne('sleeps.csv', csv('Sleep onset,Wake onset,Nap,Cycle timezone,Asleep duration (min)', '2026-11-02 00:00:00,2026-11-02 08:00:00,false,UTC+00:00,420', '2026-11-03 00:00:00,2026-11-03 08:00:00,maybe,UTC+00:00,420', '2026-11-03 08:00:00,2026-11-03 00:00:00,false,UTC+00:00,420',
+    '2026-11-03 00:00:00,2026-11-03 01:00:00,false,UTC+00:00,420', '2026-11-03 00:00:00', '2026-11-03 13:00:00,2026-11-03 14:00:00,true,UTC+00:00,50')), { sleep: 420, unreadable: 4, notRead: 1 }, 'whoop: a nap word not known, a night backwards, asleep too long, or a row cut short is refused; a nap is never a night');
+
+  // Google Fit
+  is(readOne('Daily activity metrics/2026-11-02.csv', csv('Start time,End time,Step count', '09:00:00.000+00:00,x,150', '24:00:00.000+00:00,x,7', '10:00:00.000+99:00,x,7', '10:15:00.000+00:00,x,-7', 'x')), { steps: 150, unreadable: 4 }, 'google fit: hour 24, an offset out of range, a negative count and a row cut short are refused');
+  const gs = o => Object.assign({ fitnessActivity: 'sleep', startTime: '2026-11-02T00:00:00Z', endTime: '2026-11-02T07:00:00Z' }, o), gn = '2026-11-02T00_00_00Z_SLEEP.json';
+  is(readOne(gn, gs()), { sleep: 420, unreadable: 0 }, 'google fit: a session with no stages is asleep throughout');
+  for (const [o, why] of [[{ endTime: '2026-11-01T07:00:00Z' }, 'that ends before it starts'], [{ segment: [{ fitnessActivity: 'sleep.deep', startTime: 'x', endTime: '2026-11-02T01:00:00Z' }] }, 'with an unreadable stage']]) is(readOne(gn, gs(o)), { sleep: 0, unreadable: 1 }, 'google fit: a session ' + why + ' is refused whole');
+  is(readOne(gn, gs({ segment: [{ fitnessActivity: 'sleep.awake', startTime: '2026-11-02T00:00:00Z', endTime: '2026-11-02T07:00:00Z' }] })), { sleep: 0, inBed: 1 }, 'google fit: a session awake throughout is time in bed');
+  is(readOne(gn, gs({ fitnessActivity: 'walking' })), { sleep: 0, notRead: 1 }, 'google fit: a file named _SLEEP that is another activity is not read');
+
+  // Fitbit and Garmin
+  const fb = o => Object.assign({ startTime: '2026-11-02T00:00:00.000', endTime: '2026-11-02T08:00:00.000', minutesAsleep: 420 }, o);
+  is(readOne('sleep-2026-11-02.json', [fb(), fb({ endTime: '2026-11-01T00:00:00.000' }), fb({ minutesAsleep: 999 }), fb({ startTime: null }), null]), { sleep: 420, unreadable: 4 }, 'fitbit: a night backwards, asleep too long, with no start, or an empty entry is refused');
+  is(readOne('steps-2026-11-02.json', [{ dateTime: '11/02/26 09:10:00', value: '100' }, { dateTime: '11/02/26 09:05:00', value: '50' }, { dateTime: 'x', value: '7' }, { dateTime: '11/02/26 09:20:00', value: '-7' }]), { steps: 150, unreadable: 2 }, 'fitbit: a minute with no time or a negative count is refused');
+  is(readOne('UserSleeps_1.csv', csv('sleep_start,sleep_end,minutes_asleep', '2026-11-02 00:00:00+0000,2026-11-02 08:00:00+0000,420', '2026-11-03 00:00:00,2026-11-03 08:00:00,420', '2026-11-03 00:00:00+0000,2026-11-03 08:00:00+0000,', '2026-11-03')), { sleep: 420, unreadable: 3 }, 'fitbit csv: a night with no zone, no minutes, or cut short is refused');
+  const ga = o => Object.assign({ sleepStartTimestampGMT: '2026-11-02T00:00:00.0', sleepEndTimestampGMT: '2026-11-02T08:00:00.0', deepSleepSeconds: 7200, lightSleepSeconds: 18000 }, o);
+  is(readOne('x_sleepData.json', [ga(), ga({ sleepEndTimestampGMT: '2026-11-01T00:00:00.0' }), ga({ lightSleepSeconds: 99999 }), ga({ deepSleepSeconds: null, lightSleepSeconds: null })]), { sleep: 420, unreadable: 3 }, 'garmin: a night backwards, asleep too long, or with no stages is refused');
+  ok(/is not readable JSON/.test((() => { try { readOne('x_sleepData.json', '[{'); return ''; } catch (x) { return x.message; } })()), 'a file cut short in the middle of its JSON stops the run by name, never an empty source');
+
+  // Rows out of order: a quarter hour cites its earliest row, whichever came first in the file.
+  for (const [name, body, line] of [['ACTIVITY_MINUTE_1.csv', csv('date,time,steps', '2026-11-02,09:10,100', '2026-11-02,09:05,50'), 3], ['steps-2026-11-02.json', [{ dateTime: '11/02/26 09:10:00', value: '100' }, { dateTime: '11/02/26 09:05:00', value: '50' }], 2],
+    [shS, csv('x,1,1', 'start_time,count', '2026-11-02 09:10:00,100', '2026-11-02 09:05:00,50'), 4], ['raw_tracker_steps.csv', csv('start,duration,value', '2026-11-02T09:10:00+00:00,[60],[100]', '2026-11-02T09:05:00+00:00,[60],[50]'), 3]]) {
+    const s = readOne(name, body).samples; ok(s.length === 1 && s[0].line === line && s[0].a === at('09:05:00') && Math.round(s[0].v) === 150, name + ': rows out of order make one quarter hour, cited at its earliest row: ' + JSON.stringify(s));
+  }
+
+  // KNOWN BUG (reported 2026-12-28, not fixed here: test files only): a sleep record with 0 minutes asleep is kept as a sample by
+  // the Fitbit, Garmin and Oura readers (the others count it as time in bed). When it starts first, the gate merges another
+  // device's real night into it and adds only the time past its end, so the night is lost without a word. Flip to ok() once fixed.
+  const drop = () => ({ exports: 0, records: 0, sources: 0, notRead: 0, inBed: 0, unreadable: 0, future: 0, naps: 0, exportsWithoutYou: 0, filesNotRead: 0, fitRead: 0, fitOther: 0, fitRefused: 0 });
+  const nightsOf = (...rs) => M.ownHealth(rs, [ME], drop(), Date.parse('2026-12-01T00:00:00Z'), 'UTC').filter(x => x.kind === 'night').map(x => x.mins).join();
+  const real = readOne('x_sleepData.json', [ga()]);
+  ok(nightsOf(real) === '420' && nightsOf(real, readOne('sleep-2026-11-02.json', [fb()])) === '420', 'one night on one device, or on two, is 420 minutes once');
+  const zero = { 'Fitbit (minutesAsleep null)': readOne('sleep-2026-11-02.json', [fb({ startTime: '2026-11-01T23:59:00.000', minutesAsleep: null })]),
+    'Garmin (every stage 0)': readOne('y_sleepData.json', [ga({ sleepStartTimestampGMT: '2026-11-01T23:59:00.0', deepSleepSeconds: 0, lightSleepSeconds: 0 })]),
+    'Oura (0 s asleep)': readOne('sleepmodel.csv', csv('bedtime_start;bedtime_end;total_sleep_duration;type', '2026-11-01T23:59:00Z;2026-11-02T08:00:00Z;0;long_sleep')) };
+  for (const [n, r] of Object.entries(zero)) {
+    if (nightsOf(real, r) === '') console.error('KNOWN BUG ownHealth: a ' + n + ' record hides another device\'s real 7 h night');
+    else ok(nightsOf(real, r) === '420', 'a ' + n + ' record leaves another device\'s night as it is');
+  }
+  // KNOWN BUG (reported 2026-12-28, not fixed here): a date the calendar does not have is placed on another day, not refused.
+  const feb = readOne('dailyactivity.csv', csv('day;steps', '2026-02-30;500'));
+  if (feb.samples.length) console.error('KNOWN BUG health dates: 2026-02-30 is read as ' + new Date(feb.samples[0].a).toISOString().slice(0, 10));
+  else ok(feb.unreadable === 1, 'a date the calendar does not have is refused');
+  fs.rmSync(t, { recursive: true, force: true });
+}
+{
+  // Lines of a reading no test had seen: i-split, and what the reading and the command line say when a comparison is held back.
+  const evt = (d, h) => ['BEGIN:VEVENT', 'UID:m-' + d + '-' + h, 'DTSTART:202611' + String(d).padStart(2, '0') + 'T' + String(h).padStart(2, '0') + '0000Z', 'DURATION:PT1H', 'ORGANIZER:mailto:' + ME, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:other@example.com', 'END:VEVENT'];
+  const cal = [].concat(...Array.from({ length: 12 }, (_, i) => evt(i + 1, 9))).join('\n'), now = '2026-12-01T00:00:00Z';
+  const readWith = commits => M.read(M.ownRecords(M.parseICS(cal, 'c.ics', { now, tz: 'UTC' }).records.concat(commits), [ME]).own, { tz: 'UTC', now });
+  const commitsAt = (n, inMeeting) => Array.from({ length: n }, (_, i) => rec('r', 81000 + i, '2026-11-' + String(i % 12 + 1).padStart(2, '0') + 'T' + (i < inMeeting ? '09:30' : '15:00') + ':00Z', ME, 'feat: x'));
+  const at10 = readWith(commitsAt(20, 2)), at5 = readWith(commitsAt(20, 1)), split = at10.claims.find(c => c.id === 'i-split');
+  ok(split && split.kind === 'interpretation' && split.restsOn.join() === 'during,meet-load' && !M.claimProblems(split, at10.claims).length, 'i-split: 10% of commits made in meetings asks whether attention is split, labelled an interpretation, resting on both lines');
+  ok(at5.claims.some(c => c.id === 'during') && !at5.claims.some(c => c.id === 'i-split'), 'i-split: at 5% the share is stated and nothing is read into it');
+  const five = readWith(commitsAt(20, 5)).claims.find(c => c.id === 'during');
+  ok(five.evidence.length === 6 && five.n.share === 25, 'during: with more than three pairs, three are cited (commit and meeting each): ' + five.evidence.length);
+
+  // A lone source, two runs apart: Oura steps, an old reading of another method, another care list, a line now gone.
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'om-cov28-cli-')), home = path.join(t, 'home'), od = path.join(t, 'oura'), nd = path.join(t, 'notes');
+  [home, od, nd].forEach(d => fs.mkdirSync(d));
+  const recent = i => new Date(Date.now() - (i + 1) * 864e5).toISOString().slice(0, 10);
+  fs.writeFileSync(path.join(od, 'dailyactivity.csv'), ['day;steps'].concat(Array.from({ length: 12 }, (_, i) => recent(i) + ';8000'), recent(12) + ';many').join('\n') + '\n');
+  for (let i = 0; i < 6; i++) fs.writeFileSync(path.join(nd, recent(i) + '.md'), 'thanks, a plain day #home\n');
+  const old = path.join(t, '2026-01-01-work.md');
+  fs.writeFileSync(old, '<!-- om:numbers ' + JSON.stringify({ v: 1, generated: '2026-01-01T00:00:00Z', numbers: { steps: { low: 98 }, care: { share: 5 }, peak: { share: 40 } }, care: 'aaaaaaaaaaaa' }) + ' -->\n');
+  const run = lang => {
+    const out = path.join(t, 'out-' + lang), r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'UTC', '--lang', lang, '--health', od, '--notes', nd, '--since', old, '--out', out], { encoding: 'utf8', env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home }) });
+    return { r, md: r.status === 0 ? fs.readFileSync(path.join(out, fs.readdirSync(out)[0]), 'utf8') : '' };
+  };
+  const zh = run('zh'), en = run('en');
+  for (const [l, x] of [['zh', zh], ['en', en]]) ok(x.r.status === 0 && /steps are counted hour-split since step 21; 2026-01-01-work\.md counted day-max: steps, i-still not compared/.test(x.r.stderr) && /your care list changed since 2026-01-01-work\.md: care not compared/.test(x.r.stderr) && /1 sleep or step record\(s\) could not be read/.test(x.r.stderr),
+    'cli (' + l + '): a changed steps method, a changed care list and an unreadable record are each said on stderr: ' + x.r.status + ' ' + x.r.stderr);
+  ok(/見於上次而不見於此次[^\n]*：peak。/.test(zh.md) && /此次新增：[^\n]*note-topics/.test(zh.md) && /關懷字詞表自上次解讀後已改（上次用你另一份字詞表；[^\n]*故 care 背後數字/.test(zh.md) && /方法已改/.test(zh.md), 'cli (zh): the reading says what is gone, what is new, and why care and steps are not compared');
+  ok(/In your last reading but not in this one[^\n]*: peak\./.test(en.md) && /that one used another list of yours/.test(en.md) && /Method changed: not compared: steps/.test(en.md) && !/om:claim \{[^}]*"(moved|held)-(care|steps)"/.test(en.md), 'cli (en): the same, and no moved or held line for care or steps');
+  fs.rmSync(t, { recursive: true, force: true });
+}
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
