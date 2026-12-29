@@ -583,6 +583,25 @@ Until step 13 only daily and weekly repeats expanded; any other rule counted onc
 - **A date-only UNTIL now ends the rule on that day.** Before step 13 it was ignored and the rule ran to today.
 - **Unchanged:** the calendar consent rule (each instance passes or fails the gate as its event does; others' names, emails and titles never pass), claim ids, `om:numbers`, evidence, claim keys and answer markers. An expanded instance cites `cal:<file>#<uid>` and its own date, as weekly repeats do. A reading made before step 13 compares as before: its `meet-load` and other time numbers were the undercount, so `## what moved` may name a move there the first time; that is the old count being corrected, not a change in you.
 
+**Library or own code (2026-12-29, conv-730).** "No dependencies" describes this file; it is not a reason. The maintained readers were run beside `mirror.js` on 3,868 generated rules of the parts above, against a third, brute-force reading of RFC 5545's definitions (kept in `test.js` as a smaller run), and on 20 rules that are malformed or use parts not expanded here.
+
+| | ical.js 2.2.1 | rrule 2.8.1 | rrule-temporal 2.3.2 | `mirror.js` |
+|---|---|---|---|---|
+| Licence | MPL-2.0 | BSD-3-Clause | MIT | own |
+| Last release | 2025-08 | 2023-11 | 2026-12 | |
+| Added to a 382 kB (122 kB gzip) script | 92 kB (26 kB) minified | 46 kB (14 kB) minified | 223 kB (62 kB) | 15 kB, already there |
+| Reads the `.ics` file itself | yes | no, rules only | no, rules only | yes |
+| Generated rules read wrong | 663 of 3,868 | 6 of 3,868 | 0 of 967 (a quarter) | 0 of 3,868 |
+| BYWEEKNO, BYYEARDAY, BYHOUR, HOURLY | expands, BYWEEKNO=20 gave no date | expands | expands | counts once, names it |
+| An unknown part (`X-FOO`, RSCALE) | ignored in silence | throws | `X-FOO` ignored in silence | counts once, names it |
+| `TZID` with no VTIMEZONE in the file | read in the machine's zone | result shifts with the machine's zone | right | right |
+| Sends anything | no network call | no network call | no network call | no network call |
+
+- **Fair to ical.js:** on the eight shapes calendars mostly write (2nd Tuesday, last weekday, last Friday, the 31st, every second week …) it is right. It goes wrong mainly where BYMONTHDAY meets DAILY, YEARLY or BYSETPOS, and it says nothing when it does.
+- library search dates: rejected ical.js (663 of 3,868 generated rules wrong without a word, and a TZID with no VTIMEZONE falls to the machine's zone); rrule (reads rules only, no .ics; its instants shift with the machine's zone; last release 2023-11); rrule-temporal (reads rules only, carries its own copy of Temporal so adds 62 kB gzip, ignores an unknown part in silence) — build: the code here is right on every generated rule, keeps DTSTART as the first instance, and names each part it does not expand, which a library would still need our own check to do
+- **Where ical.js is better, and this file is wrong today:** Outlook writes Windows zone names (`TZID=GMT Standard Time`) with the zone's rules in a VTIMEZONE block. ical.js reads that block; `mirror.js` does not, and reads such an event in `--tz` without saying so: 09:00 London, for an owner in Hong Kong, lands 8 hours early. Filed as its own fix (agent-board todo `openmirror-ics-windows-zone-names-2026-12-29`), with ical.js's zone reader as a candidate there.
+- **Reopen when** a real export carries a rule part named as not expanded, or that fix needs more than the zone.
+
 ## Open to everyone (step 5)
 Decided 2026-12-07: **one downloadable file with a published SHA-256**, not an npm package. Base facts:
 - The page already serves `mirror.js` (static Pages deploy from `main`), and `mirror.js` has no dependencies, so the file *is* the program: nothing to install.

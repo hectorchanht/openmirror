@@ -160,6 +160,45 @@ rfc('FREQ=MONTHLY', '20260131', '2026-01-31 2026-03-31 2026-05-31 2026-07-31 202
 // RDATE adds dates as written; a period is named, not guessed
 { const p = rr13(null, '20261001', ['RDATE;TZID=America/New_York:20261015T090000,20261101T090000']); ok(days13(p) === '2026-10-01 2026-10-15 2026-11-01' && !p.stats.unexpanded, 'RDATE adds its date-times: ' + days13(p)); }
 { const p = rr13(null, '20261001', ['RDATE;VALUE=PERIOD:20261015T130000Z/PT1H']); ok(days13(p) === '2026-10-01' && p.stats.gaps['RDATE period'] === 1, 'an RDATE period is named, not guessed'); }
+// Why no calendar library is used (BRIEF.md, step 13): the expansion agrees with a brute-force reading of RFC 5545's
+// definitions, which tests every day against the rule and shares no code with mirror.js. Fixed seed, 600 rules.
+{
+  const DAY = 864e5, names = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'], end = Date.parse(NOW);
+  const byDefinition = (rule, s) => {
+    const p = Object.fromEntries(rule.split(';').map(x => x.split('='))), S = new Date(s), sy = S.getUTCFullYear(), sm = S.getUTCMonth(), sd = S.getUTCDate();
+    const nums = k => p[k] && p[k].split(',').map(Number), bm = nums('BYMONTH'), md = nums('BYMONTHDAY'), sp = nums('BYSETPOS'), bd = p.BYDAY && p.BYDAY.split(',');
+    const week = t => Math.floor((Math.floor(t / DAY) + 4 - names.indexOf(p.WKST || 'MO')) / 7), periods = new Map();
+    for (let t = Date.UTC(sy, 0, 1, 9); t <= end + 400 * DAY; t += DAY) {
+      const d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth(), dd = d.getUTCDate(), dow = d.getUTCDay(), n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+      const k = { DAILY: (t - s) / DAY, WEEKLY: week(t) - week(s), MONTHLY: (y - sy) * 12 + m - sm, YEARLY: y - sy }[p.FREQ];
+      if (k < 0 || k % +(p.INTERVAL || 1) || (bm && !bm.includes(m + 1)) || (md && !md.some(x => (x > 0 ? x : n + 1 + x) === dd))) continue;
+      if (bd && !bd.some(x => { const o = parseInt(x, 10) || 0; return names[dow] === x.slice(-2) && (!o || (o > 0 ? Math.ceil(dd / 7) === o : Math.ceil((n - dd + 1) / 7) === -o)); })) continue;
+      if (!bd && !md && ((p.FREQ === 'WEEKLY' && dow !== S.getUTCDay()) || (/MONTHLY|YEARLY/.test(p.FREQ) && dd !== sd) || (p.FREQ === 'YEARLY' && !bm && m !== sm))) continue;
+      periods.set(k, (periods.get(k) || []).concat(t));
+    }
+    const picked = [...periods.values()].flatMap(v => sp ? [...new Set(sp.map(x => v[x > 0 ? x - 1 : v.length + x]).filter(Boolean))].sort((a, b) => a - b) : v);
+    return [s, ...picked.filter(t => t > s)].slice(0, +(p.COUNT || 1e9)).filter(t => t <= end);
+  };
+  let seed = 7;
+  const R = k => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % k; }, pick = a => a[R(a.length)];
+  const wrong = [], seen = {};
+  for (let i = 0; i < 600; i++) {
+    const F = pick(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']), big = F === 'MONTHLY' || F === 'YEARLY';
+    let rule = 'FREQ=' + F, by = false, bm = false;
+    if (R(2)) rule += ';INTERVAL=' + (1 + R(4));
+    if (!R(3)) rule += ';COUNT=' + (1 + R(30));
+    if (!R(3)) { bm = true; rule += ';BYMONTH=' + [...new Set([1 + R(12), 1 + R(12)])]; }
+    if (R(2) && (F !== 'YEARLY' || bm)) { by = true; const o = big && R(2) ? pick(['1', '2', '3', '4', '5', '-1', '-2']) : ''; rule += ';BYDAY=' + [...new Set([o + pick(names), o + pick(names)])]; }
+    if (F !== 'WEEKLY' && !R(3)) { by = true; rule += ';BYMONTHDAY=' + [...new Set([1 + R(31), -1 - R(5)])]; }
+    if (big && by && !R(3)) rule += ';BYSETPOS=' + pick(['1', '-1', '2', '-2', '1,-1']);
+    if (!R(4)) rule += ';WKST=' + pick(['SU', 'MO']);
+    const s = Date.UTC(2022 + R(3), R(12), 1 + R(28), 9), want = byDefinition(rule, s).join();
+    const p = M.parseICS(['BEGIN:VEVENT', 'UID:g', 'DTSTART:' + new Date(s).toISOString().replace(/[-:]|\.000/g, ''), 'DURATION:PT1H', 'RRULE:' + rule, 'END:VEVENT'].join('\n'), 'g.ics', { now: NOW, tz: 'UTC' });
+    seen[F] = (seen[F] || 0) + 1;
+    if (p.stats.unexpanded || p.records.map(r => Date.parse(r.date)).join() !== want) wrong.push(rule + ' from ' + new Date(s).toISOString().slice(0, 10));
+  }
+  ok(!wrong.length && Object.keys(seen).length === 4, '600 generated rules match a brute-force reading of RFC 5545: ' + wrong.length + ' wrong, first: ' + wrong.slice(0, 3).join(' | '));
+}
 // anything not expanded counts once and is named: never guessed, never silently dropped
 for (const [rule, part] of [['FREQ=YEARLY;BYWEEKNO=20', 'BYWEEKNO in YEARLY'], ['FREQ=HOURLY;INTERVAL=4', 'FREQ=HOURLY'], ['FREQ=YEARLY;BYDAY=MO', 'BYDAY without BYMONTH in YEARLY'],
   ['FREQ=WEEKLY;BYDAY=1MO', 'BYDAY=1MO in WEEKLY'], ['FREQ=DAILY;BYHOUR=9,17', 'BYHOUR in DAILY'], ['FREQ=MONTHLY;BYYEARDAY=100', 'BYYEARDAY in MONTHLY'], ['FREQ=MONTHLY;BYMONTHDAY=0', 'BYMONTHDAY=0']]) {
