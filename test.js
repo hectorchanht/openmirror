@@ -6813,5 +6813,158 @@ function googleFitRawChecks(Mx, dir) {
   ok(/In your last reading but not in this one[^\n]*: peak\./.test(en.md) && /that one used another list of yours/.test(en.md) && /Method changed: not compared: steps/.test(en.md) && !/om:claim \{[^}]*"(moved|held)-(care|steps)"/.test(en.md), 'cli (en): the same, and no moved or held line for care or steps');
   fs.rmSync(t, { recursive: true, force: true });
 }
+// --- coverage audit 2026-12-29: seams with no failing test (.planning/audits/coverage-2026-12-29.md) ------------------------
+// The publish gate, the page's own scripts, the run's last self-check, the size guards, and what a run says on stderr.
+{
+  // Publish gate (functions/_middleware.js): the real function, run on every tracked file. Pages serves `exclude` itself;
+  // everything else reaches the function, which must answer 404 with the site's own page unless the path is published.
+  const mw = fs.readFileSync(path.join(__dirname, 'functions', '_middleware.js'), 'utf8'), routes = require('./_routes.json'), conf = require('./dawn-publish.json');
+  const code = mw.replace("import routes from '../_routes.json';", 'const routes = ' + JSON.stringify(routes) + ';').replace("import config from '../dawn-publish.json';", 'const config = ' + JSON.stringify(conf) + ';')
+    .replace(/^export (const|async function|function) /gm, '$1 ');
+  ok(!/^\s*(import|export) /m.test(code) && /function publish\(/.test(code), 'publish gate: the function loads here as it is written');
+  const site = ['404.html', 'dawn-chrome.json', 'favicon.svg', 'index.html', 'mirror.js', 'mirror.js.sha256', 'og.png'];
+  const asked = tracked.filter(Boolean).map(f => '/' + f).concat('/', '/404', '/index', '/BRIEF', '/BRIEF.md/', '/%42RIEF.md', '//BRIEF.md', '/mirror.js/../BRIEF.md', '/.git/config', '/readings/2026-11-01-work.md', '/nope');
+  const child = code + `
+const asked = ${JSON.stringify(asked)}, env = { ASSETS: { fetch: async u => new Response('NOT-FOUND-PAGE ' + new URL(u).pathname) } }, next = () => new Response('SERVED');
+(async () => {
+  const get = async (p, method) => { const r = await publish({ request: new Request('https://openmirror.dawnstudio.app' + p, { method }), env, next }); return { p, status: r.status, body: await r.text(), cache: r.headers.get('cache-control') }; };
+  const out = []; for (const p of asked) out.push(await get(p, 'GET'));
+  console.log(JSON.stringify({ out, head: await get('/BRIEF.md', 'HEAD') }));
+})();`;
+  const r = require('child_process').spawnSync(process.execPath, ['-e', child], { encoding: 'utf8' });
+  const got = r.status === 0 ? JSON.parse(r.stdout) : { out: [], head: {} };
+  const served = got.out.filter(x => x.body === 'SERVED').map(x => x.p), refused = got.out.filter(x => x.body !== 'SERVED');
+  ok(tracked.length > 20 && served.sort().join() === site.map(f => '/' + f).concat('/', '/404', '/index').sort().join(), 'publish gate: of every tracked file, only the site\'s own are served: ' + served.join(' ') + r.stderr.slice(0, 300));
+  ok(refused.length === asked.length - served.length && refused.every(x => x.status === 404 && x.body === 'NOT-FOUND-PAGE /404' && x.cache === 'no-store'), 'publish gate: every other path (brief, tests, a reading, an odd spelling) answers 404 with the site\'s own page, never cached');
+  ok(got.head.status === 404 && got.head.body === '', 'publish gate: HEAD on a private path is a 404 with no body');
+  ok(routes.include.join() === '/*' && !routes.exclude.some(p => p.includes('*')) && routes.exclude.every(p => p === '/' || p === '/404' || site.includes(p.slice(1))), 'publish gate: _routes.json sends every path through the function except the site\'s own files, none by wildcard: ' + routes.exclude.join(' '));
+  ok(['/mirror.js', '/mirror.js.sha256', '/og.png', '/favicon.svg'].every(p => routes.exclude.includes(p)), 'publish gate: the download, its checksum and the page\'s images are published');
+}
+{
+  // The page's scripts, run as written in a small stand-in for a browser: the language switch, and what analytics sends.
+  const vm = require('vm'), scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  const open = o => {
+    o = Object.assign({ search: '', store: {}, dnt: null }, o);
+    const sent = [], on = {}, store = Object.assign({}, o.store), hear = k => (e, f) => { (on[k + e] = on[k + e] || []).push(f); };
+    const btn = { textContent: '', addEventListener: hear('btn:') }, els = [{ dataset: { en: 'Hello', zh: '你好' }, textContent: 'Hello' }];
+    const g = { URL, URLSearchParams, Date, Math, JSON, Object, Error, String, parseInt, setInterval: () => 1, clearInterval: () => {}, crypto: { randomUUID: () => 'anon-' + sent.length + Object.keys(store).length },
+      Blob: class { constructor(p) { this.text = p.join(''); } }, history: { replaceState: (a, b, u) => { g.location.href = String(u); } },
+      location: { href: 'https://openmirror.dawnstudio.app/' + o.search, search: o.search, pathname: '/', host: 'openmirror.dawnstudio.app', origin: 'https://openmirror.dawnstudio.app' },
+      navigator: { doNotTrack: o.dnt, sendBeacon: (u, b) => { sent.push({ u, body: JSON.parse(b.text) }); return true; } }, fetch: () => { throw new Error('beacon expected'); },
+      localStorage: { getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+      document: { documentElement: { lang: 'en' }, visibilityState: 'visible', getElementById: () => btn, querySelectorAll: () => els, addEventListener: hear('doc:') }, innerWidth: 320, addEventListener: hear('win:') };
+    g.window = g;
+    vm.createContext(g);
+    scripts.forEach(s => vm.runInContext(s, g));
+    const fire = (k, e) => (on[k] || []).forEach(f => f(e));
+    return { g, btn, els, store, sent, fire, events: () => { g.DA.flush(); return [].concat(...sent.map(x => x.body.batch)); } };
+  };
+  ok(scripts.length === 2, 'page: two inline scripts, the switch and analytics: ' + scripts.length);
+  const en = open({}), zh = open({ search: '?lang=zh' });
+  ok(en.els[0].textContent === 'Hello' && zh.els[0].textContent === '你好' && zh.g.document.documentElement.lang === 'zh-Hant' && zh.btn.textContent === 'EN', 'page: ?lang=zh opens the page in 繁中, its button offering EN');
+  en.fire('btn:click'); const flipped = en.els[0].textContent + ' ' + en.g.location.href; en.fire('btn:click');
+  ok(flipped === '你好 https://openmirror.dawnstudio.app/?lang=zh' && en.els[0].textContent === 'Hello' && en.g.location.href === 'https://openmirror.dawnstudio.app/' && en.g.document.documentElement.lang === 'en', 'page: the button switches to 繁中 and back, and the address keeps the choice: ' + flipped);
+
+  const a = open({ search: '?lang=zh&token=SECRET' });
+  a.fire('doc:click', { target: { getAttribute: () => null, parentNode: null, closest: () => ({ href: 'https://github.com/hectorchanht/openmirror?x=SECRET' }) } });
+  a.fire('win:error', { message: 'Uncaught Error: x', error: new Error('bad "SECRET" from jo.doe@example.com id 1234567 at https://a.example/p?k=SECRET'), filename: 'https://openmirror.dawnstudio.app/?t=SECRET', lineno: 3, colno: 4 });
+  a.g.DA.track('probe', { $ip: '9.9.9.9', $set: { email: 'x' }, fine: 1 });
+  const ev = a.events(), of = n => (ev.find(e => e.event === n) || {}).properties || {};
+  ok(ev.length >= 5 && ev.every(e => e.properties.$ip === '0.0.0.0' && e.properties.$geoip_disable === true && e.properties.$process_person_profile === false), 'analytics: every event blanks the IP, the place and the person profile: ' + ev.map(e => e.event).join(' '));
+  ok(of('pageview').page === '/' && of('outbound').dest === 'github.com' && !/SECRET|jo\.doe|1234567/.test(JSON.stringify(a.sent)), 'analytics: a path, a host and a scrubbed error go out; never a query, a quoted text, an email or a long number');
+  ok(of('probe').fine === 1 && of('probe').$ip === '0.0.0.0' && !('$set' in of('probe')), 'analytics: a caller cannot set an IP or a person property');
+  for (const [n, o] of [['Do Not Track', { dnt: '1' }], ['a stored opt-out', { store: { 'dawn-analytics-off': '1' } }]]) {
+    const x = open(o); x.fire('win:error', { message: 'x' }); x.fire('win:pagehide');
+    ok(!x.events().length && !x.store['dawn-anon-id'], 'analytics: with ' + n + ' nothing is sent and no id is stored');
+  }
+  const off = open({}); off.g.DA.setOptOut(true); const before = off.sent.length; off.g.DA.track('later'); off.fire('win:pagehide');
+  ok(!off.events().some(e => e.event === 'later' || e.event === 'session_end') && off.sent.length === before && !off.store['dawn-anon-id'] && off.store['dawn-analytics-off'] === '1', 'analytics: opting out mid-visit stops sending at once and forgets the id');
+}
+{
+  const t = fs.mkdtempSync(path.join(os.tmpdir(), 'om-cov29-')), home = path.join(t, 'home'), repo = path.join(t, 'repo');
+  [home, repo].forEach(d => fs.mkdirSync(d));
+  const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home });
+  const cli = (file, ...a) => require('child_process').spawnSync(process.execPath, [file].concat(a), { encoding: 'utf8', env });
+  const git = (a, e) => execFileSync('git', ['-C', repo].concat(a), { env: Object.assign({}, env, e), stdio: 'ignore' });
+  git(['init', '-q']);
+  for (let i = 1; i <= 6; i++) { const d = '2026-11-0' + i + 'T10:00:00Z'; git(['-c', 'user.name=x', '-c', 'user.email=' + ME, 'commit', '-q', '--allow-empty', '-m', 'feat: ' + i], { GIT_AUTHOR_DATE: d, GIT_COMMITTER_DATE: d }); }
+  // Iron rule 2, at the last gate: a line that lost its evidence stops the run before anything is written.
+  const src = fs.readFileSync(path.join(__dirname, 'mirror.js'), 'utf8'), head = 'function claimProblems(c, all) {', broken = path.join(t, 'broken.js'), out = path.join(t, 'out');
+  fs.writeFileSync(broken, src.replace(head, () => head + "\n  if (c.id === 'peak') c = Object.assign({}, c, { evidence: [] });"));
+  const bad = cli(broken, '--me', ME, '--tz', 'UTC', '--out', out, repo), good = cli(path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'UTC', '--out', out + '2', repo);
+  ok(src.split(head).length === 2 && good.status === 0 && fs.readdirSync(out + '2').length === 1, 'cli: the same run writes its reading when every line cites: ' + good.stderr);
+  ok(bad.status === 1 && /reading broke its own rules: .*must cite evidence/.test(bad.stderr) && !fs.existsSync(out), 'cli: a line with no evidence stops the run, exit 1, and writes nothing: ' + bad.status + ' ' + bad.stderr.slice(0, 200));
+
+  // Git reader: work on a branch not merged yet is read; a merge commit is not work of its own and is not counted.
+  const c = (m, d) => git(['-c', 'user.name=x', '-c', 'user.email=' + ME].concat(m), { GIT_AUTHOR_DATE: d, GIT_COMMITTER_DATE: d }), recordsIn = o => Number((/ claims from (\d+) records/.exec(cli(path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'UTC', '--out', path.join(t, o), repo).stdout) || [])[1]);
+  const n6 = recordsIn('g0');
+  git(['checkout', '-q', '-b', 'side']); c(['commit', '-q', '--allow-empty', '-m', 'feat: side'], '2026-11-07T10:00:00Z'); git(['checkout', '-q', '-']);
+  const n7 = recordsIn('g1');
+  c(['merge', '-q', '--no-ff', '-m', 'Merge side', 'side'], '2026-11-08T10:00:00Z');
+  const n7m = recordsIn('g2');
+  ok(n6 === 6 && n7 === 7 && n7m === 7, 'git: a commit on another branch is read, a merge commit is not counted: ' + [n6, n7, n7m]);
+
+  ok((fs.statSync(out + '2').mode & 0o077) === 0, 'cli: the folder it makes for readings is closed to other users');
+  // The hours just after a clock change: the offset is checked again at the time it gives, else the event lands an hour off.
+  const wall = w => M.parseICS(['BEGIN:VEVENT', 'UID:dst', 'DTSTART;TZID=America/New_York:' + w, 'DURATION:PT1H', 'END:VEVENT'].join('\n'), 'd.ics', { now: '2026-12-01T00:00:00Z' }).records.map(r => r.date).join();
+  ok(wall('20261101T023000') === '2026-11-01T07:30:00.000Z' && wall('20260308T033000') === '2026-03-08T07:30:00.000Z', 'calendar: 02:30 after the clocks go back, 03:30 after they go forward: ' + wall('20261101T023000') + ' ' + wall('20260308T033000'));
+  // Answers are written beside the store, then moved over it: a write that fails leaves the old answers whole.
+  const ad = path.join(t, 'answers'), one = [{ key: 'k1', id: 'peak', facet: 'rhythm', kind: 'observation', answer: 'true', date: '2026-11-01' }];
+  M.saveAnswers(ad, one); fs.mkdirSync(path.join(ad, 'answers.json.tmp'));
+  ok(throws(() => M.saveAnswers(ad, [])) && JSON.stringify(M.loadAnswers(ad)) === JSON.stringify(one), 'answers: a write that fails leaves the stored answers as they were');
+
+  // Size guards: a file far past what an export writes is refused by name, before it is read (sparse files: no disk used).
+  const G4 = 4 * 1024 ** 3, M256 = 256 * 1024 ** 2;
+  for (const [n, size, first] of [['sleep-2026-11-02.json', M256, '['], ['x_sleepData.json', M256, '['], ['dailyactivity.csv', M256, 'day;steps\n'], ['com.samsung.shealth.tracker.pedometer_step_count.1.csv', M256, 'x,1,1\nstart_time,count\n'],
+    ['raw_tracker_steps.csv', M256, 'start,duration,value\n'], ['ACTIVITY_MINUTE_1.csv', M256, 'date,time,steps\n'], ['sleep_result.json', M256, '{'], ['sport per minute merged data.json', G4, '['],
+    ['20261102_1_MiFitness_hlth_center_fitness_data.csv', G4, 'Uid,Sid,Key,Time,Value,UpdateTime\n'], ['raw_com.google.sleep.segment_x.json', G4, '{']]) {
+    const f = path.join(t, n); fs.writeFileSync(f, first); fs.truncateSync(f, size + 1);
+    let said = ''; const t0 = Date.now();
+    try { M.readHealth(f, { tz: 'UTC' }); } catch (e) { said = e.message; }
+    ok(said.startsWith('--health: ' + n + ' is ' + Math.round((size + 1) / 1e6) + ' MB, larger than any ') && /Nothing was written\.$/.test(said) && Date.now() - t0 < 2000, n + ': one byte past the limit is refused unread, by name and size: ' + said.slice(0, 160));
+    fs.rmSync(f);
+  }
+  // The same activity file (type 4: normally told by its type and left) is refused, not looked into, once it is past 64 MB.
+  const big = path.join(t, 'big.fit'), fitOf = () => { const g = M.readHealth(big, { tz: 'UTC' })[0]; return [g.fitRefused, g.fitOther, g.fitRead, g.samples.length].join(); };
+  fs.writeFileSync(big, fitBytes(4, [])); const small = fitOf(); fs.truncateSync(big, 64 * 1024 ** 2 + 1);
+  ok(small === '0,1,0,0' && fitOf() === '1,0,0,0', 'a loose .fit past 64 MB is refused and counted: ' + small + ' ' + fitOf());
+  fs.rmSync(big);
+
+  // What a run says on stderr: a chat export with nothing of yours in it, beside one that has.
+  const chats = path.join(t, 'chats'); fs.mkdirSync(chats);
+  fs.writeFileSync(path.join(chats, 'a.txt'), Array.from({ length: 6 }, (_, i) => '2026-11-' + (13 + i) + ', 10:00 - Ann: hi\n2026-11-' + (13 + i) + ', 10:05 - Me Myself: hello').join('\n') + '\n');
+  fs.writeFileSync(path.join(chats, 'b.txt'), '2026-11-13, 10:00 - Ann: SECRET\n2026-11-13, 10:05 - Bob: SECRET\n');
+  const ch = cli(path.join(__dirname, 'mirror.js'), '--me', 'Me Myself', '--tz', 'UTC', '--chat', chats, '--out', path.join(t, 'out3'));
+  ok(ch.status === 0 && /^1 chat export\(s\) had no message from --me and gave nothing to the reading$/m.test(ch.stderr) && !/SECRET|Bob|Ann/.test(ch.stderr + ch.stdout), 'cli: a chat export holding none of your messages is said on stderr, naming nobody: ' + ch.stderr);
+  // A Whoop export in a language not read, beside a Fitbit one that is: said, and the reading still forms.
+  const hd = path.join(t, 'health'); fs.mkdirSync(path.join(hd, 'whoop'), { recursive: true });
+  const day = i => new Date(Date.UTC(2026, 10, 2 + i)).toISOString().slice(0, 10);
+  fs.writeFileSync(path.join(hd, 'sleep-2026-11-02.json'), JSON.stringify(Array.from({ length: 8 }, (_, i) => ({ startTime: day(i) + 'T00:00:00.000', endTime: day(i) + 'T08:00:00.000', minutesAsleep: 420 }))));
+  fs.writeFileSync(path.join(hd, 'whoop', 'physiological_cycles.csv'), 'SECRET\n');
+  const wh = cli(path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'UTC', '--health', hd, '--out', path.join(t, 'out4'));
+  ok(wh.status === 0 && /^health export: 1 Whoop export folder\(s\) hold Whoop's cycles file/m.test(wh.stderr) && !/SECRET/.test(wh.stderr), 'cli: a Whoop export it cannot read is said on stderr beside the one it can: ' + wh.status + ' ' + wh.stderr);
+  // Step 22: an older reading that counted working hours first-to-last is not compared for move-meet, and the run says so.
+  const evts = [], xml = ['<?xml version="1.0"?>', '<HealthData locale="en_HK">'];
+  for (let d = 2; d <= 7; d++) for (const h of [9, 10, 11, 12]) {
+    const dd = '0' + d, hh = String(h).padStart(2, '0');
+    if (d < 5 || h === 9 || h === 11) evts.push('BEGIN:VEVENT', 'UID:w' + d + h, 'DTSTART:202611' + dd + 'T' + hh + '0000Z', 'DURATION:PT1H', 'ORGANIZER:mailto:' + ME, 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:other@example.com', 'END:VEVENT');
+    xml.push('<Record type="HKQuantityTypeIdentifierStepCount" sourceName="My Phone" unit="count" startDate="2026-11-' + dd + ' ' + hh + ':05:00 +0000" endDate="2026-11-' + dd + ' ' + hh + ':25:00 +0000" value="300"/>');
+  }
+  const icsF = path.join(t, 'c.ics'), xmlF = path.join(t, 'export.xml'), oldF = path.join(t, '2026-10-01-work.md');
+  fs.writeFileSync(icsF, evts.join('\r\n')); fs.writeFileSync(xmlF, xml.concat('</HealthData>').join('\n'));
+  const moveRun = (work, dir) => {
+    fs.writeFileSync(oldF, '<!-- om:numbers ' + JSON.stringify(Object.assign({ v: 1, generated: '2026-10-01T00:00:00Z', numbers: { 'move-meet': { crowded: 10, other: 90 } }, 'steps-method': 'hour-split' }, work)) + ' -->\n');
+    const r = cli(path.join(__dirname, 'mirror.js'), '--me', ME, '--me', 'My Phone', '--tz', 'UTC', '--ics', icsF, '--health', xmlF, '--since', oldF, '--out', path.join(t, dir));
+    return { err: r.stderr, md: r.status === 0 ? fs.readFileSync(path.join(t, dir, fs.readdirSync(path.join(t, dir))[0]), 'utf8') : '' };
+  };
+  const wOld = moveRun({}, 'out5'), wNow = moveRun({ 'work-hours': M.WORK_METHOD }, 'out6');
+  ok(/^working hours are counted .+ since step 22; 2026-10-01-work\.md counted first-last: move-meet not compared \(method changed\)$/m.test(wOld.err) && wOld.md && !/"id":"(moved|held)-move-meet"/.test(wOld.md), 'cli: working hours counted another way last time are named on stderr and not compared: ' + wOld.err);
+  ok(!/working hours are counted/.test(wNow.err) && /"id":"moved-move-meet"/.test(wNow.md), 'cli: counted the same way, move-meet is compared: ' + wNow.err);
+  // Care list: 2,000 words at most, refused rather than cut.
+  const list = k => { const f = path.join(t, 'care.txt'); fs.writeFileSync(f, '!only\n' + Array.from({ length: k }, (_, i) => 'word' + i).join('\n') + '\n', { mode: 0o600 }); return cli(path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'UTC', '--care', f, '--out', path.join(t, 'care' + k), repo); };
+  const c0 = list(2000), c1 = list(2001);
+  ok(c0.status === 0 && c1.status === 1 && /care list has more than 2000 words/.test(c1.stderr) && !fs.existsSync(path.join(t, 'care2001')), 'cli: a care list of 2,000 words is read; one more is refused and nothing is written: ' + c0.status + ' ' + c1.stderr);
+  fs.rmSync(t, { recursive: true, force: true });
+}
 console.log(passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
