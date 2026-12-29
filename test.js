@@ -6573,12 +6573,61 @@ function googleFitRawChecks(Mx, dir) {
     const p = rr13(rule, '20260105');
     ok(days13(p) === '2026-01-05' && p.stats.unexpanded === 1 && p.stats.gaps[part] === 1, 'a malformed rule counts once and is named: ' + rule + ' → ' + days13(p) + ' ' + JSON.stringify(p.stats.gaps));
   }
-  // One event: no start, a start that is not a date, no UID → counted unreadable; an unknown zone name → the owner's zone.
+  // One event: no start, a start that is not a date, no UID → counted unreadable; a zone name nothing explains → the owner's zone, said.
   const ev = lines => M.parseICS(['BEGIN:VEVENT'].concat(lines, 'END:VEVENT').join('\n'), 'e.ics', { now: NOW, tz: 'Asia/Hong_Kong' });
   for (const [l, why] of [[['UID:a'], 'no DTSTART'], [['UID:a', 'DTSTART:tomorrow'], 'a DTSTART that is not a date'], [['DTSTART:20261102T010000Z'], 'no UID']]) {
     const p = ev(l); ok(!p.records.length && p.stats.unreadable === 1, 'an event with ' + why + ' is counted unreadable, never placed: ' + JSON.stringify(p.stats));
   }
-  { const p = ev(['UID:w', 'DTSTART;TZID=China Standard Time:20261102T100000', 'DTEND;TZID=China Standard Time:20261102T103000']); ok(p.records.length === 1 && p.records[0].date === '2026-11-02T02:00:00.000Z' && p.records[0].mins === 30 && !p.records[0].floating, 'a Windows zone name is read in the owner\'s zone, not as a floating time'); }
+  // A zone Node does not know by name (2026-12-29): Outlook's Windows names through CLDR's table; any other name by the
+  // rules the file gives in a VTIMEZONE; neither → --tz, counted and named. Owner in Hong Kong, so a miss shows.
+  {
+    const zone = (id, ...parts) => ['BEGIN:VTIMEZONE', 'TZID:' + id].concat(...parts, 'END:VTIMEZONE');
+    const part = (kind, dtstart, from, to, ...more) => ['BEGIN:' + kind, 'DTSTART:' + dtstart, 'TZOFFSETFROM:' + from, 'TZOFFSETTO:' + to].concat(more, 'END:' + kind);
+    const event = (id, at, ...more) => ['BEGIN:VEVENT', 'UID:z', 'DTSTART;TZID=' + id + ':' + at, 'DURATION:PT1H'].concat(more, 'END:VEVENT');
+    const read = (...blocks) => M.parseICS([].concat(...blocks).join('\r\n'), 'z.ics', { now: NOW, tz: 'Asia/Hong_Kong' });
+    const at = p => p.records.map(r => r.date.slice(0, 16)).join(' '), is = (p, want, why) => ok(at(p) === want && !p.stats.zoneUnknown, why + ': ' + at(p) + ' ' + JSON.stringify(p.stats.zoneNames));
+    const ukRules = [part('STANDARD', '16010101T020000', '+0100', '+0000', 'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10'), part('DAYLIGHT', '16010101T010000', '+0000', '+0100', 'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3')];
+    const weekly = 'RRULE:FREQ=WEEKLY;COUNT=3', across = '2026-10-19T08:00 2026-10-26T09:00 2026-11-02T09:00'; // 09:00 London over 25 October
+    is(read(zone('GMT Standard Time', ...ukRules), event('GMT Standard Time', '20261102T090000')), '2026-11-02T09:00', 'a Windows zone name is read in its own zone, not in --tz');
+    is(read(event('GMT Standard Time', '20261019T090000', weekly)), across, 'a Windows zone name needs no VTIMEZONE, and a repeat keeps its hour across the clock change');
+    is(read(event('"pacific standard time"', '20261102T090000')), '2026-11-02T17:00', 'a Windows zone name in quotes and in any case');
+    is(read(event('Pacific Standard Time (Mexico)', '20261102T090000')), '2026-11-02T17:00', 'a Windows zone name that does not end in Standard Time');
+    is(read(zone('Customized Time Zone', ...ukRules), event('Customized Time Zone', '20261019T090000', weekly)), across, 'any other name is read by the file\'s own VTIMEZONE, across the clock change');
+    is(read(event('Late', '20261102T090000'), zone('Late', part('STANDARD', '19700101T000000', '+0530', '+0530'))), '2026-11-02T03:30', 'a zone with one offset, defined after the event that uses it');
+    // UNTIL is in UTC while a part's DTSTART is a wall clock: read as the same clock, the last change of a zone east of UTC is lost.
+    is(read(zone('Berlin-ish', part('DAYLIGHT', '20250330T020000', '+0100', '+0200', 'RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3;UNTIL=20260329T010000Z'), part('STANDARD', '20251026T030000', '+0200', '+0100', 'RDATE:20261025T030000')),
+      event('Berlin-ish', '20260601T090000'), event('Berlin-ish', '20261026T090000')), '2026-06-01T07:00 2026-10-26T08:00', 'UNTIL and RDATE in a VTIMEZONE end and add a change on the right day');
+    is(read(zone('Office', ...ukRules), event('Office', '20261019T090000', weekly, 'EXDATE;TZID=Office:20261026T090000')), '2026-10-19T08:00 2026-11-02T09:00', 'EXDATE is read by the same file rules as its event');
+    is(read(zone('Office', ...ukRules), event('Office', '20261019T090000', weekly), event('Office', '20261026T150000', 'RECURRENCE-ID;TZID=Office:20261026T090000')), '2026-10-19T08:00 2026-11-02T09:00 2026-10-26T15:00', 'a moved instance replaces the one it names, by the same file rules');
+    // Over two years of hours, the file's rules agree with Node's own zone data, in both hemispheres.
+    const au = [part('STANDARD', '20080406T030000', '+1100', '+1000', 'RRULE:FREQ=YEARLY;BYMONTH=4;BYDAY=1SU'), part('DAYLIGHT', '20081005T020000', '+1000', '+1100', 'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=1SU')];
+    for (const [iana, rules] of [['Europe/London', ukRules], ['Australia/Sydney', au]]) {
+      const all = id => { const evs = []; for (let t = Date.UTC(2024, 11, 1); t < Date.UTC(2026, 11, 1); t += 11 * 36e5) evs.push(event(id, new Date(t).toISOString().replace(/[-:]|\.000Z/g, ''))); return at(read(zone('Mine', ...rules), ...evs)); };
+      ok(all('Mine') === all(iana), 'a VTIMEZONE places two years of events where ' + iana + ' does');
+    }
+    // Neither: read in --tz as before, counted once per event and named. A zone with a part not read whole is not half-applied.
+    const lost = read(event('Nowhere', '20261102T100000', 'RRULE:FREQ=DAILY;COUNT=2'), event('Nowhere', '20261104T100000'), event('Asia/Hong_Kong', '20261105T100000'));
+    ok(at(lost) === '2026-11-02T02:00 2026-11-03T02:00 2026-11-04T02:00 2026-11-05T02:00' && lost.stats.zoneUnknown === 2 && lost.stats.zoneNames.Nowhere === 2 && !lost.records.some(r => r.floating), 'a TZID nothing explains is read in --tz, counted per event and named: ' + at(lost) + ' ' + JSON.stringify(lost.stats));
+    for (const [bad, why] of [[part('STANDARD', '19700101T000000', '+0100', 'soon'), 'an offset that is not one'], [part('STANDARD', '19700101T000000', '+0100', '+0000', 'RRULE:FREQ=YEARLY;BYWEEKNO=20'), 'a rule not expanded here'],
+      [part('STANDARD', 'once', '+0100', '+0000'), 'a start that is not a date'], [[], 'no part at all']]) {
+      const p = read(zone('Broken', bad), event('Broken', '20261102T100000'));
+      ok(at(p) === '2026-11-02T02:00' && p.stats.zoneUnknown === 1, 'a VTIMEZONE with ' + why + ' is not used, and the event is counted: ' + at(p) + ' ' + JSON.stringify(p.stats.zoneNames));
+    }
+    const end = read(['BEGIN:VEVENT', 'UID:e', 'DTSTART:20261102T010000Z', 'DTEND;TZID=Nowhere:20261102T100000', 'END:VEVENT']);
+    ok(end.stats.zoneUnknown === 1 && end.records[0].mins === 60, 'an unknown zone on the end alone is counted too');
+    // A flight written by Outlook is a journey (step 14), as one with IANA names is.
+    const fly = read(['BEGIN:VEVENT', 'UID:f', 'DTSTART;TZID=China Standard Time:20261110T090000', 'DTEND;TZID=GMT Standard Time:20261110T160000', 'END:VEVENT']);
+    ok(JSON.stringify(fly.records[0].move) === '{"from":"Asia/Shanghai","to":"Europe/London"}' && fly.records[0].mins === 900, 'an Outlook flight is a journey between its two zones: ' + JSON.stringify(fly.records[0]));
+    // Said on the command line, and only when it happened.
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'om-zone-')), cli = (name, ...blocks) => {
+      const f = path.join(t, name); fs.writeFileSync(f, [].concat(...blocks).join('\r\n'));
+      return require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mirror.js'), '--me', ME, '--tz', 'Asia/Hong_Kong', '--out', path.join(t, 'o'), '--answers', path.join(t, 'a'), '--ics', f], { encoding: 'utf8' });
+    };
+    const said = cli('lost.ics', event('Nowhere', '20261102T100000'), event('Nowhere', '20261103T100000')), quiet = cli('known.ics', event('GMT Standard Time', '20261102T100000'));
+    ok(said.status === 0 && /lost\.ics: 2 event\(s\) name a timezone .*read in Asia\/Hong_Kong.*Nowhere \(2\)/.test(said.stderr), 'stderr says how many events had an unknown zone, and which: ' + said.stderr);
+    ok(quiet.status === 0 && !/timezone this machine does not know/.test(quiet.stderr), 'a Windows zone name raises no such line: ' + quiet.stderr);
+    fs.rmSync(t, { recursive: true, force: true });
+  }
   { const p = ev(['UID:n', 'DTSTART:20261102T010000Z', 'DTEND:20261102T000000Z']); ok(p.records[0].mins === 0 && p.records[0].end === p.records[0].date, 'an event that ends before it starts has no length, never a negative one'); }
 }
 {

@@ -226,7 +226,47 @@ function gitLog(repo) {
 // Parses an RFC 5545 export into raw occurrences. Raw records still carry organiser and
 // attendee emails; ownRecords() is the only place that sees them, and it strips them.
 function validTz(tz) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch (e) { return false; } }
+// Outlook's Windows zone names → IANA: Unicode CLDR 49.1 windowsZones.xml, its world ("001") rows; `~` = ' Standard Time'.
+// Copyright © Unicode, Inc., Unicode License v3 (https://www.unicode.org/license.txt).
+const WINDOWS_ZONES = new Map((
+  'Dateline~=Etc/GMT+12|UTC-11=Etc/GMT+11|Aleutian~=America/Adak|Hawaiian~=Pacific/Honolulu|Marquesas~=Pacific/Marquesas|Alaskan~=America/Anchorage|' +
+  'UTC-09=Etc/GMT+9|Pacific Standard Time (Mexico)=America/Tijuana|UTC-08=Etc/GMT+8|Pacific~=America/Los_Angeles|US Mountain~=America/Phoenix|' +
+  'Mountain Standard Time (Mexico)=America/Mazatlan|Mountain~=America/Denver|British Columbia~=America/Vancouver|Yukon~=America/Whitehorse|' +
+  'Alberta~=America/Edmonton|Central America~=America/Guatemala|Central~=America/Chicago|Easter Island~=Pacific/Easter|' +
+  'Central Standard Time (Mexico)=America/Mexico_City|Canada Central~=America/Regina|Manitoba~=America/Winnipeg|SA Pacific~=America/Bogota|' +
+  'Eastern Standard Time (Mexico)=America/Cancun|Eastern~=America/New_York|Haiti~=America/Port-au-Prince|Cuba~=America/Havana|' +
+  'US Eastern~=America/Indianapolis|Turks And Caicos~=America/Grand_Turk|Paraguay~=America/Asuncion|Atlantic~=America/Halifax|Venezuela~=America/Caracas|' +
+  'Central Brazilian~=America/Cuiaba|SA Western~=America/La_Paz|Pacific SA~=America/Santiago|Newfoundland~=America/St_Johns|Tocantins~=America/Araguaina|' +
+  'E. South America~=America/Sao_Paulo|SA Eastern~=America/Cayenne|Argentina~=America/Buenos_Aires|Greenland~=America/Godthab|' +
+  'Montevideo~=America/Montevideo|Magallanes~=America/Punta_Arenas|Saint Pierre~=America/Miquelon|Bahia~=America/Bahia|UTC-02=Etc/GMT+2|' +
+  'Azores~=Atlantic/Azores|Cape Verde~=Atlantic/Cape_Verde|GMT~=Europe/London|Greenwich~=Atlantic/Reykjavik|Sao Tome~=Africa/Sao_Tome|' +
+  'Morocco~=Africa/Casablanca|W. Europe~=Europe/Berlin|Central Europe~=Europe/Budapest|Romance~=Europe/Paris|Central European~=Europe/Warsaw|' +
+  'W. Central Africa~=Africa/Lagos|Jordan~=Asia/Amman|GTB~=Europe/Bucharest|Middle East~=Asia/Beirut|Egypt~=Africa/Cairo|E. Europe~=Europe/Chisinau|' +
+  'Syria~=Asia/Damascus|West Bank~=Asia/Hebron|South Africa~=Africa/Johannesburg|FLE~=Europe/Kiev|Israel~=Asia/Jerusalem|South Sudan~=Africa/Juba|' +
+  'Kaliningrad~=Europe/Kaliningrad|Sudan~=Africa/Khartoum|Libya~=Africa/Tripoli|Namibia~=Africa/Windhoek|Arabic~=Asia/Baghdad|Turkey~=Europe/Istanbul|' +
+  'Arab~=Asia/Riyadh|Belarus~=Europe/Minsk|Russian~=Europe/Moscow|E. Africa~=Africa/Nairobi|Iran~=Asia/Tehran|Arabian~=Asia/Dubai|' +
+  'Astrakhan~=Europe/Astrakhan|Azerbaijan~=Asia/Baku|Russia Time Zone 3=Europe/Samara|Mauritius~=Indian/Mauritius|Saratov~=Europe/Saratov|' +
+  'Georgian~=Asia/Tbilisi|Volgograd~=Europe/Volgograd|Caucasus~=Asia/Yerevan|Afghanistan~=Asia/Kabul|West Asia~=Asia/Tashkent|' +
+  'Ekaterinburg~=Asia/Yekaterinburg|Pakistan~=Asia/Karachi|Qyzylorda~=Asia/Qyzylorda|India~=Asia/Calcutta|Sri Lanka~=Asia/Colombo|Nepal~=Asia/Katmandu|' +
+  'Central Asia~=Asia/Bishkek|Bangladesh~=Asia/Dhaka|Omsk~=Asia/Omsk|Myanmar~=Asia/Rangoon|SE Asia~=Asia/Bangkok|Altai~=Asia/Barnaul|' +
+  'W. Mongolia~=Asia/Hovd|North Asia~=Asia/Krasnoyarsk|N. Central Asia~=Asia/Novosibirsk|Tomsk~=Asia/Tomsk|China~=Asia/Shanghai|' +
+  'North Asia East~=Asia/Irkutsk|Singapore~=Asia/Singapore|W. Australia~=Australia/Perth|Taipei~=Asia/Taipei|Ulaanbaatar~=Asia/Ulaanbaatar|' +
+  'Aus Central W.~=Australia/Eucla|Transbaikal~=Asia/Chita|Tokyo~=Asia/Tokyo|North Korea~=Asia/Pyongyang|Korea~=Asia/Seoul|Yakutsk~=Asia/Yakutsk|' +
+  'Cen. Australia~=Australia/Adelaide|AUS Central~=Australia/Darwin|E. Australia~=Australia/Brisbane|AUS Eastern~=Australia/Sydney|' +
+  'West Pacific~=Pacific/Port_Moresby|Tasmania~=Australia/Hobart|Vladivostok~=Asia/Vladivostok|Lord Howe~=Australia/Lord_Howe|' +
+  'Bougainville~=Pacific/Bougainville|Russia Time Zone 10=Asia/Srednekolymsk|Magadan~=Asia/Magadan|Norfolk~=Pacific/Norfolk|Sakhalin~=Asia/Sakhalin|' +
+  'Central Pacific~=Pacific/Guadalcanal|Russia Time Zone 11=Asia/Kamchatka|New Zealand~=Pacific/Auckland|UTC+12=Etc/GMT-12|Fiji~=Pacific/Fiji|' +
+  'Chatham Islands~=Pacific/Chatham|UTC+13=Etc/GMT-13|Tonga~=Pacific/Tongatapu|Samoa~=Pacific/Apia|Line Islands~=Pacific/Kiritimati').split('|').map(x => x.replace('~', ' Standard Time').split('=')).map(([w, z]) => [w.toLowerCase(), z]));
+// A TZID → the zone to read it in: a name this machine knows, a Windows name, or the rules the file itself gives in a
+// VTIMEZONE (`zones`, from fileZones); null when none of them has it.
+function zoneOf(id, zones) {
+  if (validTz(id)) return id;
+  const w = WINDOWS_ZONES.get(id.toLowerCase());
+  return w && validTz(w) ? w : (zones && zones.get(id)) || null;
+}
+// tz: an IANA name, or a zone of its own rules, { offset: ms → offset in ms } (fileZones)
 function tzOffset(ms, tz) {
+  if (tz.offset) return tz.offset(ms);
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit',
     day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const p = {};
@@ -258,15 +298,16 @@ function parseProp(line) {
   ps.forEach(x => { const i = x.indexOf('='); if (i > 0) params[x.slice(0, i).toUpperCase()] = x.slice(i + 1).replace(/^"|"$/g, ''); });
   return { name: name.toUpperCase(), params, value: rest.join(':') };
 }
-function parseDT(value, params, defTz) {
+function parseDT(value, params, defTz, zones) {
   if ((params && params.VALUE === 'DATE') || /^\d{8}$/.test(String(value).trim())) return { allDay: true };
   const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)(Z?)$/.exec(String(value).trim());
   if (!m) return null;
-  let tz = m[7] ? 'UTC' : (params && params.TZID) || defTz;
-  if (!validTz(tz)) tz = defTz; // e.g. Windows zone names: read in the owner's timezone
+  const id = !m[7] && params && params.TZID, zone = id ? zoneOf(id, zones) : null;
+  const tz = m[7] ? 'UTC' : zone || defTz; // a TZID nothing explains: read in the owner's timezone, and counted
   const w = { y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5], s: +m[6] };
-  // zoneFrom (step 14): 'utc' (…Z), 'tzid' (a TZID this machine knows), or 'floating' (no zone: a wall clock wherever you are)
-  const zoneFrom = m[7] ? 'utc' : params && params.TZID && validTz(params.TZID) ? 'tzid' : params && params.TZID ? 'unknown' : 'floating';
+  // zoneFrom (step 14): 'utc' (…Z), 'tzid' (a TZID with a zone name this machine knows), 'file' (the file's own rules),
+  // 'unknown' (a TZID nothing explains), or 'floating' (no zone: a wall clock wherever you are)
+  const zoneFrom = m[7] ? 'utc' : !id ? 'floating' : !zone ? 'unknown' : zone.offset ? 'file' : 'tzid';
   return { w, tz, ms: wallToUtc(w, tz), zoneFrom };
 }
 function parseDuration(v) {
@@ -399,11 +440,62 @@ function occurrences(start, rr, untilMs, skip) {
   return { list, expanded: true };
 }
 
+// The zones a file defines itself (VTIMEZONE, RFC 5545 §3.6.5): TZID → { offset }. Each STANDARD / DAYLIGHT part says when
+// its offset starts, in the wall clock of the offset before it. A zone with any part not read whole is left out, never
+// half-applied: its events are then counted as having an unknown zone.
+function fileZones(lines, untilMs) {
+  const zones = new Map();
+  let id = null, parts = null, part = null;
+  for (const line of lines) {
+    if (/^BEGIN:VTIMEZONE$/i.test(line)) { id = null; parts = []; part = null; }
+    else if (!parts) continue;
+    else if (/^END:VTIMEZONE$/i.test(line)) {
+      const z = id && !zones.has(id) && zoneRules(parts, untilMs);
+      if (z) zones.set(id, z);
+      parts = null;
+    } else if (/^BEGIN:(STANDARD|DAYLIGHT)$/i.test(line)) parts.push(part = []);
+    else if (/^END:/i.test(line)) part = null;
+    else if (part) part.push(parseProp(line));
+    else { const p = parseProp(line); if (p.name === 'TZID') id = p.value; }
+  }
+  return zones;
+}
+function zoneRules(parts, untilMs) {
+  const starts = []; // [instant, offset from then on, offset before]
+  for (const props of parts) {
+    const one = n => (props.find(p => p.name === n) || {}).value;
+    const off = v => { const m = /^([+-])(\d\d)(\d\d)(\d\d)?$/.exec(String(v).trim()); return m ? (m[1] === '-' ? -1e3 : 1e3) * (+m[2] * 3600 + +m[3] * 60 + +(m[4] || 0)) : null; };
+    const from = off(one('TZOFFSETFROM')), to = off(one('TZOFFSETTO'));
+    if (from === null || to === null) return null;
+    const before = { offset: () => from }, start = parseDT(one('DTSTART'), {}, before);
+    if (!start || start.allDay) return null;
+    const occ = occurrences(start, parseRR(one('RRULE')), untilMs, new Set());
+    if (!occ.expanded) return null;
+    for (const p of props.filter(x => x.name === 'RDATE')) for (const v of p.value.split(',')) {
+      const x = parseDT(v, {}, before);
+      if (!x || x.allDay) return null;
+      occ.list.push(x.ms);
+    }
+    for (const ms of occ.list) starts.push([ms, to, from]);
+  }
+  if (!starts.length) return null;
+  starts.sort((a, b) => a[0] - b[0]);
+  return { offset: ms => {
+    let lo = 0, hi = starts.length; // the last start at or before ms
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid][0] <= ms) lo = mid + 1; else hi = mid; }
+    return lo ? starts[lo - 1][1] : starts[0][2];
+  } };
+}
+function parseRR(v) {
+  return v ? Object.fromEntries(v.split(';').filter(Boolean).map(kv => kv.split('=')).map(([k, x]) => [String(k).toUpperCase(), x])) : null;
+}
+
 function parseICS(text, name, opts) {
   opts = opts || {};
   const tz = opts.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const nowMs = opts.now ? Date.parse(opts.now) : Date.now();
   const lines = String(text).replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+  const zones = fileZones(lines, nowMs + 366 * 864e5); // a year past now: an event that ends after today is placed too
   const vevents = [];
   let cur = null, depth = 0;
   for (const line of lines) {
@@ -414,23 +506,25 @@ function parseICS(text, name, opts) {
     if (/^END:/i.test(line)) { depth--; continue; }
     if (depth === 0) cur.push(parseProp(line));
   }
-  const stats = { allDay: 0, future: 0, unexpanded: 0, unreadable: 0, gaps: {} };
+  const stats = { allDay: 0, future: 0, unexpanded: 0, unreadable: 0, gaps: {}, zoneUnknown: 0, zoneNames: {} };
   const overrides = new Set();
   const evs = vevents.map(props => {
     const one = n => props.find(p => p.name === n);
     const e = { uid: (one('UID') || {}).value || '', props, one };
     const rid = one('RECURRENCE-ID');
-    if (rid && e.uid) { const r = parseDT(rid.value, rid.params, tz); if (r && r.ms !== undefined) overrides.add(e.uid + '|' + r.ms); e.isOverride = true; }
+    if (rid && e.uid) { const r = parseDT(rid.value, rid.params, tz, zones); if (r && r.ms !== undefined) overrides.add(e.uid + '|' + r.ms); e.isOverride = true; }
     return e;
   });
   const records = [];
   for (const e of evs) {
     const ds = e.one('DTSTART');
-    const start = ds && parseDT(ds.value, ds.params, tz);
+    const start = ds && parseDT(ds.value, ds.params, tz, zones);
     if (!start || !e.uid) { stats.unreadable++; continue; }
     if (start.allDay) { stats.allDay++; continue; } // a day marker, not a block of time
     const de = e.one('DTEND'), du = e.one('DURATION');
-    const endP = de && parseDT(de.value, de.params, tz);
+    const endP = de && parseDT(de.value, de.params, tz, zones);
+    const lost = start.zoneFrom === 'unknown' ? ds : endP && endP.zoneFrom === 'unknown' ? de : null; // read in --tz, and said
+    if (lost) { stats.zoneUnknown++; stats.zoneNames[lost.params.TZID] = (stats.zoneNames[lost.params.TZID] || 0) + 1; }
     const len = endP && endP.ms !== undefined ? endP.ms - start.ms : (du ? parseDuration(du.value) || 0 : 0);
     const org = e.one('ORGANIZER');
     const organizer = org ? org.value.replace(/^mailto:/i, '').toLowerCase() : null;
@@ -439,10 +533,10 @@ function parseICS(text, name, opts) {
       cutype: (p.params.CUTYPE || 'INDIVIDUAL').toUpperCase() }));
     const status = ((e.one('STATUS') || {}).value || '').toUpperCase();
     const rrP = e.isOverride ? null : e.one('RRULE');
-    const rr = rrP ? Object.fromEntries(rrP.value.split(';').filter(Boolean).map(kv => kv.split('=')).map(([k, v]) => [String(k).toUpperCase(), v])) : null;
+    const rr = rrP ? parseRR(rrP.value) : null;
     const rdates = e.isOverride ? [] : e.props.filter(p => p.name === 'RDATE');
     const skip = new Set();
-    e.props.filter(p => p.name === 'EXDATE').forEach(p => p.value.split(',').forEach(v => { const x = parseDT(v, p.params, start.tz); if (x && x.ms !== undefined) skip.add(x.ms); }));
+    e.props.filter(p => p.name === 'EXDATE').forEach(p => p.value.split(',').forEach(v => { const x = parseDT(v, p.params, start.tz, zones); if (x && x.ms !== undefined) skip.add(x.ms); }));
     if (rr || rdates.length) for (const k of overrides) if (k.startsWith(e.uid + '|')) skip.add(+k.split('|')[1]);
     const gap = g => { stats.unexpanded++; stats.gaps[g] = (stats.gaps[g] || 0) + 1; };
     const exrule = !e.isOverride && e.one('EXRULE'); // deprecated in RFC 5545: removing dates by a rule is not guessed
@@ -451,7 +545,7 @@ function parseICS(text, name, opts) {
     else { // RDATE: extra dates, added as written (date-times only; a date or a period on a timed event is named, not guessed)
       let bad = null;
       rdates.forEach(p => p.value.split(',').forEach(v => {
-        const x = /\//.test(v) ? null : parseDT(v, p.params, start.tz);
+        const x = /\//.test(v) ? null : parseDT(v, p.params, start.tz, zones);
         if (x && x.ms !== undefined) { if (!skip.has(x.ms) && occ.list.indexOf(x.ms) === -1) occ.list.push(x.ms); }
         else bad = 'RDATE ' + (/\//.test(v) || p.params.VALUE === 'PERIOD' ? 'period' : 'date');
       }));
@@ -4409,6 +4503,8 @@ function main(argv) {
     all.push(...records);
     if (stats.unexpanded) console.error(f + ': ' + stats.unexpanded + ' repeating event(s) not fully expanded (counted once, or only the dates that could be read), because of: ' +
       Object.keys(stats.gaps).sort().map(g => g + ' (' + stats.gaps[g] + ')').join(', '));
+    if (stats.zoneUnknown) console.error(f + ': ' + stats.zoneUnknown + ' event(s) name a timezone this machine does not know and the file does not define; read in ' +
+      (tz || Intl.DateTimeFormat().resolvedOptions().timeZone) + ', so their hours may be wrong: ' + Object.keys(stats.zoneNames).sort().map(z => z + ' (' + stats.zoneNames[z] + ')').join(', '));
   }
   for (const d of notes) all.push(...readNotes(d, { tz })); // throws on a missing or empty folder
   for (const c of chats) all.push(...readChats(c, { tz, dateOrder })); // throws on a missing file, an empty folder, or a file that is not a chat export

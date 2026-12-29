@@ -599,8 +599,17 @@ Until step 13 only daily and weekly repeats expanded; any other rule counted onc
 
 - **Fair to ical.js:** on the eight shapes calendars mostly write (2nd Tuesday, last weekday, last Friday, the 31st, every second week …) it is right. It goes wrong mainly where BYMONTHDAY meets DAILY, YEARLY or BYSETPOS, and it says nothing when it does.
 - library search dates: rejected ical.js (663 of 3,868 generated rules wrong without a word, and a TZID with no VTIMEZONE falls to the machine's zone); rrule (reads rules only, no .ics, its instants shift with the machine's zone, last release 2023-11); rrule-temporal (reads rules only, carries its own copy of Temporal so adds 62 kB gzip, ignores an unrecognised part in silence) — build: the code here is right on every generated rule, keeps DTSTART as the first instance, and names each part it does not expand, which a library would still need our own check to do
-- **Where ical.js is better, and this file is wrong today:** Outlook writes Windows zone names (`TZID=GMT Standard Time`) with the zone's rules in a VTIMEZONE block. ical.js reads that block; `mirror.js` does not, and reads such an event in `--tz` without saying so: 09:00 London, for an owner in Hong Kong, lands 8 hours early. Filed as its own fix (agent-board todo `openmirror-ics-windows-zone-names-2026-12-29`), with ical.js's zone reader as a candidate there.
-- **Reopen when** a real export carries a rule part named as not expanded, or that fix needs more than the zone.
+- **Where ical.js was better, fixed 2026-12-29:** Outlook writes Windows zone names (`TZID=GMT Standard Time`) with the zone's rules in a VTIMEZONE block. ical.js read that block; `mirror.js` did not, and read such an event in `--tz` without saying so: 09:00 London, for an owner in Hong Kong, landed 8 hours early. Now read in its own zone, as below.
+- **Reopen when** a real export carries a rule part named as not expanded.
+
+**Which zone a TZID is (2026-12-29).** In this order, the first that has it:
+1. A name this machine knows (`Europe/London`), as before.
+2. A Windows zone name, through Unicode CLDR's `windowsZones` table (49.1, its world rows, 4 kB in the file, Unicode License v3). It comes before the file's own block because it gives a named zone: past years keep their real clock changes, where Outlook writes today's rule for every year, and a flight written by Outlook is a journey (step 14).
+3. The file's own VTIMEZONE (RFC 5545 §3.6.5): each STANDARD / DAYLIGHT part's DTSTART, RRULE and RDATE, expanded by the same code as events, in the wall clock of the offset before it. A block with any part not read whole is not used at all, never half-applied. Such a zone has no name, so an event in it is never a journey.
+4. Neither: read in `--tz` as before, and stderr says how many events, and which names.
+
+- library search dates: rejected ical.js 2.2.1 (its zone reader comes only with the whole reader, 26 kB gzip, MPL-2.0, and a zone with no VTIMEZONE falls to the machine's zone in silence); windows-iana 5.1.0 (last release 2023-12, a copy of the same CLDR table with every territory, reads no VTIMEZONE); node-ical 0.28.0 (needs rrule-temporal and a Temporal polyfill, for a whole reader not needed) — build: the CLDR table itself for Windows names and a small VTIMEZONE reader on the RRULE expansion already here, checked against Node's own zone data on two years of events in London and Sydney
+- A reading made before this may name a move in `meet-hours` or other calendar times the first time, for an owner whose Outlook events are in another zone: that is the old hour being corrected, not a change in you.
 
 ## Open to everyone (step 5)
 Decided 2026-12-07: **one downloadable file with a published SHA-256**, not an npm package. Base facts:
