@@ -6910,7 +6910,7 @@ function googleFitRawChecks(Mx, dir) {
   const code = mw.replace("import routes from '../_routes.json';", 'const routes = ' + JSON.stringify(routes) + ';').replace("import config from '../dawn-publish.json';", 'const config = ' + JSON.stringify(conf) + ';')
     .replace(/^export (const|async function|function) /gm, '$1 ');
   ok(!/^\s*(import|export) /m.test(code) && /function publish\(/.test(code), 'publish gate: the function loads here as it is written');
-  const site = ['404.html', 'dawn-chrome.json', 'favicon.svg', 'index.html', 'mirror.js', 'mirror.js.sha256', 'og.png', 'sw.js'];
+  const site = ['404.html', 'apple-touch-icon.png', 'dawn-chrome.json', 'favicon.svg', 'icon-192.png', 'icon-512-maskable.png', 'icon-512.png', 'index.html', 'mirror.js', 'mirror.js.sha256', 'og.png', 'site.webmanifest', 'sw.js'];
   const asked = tracked.filter(Boolean).map(f => '/' + f).concat('/', '/404', '/index', '/BRIEF', '/BRIEF.md/', '/%42RIEF.md', '//BRIEF.md', '/mirror.js/../BRIEF.md', '/.git/config', '/readings/2026-11-01-work.md', '/nope');
   const child = code + `
 const asked = ${JSON.stringify(asked)}, env = { ASSETS: { fetch: async u => new Response('NOT-FOUND-PAGE ' + new URL(u).pathname) } }, next = () => new Response('SERVED');
