@@ -10,6 +10,7 @@
     "/favicon.svg",
     "/mirror.js",
     "/mirror.js.sha256",
-    "/og.png"
+    "/og.png",
+    "/sw.js"
   ]
 }
